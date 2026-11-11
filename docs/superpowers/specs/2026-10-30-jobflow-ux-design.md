@@ -326,10 +326,12 @@ Status tags: applied `#DBEAFE`/`#1E40AF`, interview `#DCFCE7`/`#166534`, rejecte
 
 ### Type
 
-**Be Vietnam Pro**, because its bold weights have the tight modern look of the
-reference and its Vietnamese marks are excellent. Bundle it or use Downloadable Fonts
-(builder's call). Weights 400, 500, 600, 700 only. Large sizes use tight tracking
-(-0.035em at 36 and up).
+**Google Sans Flex** (owner's choice on 2026-11-11, over Be Vietnam Pro): the
+Material 3 Expressive face on Android 16, with Vietnamese support. The whole variable
+file (about 3.9 MB) is bundled, with its OFL license in the app's assets. Each style
+sets its weight and an optical size equal to its font size. Weights 400, 500, 600,
+700 only. Large sizes use tight tracking (-0.035em at 36 and up). "Google Sans" is a
+Google trademark: never use it in the product's name or branding.
 
 | Role | Size / line |
 | --- | --- |

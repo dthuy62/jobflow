@@ -6,7 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import dagger.hilt.android.AndroidEntryPoint
 import me.dthuy.jobflow.navigation.AppNavigation
-import me.dthuy.jobflow.ui.theme.AppTheme
+import me.dthuy.jobflow.ui.theme.JobFlowTheme
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -14,8 +14,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            // The soft palette is light-only for now; a theme choice returns with a dark palette.
-            AppTheme(darkTheme = false) { AppNavigation() }
+            JobFlowTheme { AppNavigation() }
         }
     }
 }
