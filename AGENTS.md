@@ -39,7 +39,7 @@ Android:
 
 ```bash
 cd android
-./gradlew assembleDevDebug testDevDebugUnitTest lintDevDebug detekt ktlintCheck
+./gradlew assembleDevDebug testDevDebugUnitTest verifyRoborazziDevDebug lintDevDebug detekt ktlintCheck
 ```
 
 Wrapper, after `npm ci` at the repo root:

@@ -4,11 +4,11 @@ How-to guides for the recurring jobs. Rules and reasons are in [code standards](
 
 ## Home (MVI reference)
 
-`ui/home` shows the full path: `HomeScreen` -> `HomeViewModel` (`MviViewModel<HomeState, HomeIntent, HomeEffect>`) ->
-`HealthRepository` -> `HealthRepositoryImpl` -> `JobFlowApi`. The contract (`HomeContract.kt`) holds the state,
-intents and effects. The sequence is in [system architecture](system-architecture.md#checking-api-health).
+`ui/home` shows the full path: `HomeScreen` -> `HomeViewModel` (`MviViewModel<HomeState, HomeIntent>`) ->
+`HealthRepository` -> `HealthRepositoryImpl` -> `JobFlowApi`. The contract (`HomeContract.kt`) holds the state
+and intents; navigation starts in `HomeContent` and calls the screen's callbacks. The sequence is in [system architecture](system-architecture.md#checking-api-health).
 
-Use it as the model when a screen has async work, interdependent state or navigation effects.
+Use it as the model when a screen has async work or interdependent state.
 
 ## Settings (MVVM-lite, level 0)
 

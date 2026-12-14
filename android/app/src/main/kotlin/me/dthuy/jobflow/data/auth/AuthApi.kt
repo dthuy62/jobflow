@@ -68,6 +68,7 @@ fun DataSourceError.toAuthError(): AuthError = when (this) {
     DataSourceError.Remote.Unauthorized,
     is DataSourceError.Remote.ServerFailure,
     DataSourceError.Remote.InvalidResponse,
+    DataSourceError.Local.StorageFull,
     DataSourceError.Local.StorageFailure,
     DataSourceError.Unknown,
     -> AuthError.SignInFailed

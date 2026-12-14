@@ -97,7 +97,7 @@ when its imports, packaging or dependencies change.
 | Android UI-only layout | `cd android && ./gradlew assembleDevDebug` |
 | Android Gradle/flavor/manifest | `cd android && ./gradlew assembleDevDebug` plus relevant lint/test |
 | Android Kotlin formatting/static analysis | `cd android && ./gradlew detekt ktlintCheck` |
-| Android full gate | `cd android && ./gradlew assembleDevDebug testDevDebugUnitTest lintDevDebug detekt ktlintCheck` |
+| Android full gate | `cd android && ./gradlew assembleDevDebug testDevDebugUnitTest verifyRoborazziDevDebug lintDevDebug detekt ktlintCheck` |
 | Wrapper contract/service/security | `cd career-ops-wrapper && npm test` |
 | Wrapper TypeScript build/openapi | `cd career-ops-wrapper && npm run build` |
 | Backend, packages, hosted contract | The gates the `review-change` impact map prints |

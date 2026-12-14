@@ -13,6 +13,11 @@ class UiErrorTest {
     }
 
     @Test
+    fun `a full disk offers no retry, since only the user can free space`() {
+        assertEquals(ErrorAction.None, DataSourceError.Local.StorageFull.toUiError().action)
+    }
+
+    @Test
     fun `a storage failure offers retry`() {
         assertEquals(ErrorAction.Retry, DataSourceError.Local.StorageFailure.toUiError().action)
     }

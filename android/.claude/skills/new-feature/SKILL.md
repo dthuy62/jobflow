@@ -16,4 +16,4 @@ description: Use when adding a new screen or feature under ui/ in this Android s
 4. Extend the generated `ui/<name>/<Name>ViewModelTest.kt` with fakes of domain interfaces and `Dispatchers.setMain`
    (shared fakes live in the test `testing` package, e.g. `FakeHealthRepository`).
 5. Put user-facing text in `res/values/strings.xml`.
-6. Run `./gradlew assembleDevDebug testDevDebugUnitTest lintDevDebug detekt ktlintCheck`.
+6. Run `./gradlew assembleDevDebug testDevDebugUnitTest verifyRoborazziDevDebug lintDevDebug detekt ktlintCheck`.

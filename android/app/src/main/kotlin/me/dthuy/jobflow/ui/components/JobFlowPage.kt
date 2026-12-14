@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import me.dthuy.jobflow.R
 import me.dthuy.jobflow.ui.theme.Spacing
+import me.dthuy.jobflow.ui.theme.adaptiveContentWidth
 
 /**
  * A top-level tab page: big title, scrolling content, and room at the bottom so the last card can scroll out from
@@ -37,6 +38,7 @@ fun JobFlowPage(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
+            .adaptiveContentWidth()
             .padding(
                 start = contentPadding.calculateStartPadding(layoutDirection) + Spacing.md,
                 top = contentPadding.calculateTopPadding() + Spacing.md,

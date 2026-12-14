@@ -34,19 +34,14 @@ cat > "$DIR/${CAP}Contract.kt" <<KT
 package $PKG
 
 import androidx.compose.runtime.Immutable
-import $BASE_PKG.core.mvi.UiEffect
 import $BASE_PKG.core.mvi.UiIntent
 import $BASE_PKG.core.mvi.UiState
 
 @Immutable
-data class ${CAP}State(val title: String = "$CAP") : UiState
+data class ${CAP}State(val title: String = "$CAP", val refreshes: Int = 0) : UiState
 
 sealed interface ${CAP}Intent : UiIntent {
     data object Refresh : ${CAP}Intent
-}
-
-sealed interface ${CAP}Effect : UiEffect {
-    data object Refreshed : ${CAP}Effect
 }
 KT
 
@@ -57,12 +52,12 @@ import $BASE_PKG.core.mvi.MviViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 
-/** MVI: use when state is interdependent, async work needs ordering, or one-shot effects are needed. */
+/** MVI: use when state is interdependent or async work needs ordering. Events live in state (ADR 18). */
 @HiltViewModel
-class ${CAP}ViewModel @Inject constructor() : MviViewModel<${CAP}State, ${CAP}Intent, ${CAP}Effect>(${CAP}State()) {
+class ${CAP}ViewModel @Inject constructor() : MviViewModel<${CAP}State, ${CAP}Intent>(${CAP}State()) {
     override fun handleIntent(intent: ${CAP}Intent) {
         when (intent) {
-            ${CAP}Intent.Refresh -> sendEffect(${CAP}Effect.Refreshed)
+            ${CAP}Intent.Refresh -> setState { copy(refreshes = refreshes + 1) }
         }
     }
 }

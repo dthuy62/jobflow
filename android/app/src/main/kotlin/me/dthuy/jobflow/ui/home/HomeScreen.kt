@@ -11,7 +11,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.dthuy.jobflow.R
-import me.dthuy.jobflow.core.mvi.CollectEffects
 import me.dthuy.jobflow.ui.components.JobFlowButtonSize
 import me.dthuy.jobflow.ui.components.JobFlowPage
 import me.dthuy.jobflow.ui.components.JobFlowPanel
@@ -32,13 +31,13 @@ fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    CollectEffects(viewModel.effects) { effect ->
-        when (effect) {
-            HomeEffect.NavigateToSettings -> onOpenSettings()
-            HomeEffect.NavigateToInputs -> onOpenInputs()
-        }
-    }
-    HomeContent(state = state, contentPadding = contentPadding, onIntent = viewModel::onIntent)
+    HomeContent(
+        state = state,
+        contentPadding = contentPadding,
+        onIntent = viewModel::onIntent,
+        onOpenSettings = onOpenSettings,
+        onOpenInputs = onOpenInputs,
+    )
 }
 
 @Composable
@@ -46,6 +45,8 @@ fun HomeContent(
     state: HomeState,
     contentPadding: PaddingValues,
     onIntent: (HomeIntent) -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenInputs: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     JobFlowPage(title = stringResource(R.string.home_title), contentPadding = contentPadding, modifier = modifier) {
@@ -56,7 +57,7 @@ fun HomeContent(
             Text(text = stringResource(R.string.home_next_action_body), style = MaterialTheme.typography.bodyMedium)
             JobFlowPrimaryButton(
                 text = stringResource(R.string.home_open_inputs),
-                onClick = { onIntent(HomeIntent.OpenInputs) },
+                onClick = onOpenInputs,
                 size = JobFlowButtonSize.Medium,
             )
         }
@@ -67,7 +68,11 @@ fun HomeContent(
         UnhealthyDialog(
             health = state.health,
             onDismiss = { onIntent(HomeIntent.DismissDialog) },
-            onOpenDetails = { onIntent(HomeIntent.OpenHealthDetails) },
+            onOpenDetails = {
+                // Following the dialog also dismisses it for good.
+                onIntent(HomeIntent.DismissDialog)
+                onOpenSettings()
+            },
         )
     }
 }
@@ -80,6 +85,8 @@ private fun HomeContentPreview() {
             state = HomeState(health = HealthUiState(kind = HealthUiKind.READY, databaseStatus = "ok")),
             contentPadding = PaddingValues(),
             onIntent = {},
+            onOpenSettings = {},
+            onOpenInputs = {},
         )
     }
 }

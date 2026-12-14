@@ -32,6 +32,7 @@ private fun DataSourceError.toHealthUiKind(): HealthUiKind = when (this) {
     is DataSourceError.Remote.ServerFailure,
     -> HealthUiKind.UNREACHABLE
     DataSourceError.Remote.InvalidResponse,
+    DataSourceError.Local.StorageFull,
     DataSourceError.Local.StorageFailure,
     DataSourceError.Unknown,
     -> HealthUiKind.INVALID_RESPONSE

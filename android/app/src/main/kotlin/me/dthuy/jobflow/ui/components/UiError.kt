@@ -16,6 +16,7 @@ fun DataSourceError.toUiError(): UiError = when (this) {
     is DataSourceError.Remote.Rejected -> code.toUiError()
     is DataSourceError.Remote.ServerFailure -> UiError(R.string.error_server, ErrorAction.Retry)
     DataSourceError.Remote.InvalidResponse -> UiError(R.string.error_incompatible, ErrorAction.None)
+    DataSourceError.Local.StorageFull -> UiError(R.string.error_storage_full, ErrorAction.None)
     DataSourceError.Local.StorageFailure -> UiError(R.string.error_storage, ErrorAction.Retry)
     DataSourceError.Unknown -> UiError(R.string.error_unexpected, ErrorAction.Retry)
 }

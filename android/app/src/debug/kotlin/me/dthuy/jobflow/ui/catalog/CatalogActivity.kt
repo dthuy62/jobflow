@@ -52,7 +52,7 @@ class CatalogActivity : ComponentActivity() {
 }
 
 @Composable
-private fun CatalogScreen() {
+internal fun CatalogScreen() {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()

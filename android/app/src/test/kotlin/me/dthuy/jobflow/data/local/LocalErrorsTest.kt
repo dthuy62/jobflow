@@ -1,6 +1,7 @@
 package me.dthuy.jobflow.data.local
 
 import android.database.SQLException
+import android.database.sqlite.SQLiteFullException
 import kotlinx.coroutines.CancellationException
 import me.dthuy.jobflow.core.common.DataSourceError
 import org.junit.Assert.assertEquals
@@ -11,6 +12,11 @@ class LocalErrorsTest {
     @Test
     fun `a SQLite failure maps to StorageFailure`() {
         assertEquals(DataSourceError.Local.StorageFailure, SQLException().toLocalError())
+    }
+
+    @Test
+    fun `a full disk maps to StorageFull`() {
+        assertEquals(DataSourceError.Local.StorageFull, SQLiteFullException().toLocalError())
     }
 
     @Test

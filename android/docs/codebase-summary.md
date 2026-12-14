@@ -8,7 +8,7 @@ done with `mobile-app-config`.
 | Package                     | Holds                                                                   | Never holds                            |
 |-----------------------------|-------------------------------------------------------------------------|----------------------------------------|
 | `core/common`               | `Either`, `DataSourceError`, `UiError`, `ApiErrorCode`, `unexpected`, `DispatcherProvider` | Android UI imports        |
-| `core/mvi`                  | `MviViewModel`, `CollectEffects`                                        | feature logic                          |
+| `core/mvi`                  | `MviViewModel`                                                          | feature logic                          |
 | `domain/model`              | plain data classes and enums (`Health`, `HealthSnapshot`, `Job`, `FeedItem`)               | annotations from Room or serialization |
 | `domain/repository`         | interfaces (ports): `HealthRepository`                                  | implementations                        |
 | `domain/auth`               | `AuthenticationService`, `Session`, `SignInMethod`, `AuthError`, `SessionObserver` | Firebase or Android types              |
@@ -32,7 +32,7 @@ There is no theme choice yet: the soft palette is light-only until a dark palett
 
 | Feature       | Pattern              | Structure level                                    | Notes                                              |
 |---------------|----------------------|----------------------------------------------------|----------------------------------------------------|
-| `ui/home`     | MVI (`MviViewModel`) | 1: DTO split from the domain model, cached repository | health refresh, show-once dialog, navigation effects |
+| `ui/home`     | MVI (`MviViewModel`) | 1: DTO split from the domain model, cached repository | health refresh, show-once dialog |
 | `ui/settings` | MVVM-lite            | 0: ViewModel talks to the repositories directly    | health details, guidance, Check again               |
 | `ui/inputs`   | stateless screen     | placeholder                                        | CV, profile and portal editors arrive in Stories 2.5 and 3.3 |
 
