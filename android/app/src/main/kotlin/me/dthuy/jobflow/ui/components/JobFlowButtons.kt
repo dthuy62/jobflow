@@ -51,9 +51,8 @@ import me.dthuy.jobflow.R
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import me.dthuy.jobflow.ui.theme.Spacing
 
-/** Heights from the "Nút và chip" board; every size keeps a touch target of at least 48 dp. */
+/** Softly rounded, not puffy: buttons are 48 tall; Small keeps a 48 dp touch target. */
 enum class JobFlowButtonSize(val height: Dp, val horizontalPadding: Dp) {
-    Large(56.dp, Spacing.lg),
     Medium(48.dp, Spacing.lg),
     Small(40.dp, Spacing.md),
 }
@@ -64,7 +63,7 @@ fun JobFlowPrimaryButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: JobFlowButtonSize = JobFlowButtonSize.Large,
+    size: JobFlowButtonSize = JobFlowButtonSize.Medium,
     icon: ImageVector? = null,
     enabled: Boolean = true,
     loading: Boolean = false,
@@ -92,7 +91,7 @@ fun JobFlowSecondaryButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: JobFlowButtonSize = JobFlowButtonSize.Large,
+    size: JobFlowButtonSize = JobFlowButtonSize.Medium,
     icon: ImageVector? = null,
     enabled: Boolean = true,
     loading: Boolean = false,
@@ -171,7 +170,7 @@ private fun ButtonLabel(text: String, icon: ImageVector?, size: JobFlowButtonSiz
         Text(
             text = text,
             style =
-            if (size == JobFlowButtonSize.Large) {
+            if (size == JobFlowButtonSize.Medium) {
                 MaterialTheme.typography.titleMedium
             } else {
                 MaterialTheme.typography.labelLarge
@@ -206,7 +205,7 @@ private fun JobFlowButtonsPreview() {
             }, size = JobFlowButtonSize.Small, icon = Icons.Default.Add)
             JobFlowPrimaryButton(text = "Tiếp tục", onClick = {}, loading = true)
             JobFlowPrimaryButton(text = "Tiếp tục", onClick = {}, enabled = false)
-            JobFlowSecondaryButton(text = "Để sau", onClick = {}, size = JobFlowButtonSize.Medium)
+            JobFlowSecondaryButton(text = "Để sau", onClick = {})
         }
     }
 }

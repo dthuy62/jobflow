@@ -8,7 +8,10 @@ internal val InkVariant = Color(0xFF3E414B)
 internal val Muted = Color(0xFF6B6F7B)
 internal val Disabled = Color(0xFFA4A7B0)
 internal val Surface = Color(0xFFFFFFFF)
-internal val Panel = Color(0xCCFFFFFF)
+internal val Panel = Color(0xC7FFFFFF)
+
+// Panels cast a faint violet shadow so they lift off the pale background.
+internal val PanelShadow = Color(0xFF3C2878)
 internal val Field = Color(0xFFF1F1F4)
 internal val Background = Color(0xFFFAF8FC)
 internal val SheetContainer = Color(0xFFF6F5FA)

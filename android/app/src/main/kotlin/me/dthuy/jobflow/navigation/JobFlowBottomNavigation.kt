@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,9 +46,9 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
-private val SoftNavIndicator = Color(0xFFDFF5F2).copy(alpha = 0.85f) // Liquid mint indicator
-private val SoftNavIconActive = Color(0xFF1E2025) // High contrast active charcoal
-private val SoftNavIconInactive = Color(0xFF8F96A3) // Muted inactive gray
+// The selected tab sits in a brighter glass droplet (UX design, Glass navigation).
+private val NavIndicator = Color.White.copy(alpha = 0.9f)
+private val BarInset = 4.dp
 
 @Composable
 fun JobFlowBottomNavigation(
@@ -59,11 +60,11 @@ fun JobFlowBottomNavigation(
     val destinations = remember { TopLevelTab.entries.toList() }
     val selectedIndex = destinations.indexOf(selectedTab).coerceAtLeast(0)
 
-    // Compact elegant sizes
+    // Tabs of 56 by 48 in a 56 tall bar (UX design, Glass navigation).
     val itemWidth = 56.dp
-    val itemSpacing = 12.dp
-    val barHeight = 48.dp
-    val totalWidth = itemWidth * destinations.size + itemSpacing * (destinations.size - 1) + 12.dp
+    val itemSpacing = 0.dp
+    val barHeight = 56.dp
+    val totalWidth = itemWidth * destinations.size + itemSpacing * (destinations.size - 1) + BarInset * 2
 
     Box(
         modifier =
@@ -86,7 +87,7 @@ fun JobFlowBottomNavigation(
                 itemSpacing = itemSpacing,
                 modifier =
                 Modifier
-                    .padding(vertical = 4.dp)
+                    .padding(vertical = BarInset)
                     .width(itemWidth)
                     .fillMaxHeight(),
             )
@@ -94,7 +95,7 @@ fun JobFlowBottomNavigation(
             Row(
                 modifier =
                 Modifier
-                    .padding(horizontal = 6.dp)
+                    .padding(horizontal = BarInset)
                     .fillMaxHeight(),
                 horizontalArrangement = Arrangement.spacedBy(itemSpacing),
                 verticalAlignment = Alignment.CenterVertically,
@@ -126,7 +127,7 @@ private fun ElasticNavIndicator(
     val itemWidthPx = with(density) { itemWidth.toPx() }
     val itemStepPx = with(density) { (itemWidth + itemSpacing).toPx() }
 
-    val targetLeft = selectedIndex * itemStepPx + with(density) { 6.dp.toPx() }
+    val targetLeft = selectedIndex * itemStepPx + with(density) { BarInset.toPx() }
     val targetRight = targetLeft + itemWidthPx
 
     val left = remember { Animatable(targetLeft) }
@@ -168,19 +169,17 @@ private fun ElasticNavIndicator(
         modifier
             .offset { IntOffset(left.value.roundToInt(), 0) }
             .width(with(density) { (right.value - left.value).toDp() })
-            .background(SoftNavIndicator, CircleShape),
+            .background(NavIndicator, CircleShape),
     )
 }
 
 @Composable
 private fun JobFlowBottomNavItem(tab: TopLevelTab, selected: Boolean, onClick: () -> Unit) {
     val tint by animateColorAsState(
-        targetValue = if (selected) SoftNavIconActive else SoftNavIconInactive,
+        targetValue = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
         animationSpec = tween(durationMillis = 260),
         label = "bottomNavIconTint",
     )
-    val scale = if (selected) 1.05f else 1f
-
     Box(
         modifier =
         Modifier
@@ -196,7 +195,7 @@ private fun JobFlowBottomNavItem(tab: TopLevelTab, selected: Boolean, onClick: (
             imageVector = tab.icon,
             contentDescription = stringResource(tab.label),
             tint = tint,
-            modifier = Modifier.size((22 * scale).dp),
+            modifier = Modifier.size(24.dp),
         )
     }
 }

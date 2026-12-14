@@ -44,12 +44,13 @@ private val VividColorScheme =
         scrim = Ink,
     )
 
+// One radius scale: nested items 12 (medium), rows 20 (large), surfaces 28 (extraLarge); controls are full.
 private val VividShapes =
     Shapes(
         extraSmall = RoundedCornerShape(8.dp),
         small = RoundedCornerShape(8.dp),
         medium = RoundedCornerShape(12.dp),
-        large = RoundedCornerShape(16.dp),
+        large = RoundedCornerShape(20.dp),
         extraLarge = RoundedCornerShape(28.dp),
     )
 

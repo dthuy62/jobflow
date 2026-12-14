@@ -37,6 +37,7 @@ import me.dthuy.jobflow.ui.components.JobFlowSectionTitle
 import me.dthuy.jobflow.ui.components.JobFlowStatusTag
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import me.dthuy.jobflow.ui.theme.Spacing
+import me.dthuy.jobflow.ui.theme.screenBackground
 
 /**
  * The design system on a phone, in the order of the "Design system" canvas page, so code and design can be compared
@@ -93,7 +94,7 @@ private fun ColorsSection() {
         Box(
             Modifier.fillMaxWidth().height(
                 64.dp,
-            ).clip(MaterialTheme.shapes.extraLarge).background(tokens.screenGradient),
+            ).clip(MaterialTheme.shapes.extraLarge).screenBackground(tokens),
         )
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
@@ -146,7 +147,6 @@ private fun TypeSection() {
 private fun ButtonsSection() {
     CatalogSection("2 · Nút") {
         JobFlowPrimaryButton("Tiếp tục", onClick = {})
-        JobFlowPrimaryButton("Lưu", onClick = {}, size = JobFlowButtonSize.Medium)
         JobFlowPrimaryButton("Đánh giá", onClick = {}, size = JobFlowButtonSize.Small, icon = Icons.Default.Add)
         JobFlowPrimaryButton("Tiếp tục", onClick = {}, loading = true)
         JobFlowPrimaryButton("Tiếp tục", onClick = {}, enabled = false)
