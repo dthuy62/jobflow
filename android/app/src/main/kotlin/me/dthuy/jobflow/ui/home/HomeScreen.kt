@@ -1,30 +1,28 @@
 package me.dthuy.jobflow.ui.home
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.dthuy.jobflow.R
 import me.dthuy.jobflow.core.mvi.CollectEffects
+import me.dthuy.jobflow.ui.components.JobFlowButtonSize
 import me.dthuy.jobflow.ui.components.JobFlowPage
-import me.dthuy.jobflow.ui.components.SectionLabel
-import me.dthuy.jobflow.ui.components.SoftButton
-import me.dthuy.jobflow.ui.components.SoftCard
+import me.dthuy.jobflow.ui.components.JobFlowPanel
+import me.dthuy.jobflow.ui.components.JobFlowPrimaryButton
+import me.dthuy.jobflow.ui.components.JobFlowSectionTitle
 import me.dthuy.jobflow.ui.health.HealthSummaryCard
 import me.dthuy.jobflow.ui.health.HealthUiKind
 import me.dthuy.jobflow.ui.health.HealthUiState
 import me.dthuy.jobflow.ui.health.ReadinessCard
 import me.dthuy.jobflow.ui.health.UnhealthyDialog
-import me.dthuy.jobflow.ui.theme.JobFlowInk
-import me.dthuy.jobflow.ui.theme.JobFlowMint
-import me.dthuy.jobflow.ui.theme.JobFlowYellow
+import me.dthuy.jobflow.ui.theme.JobFlowTheme
 
 @Composable
 fun HomeScreen(
@@ -52,23 +50,15 @@ fun HomeContent(
 ) {
     JobFlowPage(title = stringResource(R.string.home_title), contentPadding = contentPadding, modifier = modifier) {
         HealthSummaryCard(state.health)
-        SoftCard(backgroundColor = JobFlowYellow) {
-            SectionLabel(stringResource(R.string.home_next_action))
-            Text(
-                text = stringResource(R.string.home_next_action_title),
-                color = JobFlowInk,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Black,
+        JobFlowPanel {
+            JobFlowSectionTitle(stringResource(R.string.home_next_action))
+            Text(text = stringResource(R.string.home_next_action_title), style = MaterialTheme.typography.titleLarge)
+            Text(text = stringResource(R.string.home_next_action_body), style = MaterialTheme.typography.bodyMedium)
+            JobFlowPrimaryButton(
+                text = stringResource(R.string.home_open_inputs),
+                onClick = { onIntent(HomeIntent.OpenInputs) },
+                size = JobFlowButtonSize.Medium,
             )
-            Text(
-                text = stringResource(R.string.home_next_action_body),
-                color = JobFlowInk,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            SoftButton(onClick = { onIntent(HomeIntent.OpenInputs) }, containerColor = JobFlowMint) {
-                Text(stringResource(R.string.home_open_inputs), color = JobFlowInk, fontWeight = FontWeight.Black)
-            }
         }
         ReadinessCard(state.health)
     }
@@ -85,9 +75,11 @@ fun HomeContent(
 @Preview
 @Composable
 private fun HomeContentPreview() {
-    HomeContent(
-        state = HomeState(health = HealthUiState(kind = HealthUiKind.READY, databaseStatus = "ok")),
-        contentPadding = PaddingValues(),
-        onIntent = {},
-    )
+    JobFlowTheme {
+        HomeContent(
+            state = HomeState(health = HealthUiState(kind = HealthUiKind.READY, databaseStatus = "ok")),
+            contentPadding = PaddingValues(),
+            onIntent = {},
+        )
+    }
 }

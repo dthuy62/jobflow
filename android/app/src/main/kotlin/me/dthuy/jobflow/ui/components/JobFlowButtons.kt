@@ -1,0 +1,211 @@
+// One file per component group, named after the group on the design system canvas, not after its one enum.
+@file:Suppress("MatchingDeclarationName")
+
+package me.dthuy.jobflow.ui.components
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonColors
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import me.dthuy.jobflow.R
+import me.dthuy.jobflow.ui.theme.JobFlowTheme
+import me.dthuy.jobflow.ui.theme.Spacing
+
+/** Softly rounded, not puffy: buttons are 48 tall; Small keeps a 48 dp touch target. */
+enum class JobFlowButtonSize(val height: Dp, val horizontalPadding: Dp) {
+    Medium(48.dp, Spacing.lg),
+    Small(40.dp, Spacing.md),
+}
+
+/** The main action on a screen: an ink pill. */
+@Composable
+fun JobFlowPrimaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: JobFlowButtonSize = JobFlowButtonSize.Medium,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
+    loading: Boolean = false,
+) {
+    JobFlowButton(
+        onClick = onClick,
+        modifier = modifier,
+        size = size,
+        enabled = enabled,
+        loading = loading,
+        label = { ButtonLabel(text, icon, size) },
+        colors =
+        ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            disabledContainerColor = MaterialTheme.colorScheme.outlineVariant,
+            disabledContentColor = JobFlowTheme.tokens.disabled,
+        ),
+    )
+}
+
+/** A second action next to a primary one: a field-colored pill. */
+@Composable
+fun JobFlowSecondaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: JobFlowButtonSize = JobFlowButtonSize.Medium,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
+    loading: Boolean = false,
+) {
+    JobFlowButton(
+        onClick = onClick,
+        modifier = modifier,
+        size = size,
+        enabled = enabled,
+        loading = loading,
+        label = { ButtonLabel(text, icon, size) },
+        colors =
+        ButtonDefaults.buttonColors(
+            containerColor = JobFlowTheme.tokens.field,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            disabledContainerColor = JobFlowTheme.tokens.field,
+            disabledContentColor = JobFlowTheme.tokens.disabled,
+        ),
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun JobFlowButton(
+    onClick: () -> Unit,
+    modifier: Modifier,
+    size: JobFlowButtonSize,
+    enabled: Boolean,
+    loading: Boolean,
+    colors: ButtonColors,
+    label: @Composable () -> Unit,
+) {
+    val interactions = remember { MutableInteractionSource() }
+    val pressed by interactions.collectIsPressedAsState()
+    val focused by interactions.collectIsFocusedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) PRESSED_SCALE else 1f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "press",
+    )
+    val loadingLabel = stringResource(R.string.loading)
+    Button(
+        // A loading button stays enabled-looking but ignores taps, so it keeps its width and color.
+        onClick = { if (!loading) onClick() },
+        modifier =
+        modifier
+            .height(size.height)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }.focusRing(focused, MaterialTheme.colorScheme.primary)
+            .semantics { if (loading) stateDescription = loadingLabel },
+        enabled = enabled,
+        shape = CircleShape,
+        colors = colors,
+        contentPadding = PaddingValues(horizontal = size.horizontalPadding),
+        interactionSource = interactions,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            // The label stays laid out but invisible while loading, so the button keeps its width.
+            Box(modifier = Modifier.alpha(if (loading) 0f else 1f)) { label() }
+            if (loading) {
+                LoadingIndicator(
+                    modifier = Modifier.size(ICON_SIZE + Spacing.xs),
+                    color = LocalContentColor.current,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ButtonLabel(text: String, icon: ImageVector?, size: JobFlowButtonSize) {
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(ICON_SIZE))
+        Text(
+            text = text,
+            style =
+            if (size == JobFlowButtonSize.Medium) {
+                MaterialTheme.typography.titleMedium
+            } else {
+                MaterialTheme.typography.labelLarge
+            },
+        )
+    }
+}
+
+/** A 2 dp ring drawn 2 dp outside a pill, so focus shows on white and on the gradient alike. */
+private fun Modifier.focusRing(focused: Boolean, color: Color): Modifier = drawBehind {
+    if (!focused) return@drawBehind
+    val gap = 3.dp.toPx()
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(-gap, -gap),
+        size = Size(size.width + gap * 2, size.height + gap * 2),
+        cornerRadius = CornerRadius(size.height / 2 + gap),
+        style = Stroke(width = 2.dp.toPx()),
+    )
+}
+
+private const val PRESSED_SCALE = 0.97f
+private val ICON_SIZE = 20.dp
+
+@Preview(showBackground = true)
+@Composable
+private fun JobFlowButtonsPreview() {
+    JobFlowTheme {
+        Column(modifier = Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            JobFlowPrimaryButton(text = "Tiếp tục", onClick = {})
+            JobFlowPrimaryButton(text = "Đánh giá", onClick = {
+            }, size = JobFlowButtonSize.Small, icon = Icons.Default.Add)
+            JobFlowPrimaryButton(text = "Tiếp tục", onClick = {}, loading = true)
+            JobFlowPrimaryButton(text = "Tiếp tục", onClick = {}, enabled = false)
+            JobFlowSecondaryButton(text = "Để sau", onClick = {})
+        }
+    }
+}

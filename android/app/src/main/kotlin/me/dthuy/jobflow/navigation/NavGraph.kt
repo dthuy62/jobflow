@@ -1,6 +1,7 @@
 package me.dthuy.jobflow.navigation
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -17,7 +18,6 @@ import me.dthuy.jobflow.ui.inputs.InputsRoute
 import me.dthuy.jobflow.ui.inputs.InputsScreen
 import me.dthuy.jobflow.ui.settings.SettingsRoute
 import me.dthuy.jobflow.ui.settings.SettingsScreen
-import me.dthuy.jobflow.ui.theme.JobFlowBackground
 
 /**
  * The only place that knows about every feature. Features expose a Route and a Screen;
@@ -31,13 +31,14 @@ fun AppNavigation() {
         backStack.addAll(topLevelStack(tab.route))
     }
     // The bottom bar blurs whatever is drawn into this layer, so the pages scroll under real frosted glass.
+    val background = MaterialTheme.colorScheme.background
     val backdrop = rememberLayerBackdrop {
-        drawRect(JobFlowBackground)
+        drawRect(background)
         drawContent()
     }
 
     Scaffold(
-        containerColor = JobFlowBackground,
+        containerColor = background,
         bottomBar = {
             JobFlowBottomNavigation(
                 selectedTab = TopLevelTab.of(backStack),

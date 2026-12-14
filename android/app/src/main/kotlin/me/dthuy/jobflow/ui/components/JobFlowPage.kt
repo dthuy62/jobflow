@@ -12,16 +12,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
 import me.dthuy.jobflow.R
-import me.dthuy.jobflow.ui.theme.JobFlowInk
 import me.dthuy.jobflow.ui.theme.Spacing
 
 /**
@@ -48,13 +45,11 @@ fun JobFlowPage(
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
         Column {
-            Text(text = title.uppercase(), color = JobFlowInk, fontSize = 34.sp, fontWeight = FontWeight.Black)
+            Text(text = title, style = MaterialTheme.typography.displaySmall)
             Text(
                 text = stringResource(R.string.page_subtitle),
-                color = JobFlowInk,
-                fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         content()

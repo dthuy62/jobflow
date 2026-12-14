@@ -2,19 +2,17 @@ package me.dthuy.jobflow.ui.inputs
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.sp
 import me.dthuy.jobflow.R
 import me.dthuy.jobflow.ui.components.JobFlowPage
-import me.dthuy.jobflow.ui.components.SectionLabel
-import me.dthuy.jobflow.ui.components.SoftCard
-import me.dthuy.jobflow.ui.theme.JobFlowInk
+import me.dthuy.jobflow.ui.components.JobFlowPanel
+import me.dthuy.jobflow.ui.components.JobFlowSectionTitle
+import me.dthuy.jobflow.ui.theme.JobFlowTheme
 
 /** Placeholder for the CV, profile and portal editors (Stories 2.5 and 3.3); no state yet, so no ViewModel. */
 @Composable
@@ -28,14 +26,13 @@ fun InputsScreen(contentPadding: PaddingValues, modifier: Modifier = Modifier) {
 
 @Composable
 private fun PlaceholderCard(@StringRes title: Int, @StringRes body: Int) {
-    SoftCard {
-        SectionLabel(stringResource(title))
-        Text(stringResource(body), color = JobFlowInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    JobFlowPanel {
+        JobFlowSectionTitle(stringResource(title))
+        Text(stringResource(body), style = MaterialTheme.typography.bodyMedium)
         Text(
             stringResource(R.string.inputs_coming_soon),
-            color = JobFlowInk,
-            fontSize = 12.sp,
-            fontFamily = FontFamily.Monospace,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -43,5 +40,5 @@ private fun PlaceholderCard(@StringRes title: Int, @StringRes body: Int) {
 @Preview
 @Composable
 private fun InputsScreenPreview() {
-    InputsScreen(contentPadding = PaddingValues())
+    JobFlowTheme { InputsScreen(contentPadding = PaddingValues()) }
 }

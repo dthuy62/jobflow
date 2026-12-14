@@ -14,25 +14,36 @@ instead of a form, no waiting and no long flows. Avoid generic dashboards.
 The visual system is **Vivid**. Material 3 supplies the rules, and colour and glass
 make it distinctive. Neo-brutalist is retired; do not use it for new screens.
 
-Use existing tokens first, and add missing ones there:
+Where it lives in `android/app`:
 
-- `ui/theme/Color.kt`
-- `ui/theme/Spacing.kt`
-- `ui/theme/Theme.kt`
-- `ui/theme/Type.kt`
+- Tokens in `ui/theme`: `Color.kt`, `Type.kt`, `Spacing.kt`, `Tokens.kt` and `Theme.kt`.
+  `JobFlowTheme` wraps `MaterialExpressiveTheme`; what Material has no slot for (the
+  gradient, chip and status tones, orb colors) is read through `JobFlowTheme.tokens`.
+- Components in `ui/components`, one file per group from the canvas
+  (`JobFlowButtons.kt`, `JobFlowChips.kt`, `JobFlowRows.kt`, `JobFlowSurfaces.kt`…),
+  each named with the `JobFlow` prefix.
+- A debug-only catalog in `src/debug` (`CatalogActivity`, its own launcher icon in
+  debug builds) shows them in the order of the canvas's "Design system" page.
 
 Rules:
 
-- Background: the fixed yellow to pink to violet gradient, with long reading on white.
-- Text on the gradient is ink, or sits on a translucent white panel.
-- Font: Be Vietnam Pro, weights 400 to 700, on the Material 3 type scale.
+- Background: a fixed near-white ground with soft peach, rose, lilac and sky blooms,
+  light rather than hot. Long reading sits on white. Strong colour is kept for the
+  black hero card, the orb, the score pill and the AI ring.
+- Text on the gradient is ink, or sits on a translucent white panel with a soft
+  violet shadow.
+- Font: Google Sans Flex, weights 400 to 700, on the Material 3 type scale.
 - Spacing: 4, 8, 12, 16, 20, 24, 32 only. Screen margin 16, between sections 24.
-- Shape: large cards 28, rows 20, logo tiles 12, chips and buttons full.
-- Icons: Material Symbols Rounded, outlined, filled when selected.
+- Size: softly rounded, not puffy. Buttons 48 tall, icon buttons 44, feed rows 64.
+- Shape: one scale. Controls full, large surfaces 28, rows 20, nested items 12;
+  inner radius = outer radius − padding.
+- Icons: Material Symbols Rounded, outlined, filled when selected. Tabs are icons
+  only, each with a content description.
 - Primary action: a black pill.
 - The orb means AI is at work or about to be. It is never decoration.
 - Real glass (`kyant/backdrop`) is only for the navigation bar and the Get Started
   composer. Cards use plain translucency so scrolling stays smooth.
+- A screen scrolls as one page; no half-screen scroll panels under a fixed header.
 
 ## Compose Structure
 
