@@ -28,6 +28,9 @@ sealed interface DataSourceError {
 
     /** The local database. Its data is a cache, so the API can rebuild it. */
     sealed interface Local : DataSourceError {
+        /** The device has no space left to write. Only the user can fix it, so retrying does not help. */
+        data object StorageFull : Local
+
         data object StorageFailure : Local
     }
 

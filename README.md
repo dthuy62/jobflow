@@ -28,7 +28,7 @@ Built from android-agentic-starter: Compose, Hilt, Retrofit, Navigation 3. See
 
 ```bash
 cd android
-./gradlew assembleDevDebug testDevDebugUnitTest lintDevDebug detekt ktlintCheck
+./gradlew assembleDevDebug testDevDebugUnitTest verifyRoborazziDevDebug lintDevDebug detekt ktlintCheck
 ```
 
 ### Pre-commit hook

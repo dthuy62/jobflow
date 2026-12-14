@@ -15,12 +15,13 @@ import me.dthuy.jobflow.ui.health.HealthUiKind
 import me.dthuy.jobflow.ui.health.toHealthUiState
 
 /**
- * MVI: health refresh, the show-once dialog and navigation effects interact. Home is always the bottom entry of the
- * back stack, so this ViewModel (and its dialog flag) lives as long as the app's main screen.
+ * MVI: health refresh and the show-once dialog interact. Navigation starts in the UI and never passes through here.
+ * Home is always the bottom entry of the back stack, so this ViewModel (and its dialog flag) lives as long as the app's
+ * main screen.
  */
 @HiltViewModel
 class HomeViewModel @Inject constructor(private val repository: HealthRepository) :
-    MviViewModel<HomeState, HomeIntent, HomeEffect>(HomeState()) {
+    MviViewModel<HomeState, HomeIntent>(HomeState()) {
     private var refreshJob: Job? = null
 
     init {
@@ -33,11 +34,6 @@ class HomeViewModel @Inject constructor(private val repository: HealthRepository
         when (intent) {
             HomeIntent.CheckAgain -> refresh(force = true)
             HomeIntent.DismissDialog -> consumeDialog()
-            HomeIntent.OpenHealthDetails -> {
-                consumeDialog()
-                sendEffect(HomeEffect.NavigateToSettings)
-            }
-            HomeIntent.OpenInputs -> sendEffect(HomeEffect.NavigateToInputs)
         }
     }
 

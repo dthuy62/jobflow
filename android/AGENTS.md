@@ -7,7 +7,7 @@ Flavors: `dev` (local server, cleartext allowed; pick it with `devApiBaseUrl` in
 ## Verify (run before saying a task is done)
 
 ```bash
-./gradlew assembleDevDebug testDevDebugUnitTest lintDevDebug detekt ktlintCheck
+./gradlew assembleDevDebug testDevDebugUnitTest verifyRoborazziDevDebug lintDevDebug detekt ktlintCheck
 ```
 
 A fresh clone needs `debug.keystore` and `app/google-services.json` first (`docs/quick-start-guide.md`).

@@ -3,14 +3,10 @@ package me.dthuy.jobflow.ui.home
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import me.dthuy.jobflow.testing.FakeHealthRepository
-import me.dthuy.jobflow.testing.degradedSnapshot
 import me.dthuy.jobflow.testing.readySnapshot
 import me.dthuy.jobflow.testing.unreachableSnapshot
 import me.dthuy.jobflow.ui.health.HealthUiKind
@@ -58,30 +54,6 @@ class HomeViewModelTest {
 
         assertEquals(HealthUiKind.UNREACHABLE, vm.state.value.health.kind)
         assertFalse(vm.state.value.showUnhealthyDialog)
-    }
-
-    @Test
-    fun `open health details consumes the dialog and navigates to settings`() = runTest {
-        val vm = HomeViewModel(FakeHealthRepository(degradedSnapshot()))
-        val effects = mutableListOf<HomeEffect>()
-        backgroundScope.launch(dispatcher) { vm.effects.toList(effects) }
-
-        vm.onIntent(HomeIntent.OpenHealthDetails)
-
-        assertFalse(vm.state.value.showUnhealthyDialog)
-        assertTrue(vm.state.value.unhealthyDialogConsumed)
-        assertEquals(listOf(HomeEffect.NavigateToSettings), effects)
-    }
-
-    @Test
-    fun `open inputs navigates to inputs`() = runTest {
-        val vm = HomeViewModel(FakeHealthRepository())
-        val effects = mutableListOf<HomeEffect>()
-        backgroundScope.launch(dispatcher) { vm.effects.toList(effects) }
-
-        vm.onIntent(HomeIntent.OpenInputs)
-
-        assertEquals(listOf(HomeEffect.NavigateToInputs), effects)
     }
 
     @Test

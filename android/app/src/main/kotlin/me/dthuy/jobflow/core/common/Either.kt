@@ -1,6 +1,9 @@
 package me.dthuy.jobflow.core.common
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
 
 /**
  * Result of an operation that can fail in expected ways. By convention [Left] is the error and [Right] the value;
@@ -41,6 +44,18 @@ inline fun <L, R, T> Either<L, R>.flatMap(transform: (R) -> Either<L, T>): Eithe
 fun <R> Either<*, R>.getOrNull(): R? = (this as? Either.Right)?.value
 
 fun <L> Either<L, *>.leftOrNull(): L? = (this as? Either.Left)?.value
+
+/**
+ * Turns a stream into one that cannot crash its collector: each value becomes [Either.Right], and the first exception
+ * from upstream becomes one [Either.Left] mapped by [onError], after which the stream ends. Cancellation and fatal
+ * errors such as [OutOfMemoryError] still propagate.
+ */
+fun <L, R> Flow<R>.catchToEither(onError: (Throwable) -> L): Flow<Either<L, R>> =
+    map<R, Either<L, R>> { Either.Right(it) }
+        .catch { error ->
+            if (error is CancellationException || error !is Exception) throw error
+            emit(Either.Left(onError(error)))
+        }
 
 /**
  * Runs [block] and turns a thrown exception into [Either.Left] with [onError], the data source's mapper.

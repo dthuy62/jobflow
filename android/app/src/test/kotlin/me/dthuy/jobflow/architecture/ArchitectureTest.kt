@@ -52,6 +52,11 @@ class ArchitectureTest {
     }
 
     @Test
+    fun `app code reads time from an injected Clock`() {
+        Konsist.scopeFromProduction().files.assertFalse { file -> "System.currentTimeMillis()" in file.text }
+    }
+
+    @Test
     fun `only the Firebase adapter calls Firebase`() {
         assertOnlyImportedIn(listOf("data.auth.firebase"), "com.google.firebase.", "com.google.android.gms.")
     }

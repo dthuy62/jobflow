@@ -23,7 +23,7 @@ import me.dthuy.jobflow.domain.auth.SignInMethod
  */
 @HiltViewModel
 class AuthViewModel @Inject constructor(private val authentication: AuthenticationService) :
-    MviViewModel<AuthState, AuthIntent, Nothing>(AuthState()) {
+    MviViewModel<AuthState, AuthIntent>(AuthState()) {
     private val signingIn = MutableStateFlow(false)
     private val error = MutableStateFlow<UiError?>(null)
 

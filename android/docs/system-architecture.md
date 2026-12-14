@@ -31,8 +31,8 @@ Both share one idea: **unidirectional data flow with a single immutable state**.
 |-----------------|---------------------------------------|---------------------------------------------------------------------------------------------------|
 | State           | one `UiState` in a `StateFlow`        | one `State` in a `StateFlow`                                                                      |
 | Input           | public functions on the ViewModel     | one `onIntent(Intent)` entry point                                                                |
-| One-shot events | avoid; model as state if possible     | `Effect` channel + `CollectEffects`, for navigation only                                          |
-| Pick it when    | simple screens, settings, small forms | interdependent state, async work with ordering, navigation events, you want inputs logged         |
+| One-shot events | in state, cleared by a "shown" call   | in state, cleared by a "shown" intent; UI-started navigation never passes through the ViewModel   |
+| Pick it when    | simple screens, settings, small forms | interdependent state, async work with ordering, you want inputs logged                            |
 | Example         | `ui/settings`                         | `ui/home`                                                                                         |
 
 Start with MVVM-lite. Move a screen to MVI when you would add a third boolean flag, a `SharedFlow` for events, or you
@@ -44,13 +44,15 @@ flowchart LR
     V["View<br/>XScreen / XContent"] -- "onIntent(intent)" --> VM["MviViewModel"]
     VM -- "setState { copy(...) }" --> S["StateFlow&lt;State&gt;"]
     S --> V
-    VM -- "sendEffect(effect)" --> E["Effect channel<br/>one-shot"]
-    E --> V
 ```
+
+Events are state too ([ADR 18](decisions/0018-model-ui-events-as-state.md)): a tap that only navigates calls the
+screen's navigation callback directly, and something the ViewModel must show once is a state field the screen clears
+with a "shown" intent.
 
 ## Checking API health
 
-Home is the reference for async work, caching and one-shot effects.
+Home is the reference for async work, caching and a show-once dialog.
 
 ```mermaid
 sequenceDiagram
@@ -71,8 +73,8 @@ sequenceDiagram
     end
     V-->>S: state.health, showUnhealthyDialog (once)
     U->>S: tap Details in the dialog
-    S->>V: onIntent(OpenHealthDetails)
-    V-->>S: Effect NavigateToSettings
+    S->>V: onIntent(DismissDialog)
+    S->>S: onOpenSettings()
 ```
 
 `HealthRepositoryImpl` is an app singleton, so Home and Settings share one cache and one `latest` stream. Only a

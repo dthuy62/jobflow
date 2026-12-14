@@ -10,6 +10,7 @@ plugins {
     alias(libs.plugins.detekt)
     alias(libs.plugins.ktlint)
     alias(libs.plugins.google.services)
+    alias(libs.plugins.roborazzi)
 }
 
 // Each machine picks its server in local.properties, e.g. `devApiBaseUrl=http://10.0.2.2:4010` for the contract's mock.
@@ -34,7 +35,7 @@ android {
         targetSdk = 37
         versionCode = providers.gradleProperty("versionCode").map(String::toInt).orElse(1).get()
         versionName = "0.1.0"
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "me.dthuy.jobflow.HiltTestRunner"
     }
 
     flavorDimensions += "environment"
@@ -103,6 +104,8 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // Robolectric needs merged resources to render Compose UI tests and screenshots on the JVM.
+        unitTests.isIncludeAndroidResources = true
     }
 }
 
@@ -115,6 +118,11 @@ tasks.withType<Test>().configureEach {
     ).withPropertyName("docsInputs").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files(rootProject.fileTree("../contracts")).withPropertyName("contractInputs")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+roborazzi {
+    // Baselines are committed next to the tests; `recordRoborazziDevDebug` rewrites them, `verifyRoborazziDevDebug` checks.
+    outputDir.set(file("src/test/screenshots"))
 }
 
 room3 {
@@ -176,7 +184,18 @@ dependencies {
     testImplementation(libs.konsist)
     // The JVM build of SQLite, so DAO tests run real SQL without a device.
     testImplementation(libs.androidx.sqlite.bundled.jvm)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.roborazzi.junit.rule)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(libs.hilt.android.testing)
+    kspAndroidTest(libs.hilt.compiler)
 }

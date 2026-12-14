@@ -12,7 +12,7 @@ patterns, each used where it fits: **MVVM-lite** (default) and **MVI** (complex 
 Requirements: Android Studio (current stable), JDK 21, Android SDK 37.
 
 ```bash
-./gradlew assembleDevDebug testDevDebugUnitTest lintDevDebug detekt ktlintCheck
+./gradlew assembleDevDebug testDevDebugUnitTest verifyRoborazziDevDebug lintDevDebug detekt ktlintCheck
 ```
 
 Architecture rules are checked by Konsist tests, code smells by detekt (`config/detekt/detekt.yml`), formatting by

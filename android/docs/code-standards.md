@@ -9,7 +9,14 @@
   (`Throwable.toRemoteError()`, `Throwable.toLocalError()`) used through `Either.catch(onError = ...)`; it maps only
   known exception types and sends the rest to `unexpected()`. A feature with failures of its own translates with a pure
   `when` (`DataSourceError.toAuthError()`). The UI maps each error type once with an exhaustive `toUiError()`. No
-  `Throwable` in errors or UI state ([ADR 16](decisions/0016-translate-errors-at-three-boundaries.md)).
+  `Throwable` in errors or UI state ([ADR 16](decisions/0016-translate-errors-at-three-boundaries.md)). A stream from
+  Room or DataStore goes through `catchToEither(onError = ...)`, so a failure reaches the UI as one `Left` instead of a
+  crash. Release builds send what `unexpected()` logs to `ErrorReporter` (`di/ErrorReportingModule.kt`).
+- **UI events:** state only, no effect channel. A tap that only navigates calls the navigation callback in the UI;
+  something the ViewModel must show once is a state field cleared by a "shown" intent
+  ([ADR 18](decisions/0018-model-ui-events-as-state.md)).
+- **Layout:** a screen's content goes through `Modifier.adaptiveContentWidth()` (`JobFlowPage` does it), so it stays
+  at most 720 dp wide and centred on tablets and foldables.
 - **Coroutines:** inject `DispatcherProvider`, never reference `Dispatchers.IO` directly; never swallow
   `CancellationException`.
 - **Use cases:** only for real logic or reuse. No pass-through wrappers; JobFlow has none yet.

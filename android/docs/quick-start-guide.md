@@ -27,7 +27,7 @@ Then run the `app` configuration with the `devDebug` variant on an emulator. Fro
 Verify everything before saying a task is done:
 
 ```bash
-./gradlew assembleDevDebug testDevDebugUnitTest lintDevDebug detekt ktlintCheck
+./gradlew assembleDevDebug testDevDebugUnitTest verifyRoborazziDevDebug lintDevDebug detekt ktlintCheck
 ```
 
 `./gradlew ktlintFormat` fixes formatting. CI runs this command, and also compiles the instrumented tests.

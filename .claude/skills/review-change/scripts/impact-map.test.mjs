@@ -330,7 +330,7 @@ const CONTRACT_GATE = "npm test -w @jobflow/contract";
 const SAFETY_GATE = "npm test -w @jobflow/safety";
 const SYNC_GATE = "node --test scripts/sync-career-ops.test.mjs";
 const SYNC_CHECK_GATE = "node scripts/sync-career-ops.mjs --check";
-const ANDROID_GATE = "cd android && ./gradlew testDevDebugUnitTest lintDevDebug detekt ktlintCheck";
+const ANDROID_GATE = "cd android && ./gradlew testDevDebugUnitTest verifyRoborazziDevDebug lintDevDebug detekt ktlintCheck";
 /** An unchanged file, so the backend package exists in the head tree without being in the diff. */
 const BACKEND_EXISTS = { "backend/package.json": { before: "{}\n", after: "{}\n" } };
 const SAFETY_EXISTS = { "packages/safety/package.json": { before: "{}\n", after: "{}\n" } };
