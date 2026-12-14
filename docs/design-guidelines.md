@@ -27,16 +27,23 @@ Where it lives in `android/app`:
 
 Rules:
 
-- Background: the fixed yellow to pink to violet gradient, with long reading on white.
-- Text on the gradient is ink, or sits on a translucent white panel.
+- Background: a fixed near-white ground with soft peach, rose, lilac and sky blooms,
+  light rather than hot. Long reading sits on white. Strong colour is kept for the
+  black hero card, the orb, the score pill and the AI ring.
+- Text on the gradient is ink, or sits on a translucent white panel with a soft
+  violet shadow.
 - Font: Google Sans Flex, weights 400 to 700, on the Material 3 type scale.
 - Spacing: 4, 8, 12, 16, 20, 24, 32 only. Screen margin 16, between sections 24.
-- Shape: large cards 28, rows 20, logo tiles 12, chips and buttons full.
-- Icons: Material Symbols Rounded, outlined, filled when selected.
+- Size: softly rounded, not puffy. Buttons 48 tall, icon buttons 44, feed rows 64.
+- Shape: one scale. Controls full, large surfaces 28, rows 20, nested items 12;
+  inner radius = outer radius − padding.
+- Icons: Material Symbols Rounded, outlined, filled when selected. Tabs are icons
+  only, each with a content description.
 - Primary action: a black pill.
 - The orb means AI is at work or about to be. It is never decoration.
 - Real glass (`kyant/backdrop`) is only for the navigation bar and the Get Started
   composer. Cards use plain translucency so scrolling stays smooth.
+- A screen scrolls as one page; no half-screen scroll panels under a fixed header.
 
 ## Compose Structure
 

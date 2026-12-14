@@ -1,13 +1,16 @@
 # JobFlow UX Design
 
 Status: approved by the owner on 2026-11-05, after the design discussion that
-started on 2026-10-30.
+started on 2026-10-30. Revised with the owner on 2026-12-14: a lighter palette, one
+radius scale, smaller controls, an icon-only navigation bar, a composer that morphs
+as you type, and a job detail that scrolls as one page.
 
-Interactive mockups: [JobFlow visual directions](https://claude.ai/artifact/EMs5HqUk5Hwrb6hUFsPAbX)
-(private canvas; the owner shares it). The rows that count are **F · Vivid** and
-**H · Get Started**. Rows A to E and G are rejected explorations, kept for
-comparison. Exact values are in this document, so a builder who cannot open the
-canvas can still build from here.
+Interactive mockups: [JobFlow Vivid mockups](https://claude.ai/artifact/PMVvdfAw1wtMMX1FLKpN5P)
+(private canvas; the owner shares it). It was rebuilt from this document on
+2026-12-14, after the first canvas (with rejected rows A to E and G) was lost.
+Artboard names keep the old row letters: **F** is Vivid, **H** is Get Started. Exact
+values are in this document, so a builder who cannot open the canvas can still build
+from here.
 
 ## Relation to other documents
 
@@ -63,7 +66,8 @@ outside the app. It is not a LinkedIn competitor.
 
 ## Information architecture
 
-Three tabs in a floating glass bar, plus one separate round AI button:
+Three icon-only tabs in a floating glass bar, plus a round AI button beside it that
+shows by rule (see [Glass navigation](#glass-navigation)):
 
 | Tab | Purpose |
 | --- | --- |
@@ -89,12 +93,13 @@ Job or detail → Evaluate → (guest) sign-in sheet → progress → score
 | 1 Foundation | Base URL and auth layer only, no visible screen | none |
 | 2 Core loop | Welcome and sign-in sheet | F · Đăng nhập |
 | 2 | Get Started (one sentence) | H |
-| 2 | Job feed | F · App, tab Job |
-| 2 | Job detail, free state (posting facts and match reasons) | F · Chi tiết job, without the score |
-| 2 | Theo dõi | F · App, tab Theo dõi |
-| 2 | Hồ sơ: preferences, CV upload and review, account | F · App, tab Hồ sơ (list only) |
-| 3 AI and payment | Evaluate action, progress, score, report reader | F · App and Chi tiết job |
-| 3 | AI button and its evaluation history | F · App |
+| 2 | Job feed | F · App · Job |
+| 2 | Job detail, free state (posting facts and match reasons) | F · Chi tiết job, before "Chấm bằng AI" |
+| 2 | Theo dõi | F · App · Theo dõi |
+| 2 | Hồ sơ: preferences, CV upload and review, account | F · App · Hồ sơ (list only) |
+| 2 | Navigation bar and the AI button's rule | Demo · Nav và nút AI |
+| 3 AI and payment | Evaluate action, progress, score, report reader | F · App · Job and F · Chi tiết job |
+| 3 | AI button's evaluation history | not mocked |
 | 3 | Paywall, account deletion | not mocked |
 | 4 Next | Share to JobFlow, follow-ups, compare | not mocked |
 
@@ -108,7 +113,7 @@ builder designs them and shows the owner before building.
 One screen, two states. See canvas **F · Đăng nhập**.
 
 - **Collapsed:** a large gradient card (left and right margin 16, top 48, height
-  632, radius 32) holds a headline and a stack of tilted white cards previewing the
+  632, radius 28) holds a headline and a stack of tilted white cards previewing the
   product. Three slides change every 4 s, with a thin progress bar under the card.
   Below it, one pill button: "Đăng ký / Đăng nhập".
 - **Expanded, on tap:** the card slides up 212 and dims, slides stop, and the
@@ -146,8 +151,9 @@ One screen, two states. See canvas **F · Đăng nhập**.
 One screen. See canvas **H**, where typing works live. All of it maps to
 `PreferencesDto`:
 
-1. **Idle.** Large orb, "Bạn muốn tìm việc gì?", and a glass composer at the bottom
-   (attach, text field, mic, round send button). Above the composer are one-tap
+1. **Idle.** Large orb, "Bạn muốn tìm việc gì?", and a composer at the bottom: a
+   round attach button, the text field and a round mic button, each its own glass
+   shape, 48 tall (see the composer below). Above the composer are one-tap
    shortcuts: upload a CV, or use a sample sentence. Each sample must lead to real
    jobs in the current index, so one tap never ends on an empty screen. Add samples
    for other occupations as the index can serve them.
@@ -157,14 +163,26 @@ One screen. See canvas **H**, where typing works live. All of it maps to
 3. **Filling gaps.** A missing field shows a dashed chip ("+ Lương"). Tapping it
    shows a few options above the composer; one tap appends to the sentence. "+ Vị
    trí" has no options and just focuses the text field. Nothing except a role is
-   required. The send button stays disabled until there is a role, then gains a
-   spinning colour ring.
+   required. The send button stays disabled (grey) until there is a role, then turns
+   ink and gains a spinning colour ring.
 4. **Send.** The orb grows to the centre, a count rises ("Đã xét 1.240 job", "12 job
    hợp với bạn"), then the orb opens as a circular reveal into the Job tab. The whole
    thing is capped at about 2 s and is not padded: if the data is ready sooner, use
    the short end, and never block longer than the real request needs. If matching
    has not finished at the cap, reveal the Job tab anyway in its "matching" state
    (see UX states) instead of showing a false "no matches".
+
+**The composer morphs on the first character**, the way Telegram's does (owner's
+reference, 2026-12-14). It does not animate each letter:
+
+- Empty: `(attach) [field with placeholder] (mic)`.
+- First character: the mic slides right, shrinks to 60%, blurs (6) and fades out.
+  The field grows into its place with a slight overshoot. The send button grows
+  inside the field's right end, from 40% scale and blurred to sharp. The placeholder
+  goes at once.
+- Clearing the text plays it backwards.
+- About 220 ms for fades and blur, 320 to 360 ms for the spring with overshoot. Blur
+  needs Android 12 or later; below that, fade only. With reduced motion, fade only.
 
 | Chip | Tint / ink | Contract field |
 | --- | --- | --- |
@@ -208,7 +226,7 @@ users, and the mockup's "Tải CV lên để tự điền" label waits until the
 
 ### Job feed
 
-See canvas **F · App**. Top to bottom:
+See canvas **F · App · Job**. Top to bottom:
 
 1. Header: wordmark and a notification button.
 2. Big headline with the count ("12 job mới hợp với bạn") and "Cập nhật 2 giờ
@@ -216,11 +234,11 @@ See canvas **F · App**. Top to bottom:
    the first run, all matches. With no new jobs the headline falls back to the total
    ("24 job hợp với bạn"). The time is the last server scan, not the device sync,
    which would nearly always read "just now" (builder's call).
-3. **Hero card:** the first feed item, on a black card with a large title, a score
-   pill when scored, and the first match reason.
-4. "Mới nhất": compact rows (72 tall) with a logo tile, title, company and location,
-   and one trailing state: score pill, spinning orb (evaluating), or "Chấm" (not
-   scored).
+3. **Hero card:** the first feed item, on a black card (padding 16) with a large
+   title, a score pill when scored, and the first match reason.
+4. "Mới nhất": compact rows (64 tall, padding 8) with a 48 logo tile, title,
+   company and location, and one trailing state: score pill, spinning orb
+   (evaluating), or "Chấm" (not scored).
 
 A big single job card per screen was explicitly rejected; a person should see about
 four jobs at once. A job with no score is normal, not second class. Scores only
@@ -228,14 +246,31 @@ affect order: higher goes up. They do not decide for the user.
 
 ### Job detail and report
 
-See canvas **F · Chi tiết job**. White top with a centred company, location and large
-title; a two-part pill (score and work mode); then a gradient panel rising from below
-with "Vì sao hợp với bạn". Fixed at the bottom: a round status button and a black
-"Mở tin tuyển dụng", which opens the posting in the browser through an external
-intent.
+See canvas **F · Chi tiết job**. **The whole screen is one scroll.** The first
+version kept the header fixed over half the screen and scrolled only a panel below
+it, which left about 340 of 844 to read and felt like a widget inside a page; the
+owner rejected it on 2026-12-14.
 
-- Free state: the two-part pill shows work mode and salary (or location); the panel
-  lists `reasons`; a clear "Chấm bằng AI" action sits in the panel.
+- **Header, on white, scrolls away:** logo tile and company with location and age
+  on one row, the title at hero size (28 / 36), then the two-part pill and the
+  tracker status tag if one is set.
+- **Compact bar:** once the title has scrolled under the top (about 150), a glass
+  bar fades in with the title on one line. The round back button floats top left
+  at all times.
+- **Gradient panel:** part of the same scroll. It starts under the pill and overlaps
+  the header by 24, with radius 28 on its top corners, and rises once (620 ms) when
+  the screen opens.
+- **Order in the panel:** "Vì sao hợp với bạn" (one grouped card of `reasons`) →
+  "Chấm bằng AI", its progress, or "Đánh giá của AI" → "Thông tin chính" (salary,
+  place, work mode, level) → "Mô tả công việc" (an excerpt of the posting, as
+  collected). The first screen shows the reasons and the Evaluate action.
+- **Fixed at the bottom:** a round status button and a black "Mở tin tuyển dụng",
+  which opens the posting in the browser through an external intent. A 120 tall
+  scrim fades from clear to the panel colour behind them, and the scroll keeps
+  enough bottom padding that the last line clears them.
+
+- Free state: the two-part pill shows work mode and salary (or location); a clear
+  "Chấm bằng AI" action follows the reasons.
 - Scored: the score, `summary`, and a row to the full report. Show the score as
   `score / 20` with one decimal ("4.2 / 5"), since the contract is 0 to 100 and the
   owner thinks in fives. All AI output carries a visible "Do AI tạo" label
@@ -250,14 +285,15 @@ Tap "Chấm" or "Chấm bằng AI" and carry on. Nothing blocks.
 - The row shows the orb; detail shows the real stage (`queued`, `fetching_job`,
   `analyzing`, `writing_report`).
 - The AI button's ring spins while anything is running, and tapping shows "AI đang
-  chấm 3/10 job". Notifications follow the hosted design (Live Update on Android 16+,
+  chấm 3/10 job". Starting an evaluation shows the AI button on every tab until it
+  ends, so the user can see it working from anywhere. Notifications follow the hosted design (Live Update on Android 16+,
   never for new-job alerts).
 - With nothing running, the AI button opens evaluation history and remaining quota
   (builder's call; the owner has not decided).
 
 ### Theo dõi
 
-See canvas **F · App**, tab Theo dõi. Big title, filter chips, rows with a status tag
+See canvas **F · App · Theo dõi**. Big title, filter chips, rows with a status tag
 and when it last changed. Status is set from the detail screen's round button. Skipped
 jobs leave the feed. The contract's states are `applied`, `interview`, `rejected`,
 `skipped`.
@@ -303,23 +339,38 @@ dark AI-native and neo-brutalist. **Neo-brutalist is retired**: stop using
 Text on the gradient is always ink, or sits on a translucent white panel. Report text
 and other long reading sit on white.
 
+**Light and airy, not hot.** On 2026-12-14 the owner found the first yellow to pink
+to violet gradient too hot and heavy ("ngột ngạt"). The ground is now near white
+with soft blooms: warm at the top, cool at the bottom, so the eye has room to rest.
+Strong colour is kept for what means something: the black hero card, the orb, the
+score pill and the AI ring.
+
 | Token | Value | Use |
 | --- | --- | --- |
 | ink | `#15161A` | text, primary buttons, hero card |
 | ink variant | `#3E414B` | secondary text |
-| panel | white at 80% | cards and rows on the gradient |
-| surface | `#FFFFFF` | detail top, report |
+| muted icon | `#6B6F7B` (`outline`) | unselected tab icons |
+| panel | white at 78% | cards and rows on the gradient |
+| panel shadow | `0 1px 2px` violet `#3C2878` at 4%, `0 8px 24px` at 6% | separates panels from the pale ground |
+| surface | `#FFFFFF` | detail header, report |
 | outside surface | `#FAF8FC` | sign-in background |
 | quiet button | `#DAD7E4` | collapsed sign-in button, guest |
-| score tint | `#FFE24A` to `#FF8FB8` | score pill on the hero |
+| score tint | `#FFD978` to `#FFA8CB` | score pill on the hero |
+| detail score | `#FFE7A3` | score half of the detail pill |
 
-Screen gradient, fixed behind scrolling content:
+Screen gradient, fixed behind scrolling content (radials listed top layer first):
 
 ```text
-linear 180deg: #FFFFFF 0, #FFF8C9 12%, #FFE24A 32%, #FFB02E 56%, #FF5C8A 80%, #B23CE6 100%
-radial 70%x26% at 100% 66%: rgba(255,64,140,.65) to transparent
-radial 80%x26% at 0% 96%: rgba(109,40,217,.7) to transparent
+radial 90%x38% at 100% 8%:   rgba(255,201,140,.55) to transparent 70%   peach
+radial 80%x34% at 0% 46%:    rgba(255,179,209,.42) to transparent 70%   rose
+radial 90%x40% at 100% 82%:  rgba(184,164,255,.48) to transparent 70%   lilac
+radial 70%x30% at 0% 100%:   rgba(140,214,255,.40) to transparent 70%   sky
+linear 180deg: #FFFFFF 0, #FFFBF7 40%, #F8F5FF 100%
 ```
+
+The sign-in card uses the same four blooms, stronger (.75, .55, .65, .55), on
+`#FFF9F4`. The job detail panel uses peach, rose and lilac on a linear `#FFF8F1` to
+`#FBF4FF`.
 
 Status tags: applied `#DBEAFE`/`#1E40AF`, interview `#DCFCE7`/`#166534`, rejected
 `#FFE4E6`/`#9F1239`, skipped uses ink variant on `#F1F1F4`.
@@ -337,19 +388,44 @@ Google trademark: never use it in the product's name or branding.
 | --- | --- |
 | Display (feed and tab titles) | 45 / 52 |
 | Screen headline | 36 / 44 |
-| Hero title | 28 / 36 |
+| Hero title, job detail title | 28 / 36 |
 | Section, panel title | 22 / 28 |
 | Card title, button | 16 / 24 |
 | Body | 14 / 20 |
 | Meta, chip | 12 / 16 |
-| Nav label | 11 / 16 |
+
+Tabs have no labels (see [Glass navigation](#glass-navigation)).
 
 ### Spacing and shape
 
 4 dp grid, values 4, 8, 12, 16, 20, 24, 32 only. `Spacing.kt` lacks 12 and 20, so add
 them. Screen margin 16, between sections 24, title to content 12, card padding 16
-(hero 20), rows 8 apart. Radius: large cards 28, rows 20, logo tiles 12, chips and
-buttons full. Touch targets at least 48, chips 32 tall with a 48 target.
+(hero too), rows 8 apart.
+
+**Softly rounded, not puffy** (owner, 2026-12-14). Sizes:
+
+| Element | Size |
+| --- | --- |
+| Primary and secondary button | 48 tall |
+| Icon button | 44 |
+| Composer parts, AI button, navigation bar | 48, 56, 56 |
+| Chip | 32 tall, 48 touch target |
+| Feed row, Hồ sơ row | 64, 56 |
+
+**One radius scale**, the Material 3 Expressive shape steps. Mixing 32, 28, 24, 20
+and 12 next to each other is what made the first mockups look uneven:
+
+| Radius | For |
+| --- | --- |
+| full | controls: buttons, chips, text fields, the navigation bar |
+| 28 | large surfaces: cards, sections, sheets, the detail panel |
+| 20 | rows and menu items |
+| 12 | anything nested inside a surface: logo tiles, the report row |
+
+Nested shapes are concentric: inner radius = outer radius − padding (a row of 20
+with padding 8 holds a tile of 12). Short items of different heights do not each
+become pills: list reasons and facts as rows inside one grouped card of 28, split by
+hairlines.
 
 ### Icons
 
@@ -368,15 +444,25 @@ be**. It appears only in Get Started, on jobs being scored, and nowhere decorati
 The owner asked for Apple's Liquid Glass language in the bar, and only there. The
 repository already has `io.github.kyant0:backdrop` in `JobFlowBottomNavigation.kt`.
 
-- Floating pill, 64 tall, margin 16, bottom 24, content scrolling behind it. Reserve
-  bottom padding so the last row can clear the bar.
-- Clear glass (light blur, boosted saturation) with lens refraction at the edges and
-  a thin iridescent rim. Not frosted.
-- The selected tab sits in a brighter glass droplet that moves with spring motion:
-  the leading edge travels first (about 300 ms) and the trailing edge follows (about
-  560 ms), so it stretches and settles.
-- Separate 64 round button to the right: near-black glass, white spark, spinning
-  colour ring while AI is running.
+Layout and motion follow Locket's bar (owner's reference, 2026-12-14); the colour
+stays light glass.
+
+- Floating pill, 56 tall, **centred on the screen**, bottom 24, content scrolling
+  behind it. Three tabs of 56 by 48, **icons only**, no labels: each has a content
+  description. Reserve bottom padding so the last row can clear the bar.
+- Clear glass (light blur, boosted saturation, white at about 60%) with lens
+  refraction at the edges and a thin iridescent rim. Not frosted.
+- The selected tab sits in a brighter glass droplet (white at 90%) with a filled ink
+  icon; the others are outlined in muted grey. The droplet moves with spring motion
+  and a slight overshoot (about 340 ms). The builder may add the stretch: leading
+  edge first, trailing edge after.
+- **AI button:** 56 round, 12 to the right of the bar: near-black glass, white spark,
+  spinning colour ring while AI is running. It is placed on its own, so the bar never
+  moves when the button comes or goes.
+- **When the AI button shows** (owner, 2026-12-14): always on Job; on Theo dõi and
+  Hồ sơ only while an evaluation is running, so a running job stays visible from any
+  tab. It leaves by shrinking to 50%, blurring and fading (about 200 ms) and comes
+  back the same way with a spring.
 - Android 13+ gets the lens. Android 12 falls back to blur. Below that, a translucent
   fill. Only the bar and composer use real blur. Cards use plain translucency so
   scrolling stays smooth on weak phones.
@@ -388,9 +474,15 @@ repository already has `io.github.kyant0:backdrop` in `JobFlowBottomNavigation.k
 | Sign-in expand, Get Started layout | 620 ms, cubic-bezier(.32,.72,0,1) |
 | Chip appears | 360 ms pop with slight overshoot |
 | Orb reveal into Job | 760 ms circular clip, cubic-bezier(.4,0,.2,1) |
+| Composer morph | 220 ms fade and blur; 320 to 360 ms spring, cubic-bezier(.34,1.45,.64,1) |
+| Tab droplet | 340 ms spring, cubic-bezier(.34,1.45,.64,1) |
+| AI button leaves or returns | 200 ms fade and blur; 300 ms spring scale |
+| Job detail panel rises | 620 ms from 56 below, cubic-bezier(.32,.72,0,1) |
+| Job detail compact bar | 200 ms fade |
 
-Respect the system's reduced motion setting: replace the reveal and spinning with
-simple fades.
+The cubic-bezier values are the mockup's approximations; in Compose use springs from
+`MaterialTheme.motionScheme` that match the feel. Respect the system's reduced motion
+setting: replace the reveal, blur, springs and spinning with simple fades.
 
 ### Accessibility and copy
 
@@ -432,6 +524,10 @@ Each is additive. None is built yet.
 - Get Started is the one-sentence flow in canvas row H, not the steps in row G.
 - Visual direction: Vivid, with Liquid Glass only on the navigation.
 - Guests can try the app. Applying stays outside it.
+- On 2026-12-14, from the rebuilt canvas: the lighter palette, the radius scale and
+  the smaller sizes above; the Telegram-style composer; the Locket-style bar with
+  icon-only tabs; the AI button shows always on Job and elsewhere only while an
+  evaluation runs; the job detail scrolls as one page.
 
 ## Left to the builder
 
