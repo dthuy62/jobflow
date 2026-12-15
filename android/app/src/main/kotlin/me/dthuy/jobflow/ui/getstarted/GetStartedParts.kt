@@ -65,7 +65,7 @@ internal fun Understanding(parsed: ParsedSentence, state: GetStartedState, onAdd
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(top = Spacing.md + ORB_TYPING + Spacing.md, bottom = BOTTOM_ROOM)
+            .padding(top = Spacing.md + ORB_TYPING + Spacing.md, bottom = Spacing.md)
             .padding(horizontal = Spacing.md),
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
@@ -260,7 +260,5 @@ private val PartKind.options: Int?
 private val SHORTCUT = 48.dp
 private val ICON = 20.dp
 
-// Room kept under the sentence for the options and the composer, so its end can scroll above them.
-private val BOTTOM_ROOM = 160.dp
 private const val POP_FROM = 0.6f
 private const val POP_BOUNCE = 0.55f
