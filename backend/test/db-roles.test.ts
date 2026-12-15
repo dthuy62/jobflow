@@ -1,3 +1,4 @@
+import { createPgPreferencesRepository } from "../src/adapters/pg-preferences-repository.js";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createPool } from "../src/db/pool.js";
@@ -36,7 +37,7 @@ describe("database roles", () => {
     await owner.connect();
     const { rows } = await owner.query("select name from pgmigrations");
     await owner.end();
-    expect(rows.map((row: { name: string }) => row.name)).toEqual(["0001_users", "0002_auth", "0003_drop_linked_at", "0004_sessions"]);
+    expect(rows.map((row: { name: string }) => row.name)).toEqual(["0001_users", "0002_auth", "0003_drop_linked_at", "0004_sessions", "0005_preferences"]);
   });
 
   it("the app role can read and write users", async () => {
@@ -65,7 +66,7 @@ describe("database roles", () => {
 
   it("health answers ok against the real database with the app role", async () => {
     const pool = createPool(database.appUrl, () => undefined);
-    const server = await createServer({ config: testConfig, pool, auth: createStubAuth() });
+    const server = await createServer({ config: testConfig, pool, auth: createStubAuth(), preferences: createPgPreferencesRepository(pool) });
     const response = await server.inject({ url: "/api/v1/health" });
     expect(response.json()).toEqual({ status: "ok", checks: { database: "ok" } });
     await server.close();

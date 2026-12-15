@@ -72,6 +72,19 @@ its session ends. A guest cannot end its own session, because logout would lose 
 `DELETE /me` ships, a stolen guest refresh token stays usable. Rate limits are in memory per
 instance.
 
+### User data
+
+| Route | Auth | Does |
+| --- | --- | --- |
+| `GET /me` | Bearer | The caller's account |
+| `GET /me/preferences` | Bearer | The caller's preferences; before the first save, the contract's empty preferences (every list empty, `minimumSalary` and `aim` null), never 404 |
+| `PUT /me/preferences` | Bearer | Validates the whole body with `PreferencesDtoSchema` and replaces the stored preferences |
+
+Preferences are one `jsonb` document per user in `preferences`, behind the
+`PreferencesRepository` port; the route validates it with the contract on the way in and out. A
+storage failure gets 503. A guest merge moves the guest's row: the member's preferences keep, and
+each field of the member's that is an empty list or null takes the guest's value.
+
 ## Wrapper (frozen)
 
 The rest of this document describes `career-ops-wrapper/`. It is frozen as a

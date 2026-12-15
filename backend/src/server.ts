@@ -3,6 +3,7 @@ import Fastify, { LogController, type FastifyInstance, type RouteOptions } from 
 import type { Pool } from "pg";
 import type { Config } from "./config.js";
 import type { AuthService } from "./core/auth-service.js";
+import type { PreferencesRepository } from "./core/ports.js";
 import { registerAuth } from "./http/auth-plugin.js";
 import { clientErrorHandler, frameworkErrorHandler, registerErrorHandlers } from "./http/error-handler.js";
 import { guestLimit, registerIpLimit, registerUserLimit } from "./http/rate-limits.js";
@@ -10,6 +11,7 @@ import { registerAuthRoutes } from "./http/routes/auth.js";
 import { registerDocsRoutes } from "./http/routes/docs.js";
 import { registerHealthRoutes } from "./http/routes/health.js";
 import { registerMeRoutes } from "./http/routes/me.js";
+import { registerPreferencesRoutes } from "./http/routes/preferences.js";
 import { serializeError } from "./logging.js";
 
 const TOKEN_FIELDS = ["idToken", "accessToken", "refreshToken", "guestRefreshToken"];
@@ -22,6 +24,7 @@ export interface ServerDeps {
   readonly config: Config;
   readonly pool: Pick<Pool, "query">;
   readonly auth: AuthService;
+  readonly preferences: PreferencesRepository;
   /** Where logs go. Defaults to stdout; tests read them from here. */
   readonly logStream?: Writable;
   readonly registerTestRoutes?: (scope: FastifyInstance) => void;
@@ -30,7 +33,7 @@ export interface ServerDeps {
 }
 
 export async function createServer(deps: ServerDeps): Promise<FastifyInstance> {
-  const { config, pool, auth, logStream, registerTestRoutes, observeRoute } = deps;
+  const { config, pool, auth, preferences, logStream, registerTestRoutes, observeRoute } = deps;
   const server = Fastify({
     logger: {
       level: config.env === "test" && !logStream ? "silent" : "info",
@@ -82,6 +85,7 @@ export async function createServer(deps: ServerDeps): Promise<FastifyInstance> {
     async (scope) => {
       registerHealthRoutes(scope, pool);
       registerMeRoutes(scope);
+      registerPreferencesRoutes(scope, preferences);
       registerAuthRoutes(scope, { auth, guestLimit: guestLimit(server) });
       registerTestRoutes?.(scope);
     },
