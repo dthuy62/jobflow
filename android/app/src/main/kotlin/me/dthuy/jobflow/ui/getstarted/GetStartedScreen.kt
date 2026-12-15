@@ -2,6 +2,7 @@ package me.dthuy.jobflow.ui.getstarted
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.updateTransition
@@ -12,11 +13,9 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -25,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.graphicsLayer
@@ -121,7 +121,7 @@ fun GetStartedContent(
 }
 
 /** Shortcuts while idle, a gap's options while typing, and the composer, stacked above the keyboard. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 @Suppress("LongParameterList") // The screen's callbacks, passed through unchanged.
 private fun Bottom(
@@ -136,24 +136,36 @@ private fun Bottom(
     modifier: Modifier = Modifier,
 ) {
     val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
+    // One slot above the composer: the shortcuts while idle, a gap's options while typing. Its height never follows
+    // the keyboard, so the keyboard is the only thing moving the composer; a change of suggestions fades through and
+    // resizes on Material's spatial spring.
+    val gap = sentence.gap
+    val suggestions = when {
+        stage == Stage.IDLE -> Suggestions.Shortcuts
+        stage == Stage.TYPING && gap != null -> Suggestions.Options(gap)
+        else -> Suggestions.None
+    }
     Column(modifier.fillMaxWidth().padding(bottom = Spacing.md)) {
-        // While the keyboard is up the user is typing: the shortcuts fold away and give the orb and title the room.
-        val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
-        AnimatedVisibility(
-            visible = stage == Stage.IDLE && !WindowInsets.isImeVisible,
+        AnimatedContent(
+            targetState = suggestions,
+            transitionSpec = {
+                (fadeIn(effects) togetherWith fadeOut(effects)).using(SizeTransform(clip = false) { _, _ -> spatial })
+            },
+            contentAlignment = Alignment.BottomStart,
+            label = "suggestions",
+        ) { shown ->
+            when (shown) {
+                Suggestions.Shortcuts -> Shortcuts(onUploadCv, onSample = sentence::replace)
+                is Suggestions.Options -> Options(shown.gap, onPick = sentence::append)
+                Suggestions.None -> Spacer(Modifier.fillMaxWidth())
+            }
+        }
+        transition.AnimatedVisibility(
+            visible = { it != Stage.SENDING },
             enter = fadeIn(effects) + expandVertically(spatial),
             exit = fadeOut(effects) + shrinkVertically(spatial),
         ) {
-            Shortcuts(onUploadCv, onSample = sentence::replace)
-        }
-        AnimatedContent(
-            targetState = sentence.gap.takeIf { stage == Stage.TYPING },
-            transitionSpec = { fadeIn(effects) togetherWith fadeOut(effects) },
-            label = "options",
-        ) { gap -> if (gap != null) Options(gap, onPick = sentence::append) }
-        transition.AnimatedVisibility(visible = {
-            it != Stage.SENDING
-        }, enter = fadeIn(effects), exit = fadeOut(effects)) {
             Composer(
                 text = sentence.text,
                 canSend = canSend,
@@ -164,6 +176,12 @@ private fun Bottom(
             )
         }
     }
+}
+
+private sealed interface Suggestions {
+    data object Shortcuts : Suggestions
+    data class Options(val gap: PartKind) : Suggestions
+    data object None : Suggestions
 }
 
 private data class OrbSpot(val top: Dp, val size: Dp)

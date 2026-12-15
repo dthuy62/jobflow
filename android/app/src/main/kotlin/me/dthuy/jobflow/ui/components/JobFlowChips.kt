@@ -2,10 +2,13 @@ package me.dthuy.jobflow.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -21,6 +24,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,8 +49,9 @@ fun JobFlowStatusTag(text: String, tone: JobFlowTone, modifier: Modifier = Modif
 }
 
 /**
- * A Material 3 chip: 32 tall, radius 8, its label centred with 16 at the sides. A [dashed] chip is only an outline,
- * for something still missing. With [onClick] it keeps a 48 dp touch target, as Material chips do.
+ * A Material 3 chip: 32 tall, radius 8, its label centred with 16 at the sides (8 before an 18 dp [icon]).
+ * A [dashed] chip is only an outline, for something still missing. With [onClick] it keeps a 48 dp touch target, as
+ * Material chips do.
  */
 @Composable
 fun JobFlowChip(
@@ -54,19 +59,22 @@ fun JobFlowChip(
     tone: JobFlowTone,
     modifier: Modifier = Modifier,
     dashed: Boolean = false,
+    icon: Painter? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val shape = MaterialTheme.shapes.small
-    Box(
+    Row(
         modifier = modifier
             .then(if (onClick != null) Modifier.minimumInteractiveComponentSize() else Modifier)
             .height(CHIP_HEIGHT)
             .clip(shape)
             .then(if (dashed) Modifier.dashedOutline(tone.content) else Modifier.background(tone.container))
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-            .padding(horizontal = Spacing.md),
-        contentAlignment = Alignment.Center,
+            .padding(start = if (icon != null) Spacing.sm else Spacing.md, end = Spacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
+        if (icon != null) Icon(icon, contentDescription = null, Modifier.size(CHIP_ICON), tint = tone.content)
         Text(
             text = text,
             color = if (dashed) MaterialTheme.colorScheme.onSurface else tone.content,
@@ -89,6 +97,7 @@ private fun Modifier.dashedOutline(color: Color) = drawBehind {
 }
 
 private val CHIP_HEIGHT = 32.dp
+private val CHIP_ICON = 18.dp
 private val CHIP_RADIUS = 8.dp
 private val DASH_WIDTH = 1.5.dp
 private val DASH = 6.dp
