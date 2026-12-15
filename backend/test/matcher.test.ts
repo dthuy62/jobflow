@@ -100,6 +100,10 @@ describe("the stage-1 matcher", () => {
     expect(seniorityOf("Staff Nurse")).toBeNull();
     expect(seniorityOf("Mid-level Engineer")).toBe("mid");
     expect(seniorityOf("Intermediate Accountant")).toBe("mid");
+    // A bare "mid" names a segment or a place, not a level.
+    for (const title of ["Mid-Market Account Executive", "Mid-Atlantic Regional Manager", "Staff Nurse - Mid Yorkshire Hospitals"]) {
+      expect(seniorityOf(title)).toBeNull();
+    }
     expect(match({ roles: ["Engineer"], seniority: ["senior"] }, { title: "Senior Engineer" })?.reasons).toContainEqual({
       code: "seniority",
       values: ["senior"]

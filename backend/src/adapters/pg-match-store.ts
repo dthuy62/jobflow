@@ -13,8 +13,8 @@ const parsePreferences = (data: unknown): MatchPreferences | undefined => {
   return parsed.success ? parsed.data : undefined;
 };
 
-const matchesJson = (rows: readonly { jobId: string; score: number; reasons: readonly unknown[]; userId?: string }[]) =>
-  JSON.stringify(rows.map(({ userId, jobId, score, reasons }) => ({ user_id: userId, job_id: jobId, score, reasons })));
+const matchesJson = (rows: readonly { jobId: string; score: number; reasons: readonly unknown[]; userId?: string; version?: string }[]) =>
+  JSON.stringify(rows.map(({ userId, version, jobId, score, reasons }) => ({ user_id: userId, version, job_id: jobId, score, reasons })));
 
 /** `version` is text, so the microseconds that a JavaScript Date would drop survive the round trip. */
 const ACTIVE_PREFERENCES = `
@@ -47,10 +47,10 @@ export function createPgMatchStore(pool: Pick<Pool, "query" | "connect">): Match
     },
 
     async allPreferences() {
-      const { rows } = await pool.query<{ user_id: UserId; data: unknown }>(ACTIVE_PREFERENCES);
-      return rows.flatMap(({ user_id, data }) => {
+      const { rows } = await pool.query<{ user_id: UserId; version: string; data: unknown }>(ACTIVE_PREFERENCES);
+      return rows.flatMap(({ user_id, version, data }) => {
         const preferences = parsePreferences(data);
-        return preferences ? [{ userId: user_id, preferences }] : [];
+        return preferences ? [{ userId: user_id, version, preferences }] : [];
       });
     },
 
@@ -81,8 +81,11 @@ export function createPgMatchStore(pool: Pick<Pool, "query" | "connect">): Match
       for (let start = 0; start < rows.length; start += INSERT_CHUNK) {
         await pool.query(
           `INSERT INTO feed_matches (user_id, job_id, score, reasons)
-           SELECT m.user_id, m.job_id, m.score, m.reasons FROM jsonb_to_recordset($1) AS m(user_id uuid, job_id uuid, score smallint, reasons jsonb)
+           SELECT m.user_id, m.job_id, m.score, m.reasons
+           FROM jsonb_to_recordset($1) AS m(user_id uuid, version text, job_id uuid, score smallint, reasons jsonb)
            JOIN users u ON u.id = m.user_id AND u.deleted_at IS NULL
+           -- A user who saved new preferences since the scan read them is matched again in full instead.
+           JOIN preferences p ON p.user_id = m.user_id AND p.updated_at::text = m.version
            ON CONFLICT (user_id, job_id) DO NOTHING`,
           [matchesJson(rows.slice(start, start + INSERT_CHUNK))]
         );

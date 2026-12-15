@@ -43,12 +43,12 @@ export async function matchNewJobs({ index, store }: FeedDeps, jobIds: readonly 
   const jobs = await index.openJobsById(jobIds);
   // shortcut: loads every user's preferences at once; page through users when there are tens of thousands.
   const users = await store.allPreferences();
-  const rows: (MatchRow & { userId: UserId })[] = [];
-  for (const { userId, preferences } of users) {
+  const rows: (MatchRow & { userId: UserId; version: string })[] = [];
+  for (const { userId, version, preferences } of users) {
     const match = compileMatcher(preferences);
     for (const job of jobs) {
       const found = match(job);
-      if (found) rows.push({ userId, jobId: job.id, ...found });
+      if (found) rows.push({ userId, version, jobId: job.id, ...found });
     }
   }
   await store.addMatches(rows, MAX_MATCHES_PER_USER);

@@ -119,14 +119,14 @@ export interface MatchStore {
     { readonly preferences: MatchPreferences | undefined; readonly version: string; readonly matched: boolean; readonly readAt: string } | undefined
   >;
   /** Every active user with valid preferences. */
-  allPreferences(): Promise<{ readonly userId: UserId; readonly preferences: MatchPreferences }[]>;
+  allPreferences(): Promise<{ readonly userId: UserId; readonly version: string; readonly preferences: MatchPreferences }[]>;
   /**
    * Replaces the user's matches from before `since`, keeping when each one was first matched, and records the version.
    * Matches added after `since`, by a scan running meanwhile, stay.
    */
   replaceMatches(userId: UserId, version: string, since: string, matches: readonly MatchRow[]): Promise<void>;
-  /** Adds matches, then trims each user to the cap, lowest score first. */
-  addMatches(rows: readonly (MatchRow & { readonly userId: UserId })[], cap: number): Promise<void>;
+  /** Adds matches made from preferences `version`, skipping users who have saved others since, then trims each user to the cap. */
+  addMatches(rows: readonly (MatchRow & { readonly userId: UserId; readonly version: string })[], cap: number): Promise<void>;
 }
 
 /** Where a feed page ends: the last row's sort key. `matchedAtMicros` is microseconds since 1970, as text. */

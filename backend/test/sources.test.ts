@@ -69,8 +69,10 @@ describe("job sources", () => {
         { id: "2", title: "Hidden", jobUrl: "https://jobs.ashbyhq.com/x/2", isListed: false }
       ]
     });
-    const { jobs } = await createAshbySource(fetchImpl).fetchJobs("x", "X", signal);
+    const { jobs, dropped } = await createAshbySource(fetchImpl).fetchJobs("x", "X", signal);
     expect(calls[0]?.url).toBe("https://api.ashbyhq.com/posting-api/job-board/x");
+    // An unlisted posting is not on the board, not unreadable: a board of only unlisted jobs must still close them.
+    expect(dropped).toBe(0);
     expect(jobs.map(({ externalId, remotePolicy }) => [externalId, remotePolicy])).toEqual([["1", "hybrid"]]);
   });
 

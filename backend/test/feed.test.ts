@@ -301,7 +301,8 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     await savePreferences(guest.tokens.accessToken, { roles: ["Staff Nurse"] });
     await matchAllPending();
     const [best, ...rest] = (await feed(guest.tokens.accessToken)).items;
-    await store.addMatches([{ userId: userIdOf(guest), jobId: best?.job.jobId as string, score: 100, reasons: [{ code: "role", values: ["x"] }] }], 1);
+    const version = (await store.preferences(userIdOf(guest)))?.version as string;
+    await store.addMatches([{ userId: userIdOf(guest), version, jobId: best?.job.jobId as string, score: 100, reasons: [{ code: "role", values: ["x"] }] }], 1);
     expect((await feed(guest.tokens.accessToken)).items).toHaveLength(1);
     expect(rest.length).toBeGreaterThan(0);
   });
@@ -322,9 +323,23 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     const saved = await store.preferences(userIdOf(guest));
     // A scan matches a new job after the full match read the preferences, and before it writes.
     const [job] = await index.openJobs(null, 1);
-    await store.addMatches([{ userId: userIdOf(guest), jobId: job?.id as string, score: 100, reasons: [{ code: "role", values: ["Staff Nurse"] }] }], 500);
+    const row = { userId: userIdOf(guest), version: saved?.version as string, jobId: job?.id as string, score: 100, reasons: [{ code: "role" as const, values: ["Staff Nurse"] }] };
+    await store.addMatches([row], 500);
     await store.replaceMatches(userIdOf(guest), saved?.version as string, saved?.readAt as string, []);
     expect((await feed(guest.tokens.accessToken)).items.map(({ job: { jobId } }) => jobId)).toEqual([job?.id]);
+  });
+
+  it("drops a scan's match made from preferences the user has since changed", async () => {
+    const guest = await newGuest();
+    await savePreferences(guest.tokens.accessToken, { roles: ["Staff Nurse"] });
+    const old = await store.preferences(userIdOf(guest));
+    // The scan read the old preferences; the user saves new ones and the full match reads them before the scan writes.
+    await savePreferences(guest.tokens.accessToken, { roles: ["Accountant"] });
+    const saved = await store.preferences(userIdOf(guest));
+    const [job] = await index.openJobs(null, 1);
+    await store.addMatches([{ userId: userIdOf(guest), version: old?.version as string, jobId: job?.id as string, score: 100, reasons: [{ code: "role", values: ["Staff Nurse"] }] }], 500);
+    await store.replaceMatches(userIdOf(guest), saved?.version as string, saved?.readAt as string, []);
+    expect((await feed(guest.tokens.accessToken)).items).toEqual([]);
   });
 
   it("drops a merged guest's matches and matches the member again", async () => {
