@@ -22,9 +22,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
@@ -41,6 +38,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.dthuy.jobflow.R
+import me.dthuy.jobflow.ui.components.JobFlowOrb
 import me.dthuy.jobflow.ui.components.JobFlowRowCard
 import me.dthuy.jobflow.ui.components.JobFlowStatusTag
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
@@ -199,7 +197,7 @@ private fun PreviewStack(modifier: Modifier = Modifier) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Spacing.ms),
                 ) {
-                    Orb(tokens.orbColors, Modifier.size(36.dp))
+                    JobFlowOrb(Modifier.size(36.dp))
                     OneLine(stringResource(R.string.welcome_preview_ai), MaterialTheme.typography.titleSmall)
                 }
             }
@@ -238,26 +236,6 @@ private fun ScaleToFit(modifier: Modifier = Modifier, content: @Composable () ->
 private fun Modifier.tilted(start: Dp, end: Dp, degrees: Float) =
     padding(start = start, end = end).graphicsLayer { rotationZ = degrees }
 
-/** The AI orb, drawn only: colors from [colors] around a soft white highlight. */
-@Composable
-private fun Orb(colors: List<Color>, modifier: Modifier = Modifier) {
-    Box(
-        modifier.clip(CircleShape).drawBehind {
-            drawRect(Brush.sweepGradient(colors + colors.first()))
-            drawRect(
-                Brush.radialGradient(
-                    listOf(Color.White.copy(alpha = ORB_HIGHLIGHT), Color.Transparent),
-                    center = Offset(size.width * ORB_LIGHT_X, size.height * ORB_LIGHT_Y),
-                    radius = size.minDimension / 2,
-                ),
-            )
-        },
-    )
-}
-
 private val STACK_MAX_WIDTH = 400.dp
 private val SLIDE_RISE = 12.dp
 private const val SPARK_PULL = 0.04f
-private const val ORB_HIGHLIGHT = 0.9f
-private const val ORB_LIGHT_X = 0.32f
-private const val ORB_LIGHT_Y = 0.28f
