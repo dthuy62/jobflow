@@ -19,7 +19,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** The title bar collapses only when the page has something to scroll. */
+/** The large title scrolls with the content: a page that fits stays put, a long one scrolls title and all. */
 @RunWith(RobolectricTestRunner::class)
 class JobFlowPageTest {
     @get:Rule
@@ -52,7 +52,7 @@ class JobFlowPageTest {
     }
 
     @Test
-    fun `a long page collapses its title and scrolls`() {
+    fun `a long page scrolls its title away with the content`() {
         page(contentHeight = 3000)
         val before = firstTop()
 

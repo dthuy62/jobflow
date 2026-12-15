@@ -43,8 +43,10 @@ Rules:
 - Type: no display styles; titles are `headlineMedium` (28): the medium top app
   bar, the Welcome slide, the Get Started question and sheet titles. The Get
   Started sentence is `titleLarge`, card titles `titleMedium`, buttons `labelLarge`.
-- Scroll: a tab's title is a top app bar that collapses into a pinned bar
-  (`exitUntilCollapsed` + `nestedScroll`); content never scrolls under the status bar.
+- Scroll: iOS-style tab titles (`JobFlowPage`). The large title is the first line
+  of the content and scrolls with it one-to-one; as it reaches the pinned bar it
+  blurs out and a small centred title fades in. The bar has no solid container:
+  its edge fades the content under it. All of it is read in the draw phase.
 - Details and sources: the `material-3` skill in `android/.claude/skills/`.
 - Icons: Material Symbols Rounded, outlined, filled when selected. Tabs are icons
   only, each with a content description.
