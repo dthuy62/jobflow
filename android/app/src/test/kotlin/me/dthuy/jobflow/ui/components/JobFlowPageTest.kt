@@ -2,6 +2,7 @@ package me.dthuy.jobflow.ui.components
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -19,7 +20,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** The large title scrolls with the content: a page that fits stays put, a long one scrolls title and all. */
+/**
+ * The large title scrolls with the content, in both the column and the lazy list page: a page that fits stays put, a
+ * long one scrolls title and all.
+ */
 @RunWith(RobolectricTestRunner::class)
 class JobFlowPageTest {
     @get:Rule
@@ -30,6 +34,22 @@ class JobFlowPageTest {
             JobFlowPage(title = "Title", contentPadding = PaddingValues(0.dp), modifier = Modifier.testTag(PAGE)) {
                 Text("First", Modifier.testTag(FIRST))
                 Text("Body", Modifier.height(contentHeight.dp))
+            }
+        }
+    }
+
+    private val list = LazyListState()
+
+    private fun listPage(rows: Int) = compose.setContent {
+        JobFlowTheme {
+            JobFlowListPage(
+                title = "Title",
+                contentPadding = PaddingValues(0.dp),
+                modifier = Modifier.testTag(PAGE),
+                state = list,
+            ) {
+                item(key = "first") { Text("First", Modifier.testTag(FIRST)) }
+                items(rows, key = { it }) { Text("Row $it", Modifier.height(ROW.dp)) }
             }
         }
     }
@@ -61,7 +81,28 @@ class JobFlowPageTest {
         assertTrue(firstTop() < before)
     }
 
+    @Test
+    fun `a list that fits stays put when swiped up`() {
+        listPage(rows = 1)
+        val before = firstTop()
+
+        swipeUp()
+
+        assertEquals(before, firstTop())
+    }
+
+    @Test
+    fun `a long list scrolls its title away with the content`() {
+        listPage(rows = 40)
+
+        swipeUp()
+
+        // The title is the list's first item, so it has scrolled once the list has; it may already be disposed.
+        assertTrue(list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0)
+    }
+
     private companion object {
+        const val ROW = 100
         const val PAGE = "page"
         const val FIRST = "first"
     }
