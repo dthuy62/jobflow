@@ -77,11 +77,11 @@ describe("job sources", () => {
   });
 
   it("fails on an error status or an answer over the size cap, so a scan changes nothing", async () => {
-    await expect(fetchJson("https://x.test", signal, fakeFetch({}, { status: 404 }).fetchImpl)).rejects.toThrow("404");
+    await expect(fetchJson("https://x.test", signal, fakeFetch({}, { status: 404 }).fetchImpl)).rejects.toMatchObject({ code: "HTTP_404" });
     const huge = fakeFetch("x", { headers: { "content-length": String(SOURCE_MAX_BYTES + 1) } });
-    await expect(fetchJson("https://x.test", signal, huge.fetchImpl)).rejects.toThrow("too large");
+    await expect(fetchJson("https://x.test", signal, huge.fetchImpl)).rejects.toMatchObject({ code: "TOO_LARGE" });
     const streamed = fakeFetch(`"${"x".repeat(SOURCE_MAX_BYTES)}"`);
-    await expect(fetchJson("https://x.test", signal, streamed.fetchImpl)).rejects.toThrow("too large");
+    await expect(fetchJson("https://x.test", signal, streamed.fetchImpl)).rejects.toMatchObject({ code: "TOO_LARGE" });
   });
 
   it("seeds only providers with a source, with slugs safe in a path", () => {

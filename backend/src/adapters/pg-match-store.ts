@@ -22,6 +22,12 @@ const ACTIVE_PREFERENCES = `
   FROM preferences p JOIN users u ON u.id = p.user_id
   WHERE u.deleted_at IS NULL`;
 
+/** The users in $1 (user_id, version) whose saved preferences are still that version. */
+const CURRENT_USERS = `current_users AS (
+  SELECT u.user_id FROM jsonb_to_recordset($1) AS u(user_id uuid, version text)
+  JOIN users a ON a.id = u.user_id AND a.deleted_at IS NULL
+  JOIN preferences p ON p.user_id = u.user_id AND p.updated_at::text = u.version)`;
+
 export function createPgMatchStore(pool: Pick<Pool, "query" | "connect">): MatchStore {
   return {
     async pendingUsers(limit) {
@@ -56,6 +62,9 @@ export function createPgMatchStore(pool: Pick<Pool, "query" | "connect">): Match
 
     async replaceMatches(userId, version, since, matches) {
       await inTransaction(pool, async (client) => {
+        // Preferences saved since this match read them have their own match coming; the lock holds a save off until commit.
+        const current = await client.query("SELECT 1 FROM preferences WHERE user_id = $1 AND updated_at::text = $2 FOR SHARE", [userId, version]);
+        if (current.rowCount === 0) return;
         await client.query("DELETE FROM feed_matches WHERE user_id = $1 AND matched_at < $3::timestamptz AND NOT (job_id = ANY($2::uuid[]))", [
           userId,
           matches.map(({ jobId }) => jobId),
@@ -76,31 +85,43 @@ export function createPgMatchStore(pool: Pick<Pool, "query" | "connect">): Match
       });
     },
 
-    async addMatches(rows, cap) {
-      if (rows.length === 0) return;
-      for (let start = 0; start < rows.length; start += INSERT_CHUNK) {
-        await pool.query(
-          `INSERT INTO feed_matches (user_id, job_id, score, reasons)
-           SELECT m.user_id, m.job_id, m.score, m.reasons
-           FROM jsonb_to_recordset($1) AS m(user_id uuid, version text, job_id uuid, score smallint, reasons jsonb)
-           JOIN users u ON u.id = m.user_id AND u.deleted_at IS NULL
-           -- A user who saved new preferences since the scan read them is matched again in full instead.
-           JOIN preferences p ON p.user_id = m.user_id AND p.updated_at::text = m.version
-           ON CONFLICT (user_id, job_id) DO NOTHING`,
-          [matchesJson(rows.slice(start, start + INSERT_CHUNK))]
+    async writeJobMatches(jobIds, users, rows, cap) {
+      if (jobIds.length === 0) return;
+      const current = JSON.stringify(users.map(({ userId, version }) => ({ user_id: userId, version })));
+      await inTransaction(pool, async (client) => {
+        await client.query(
+          `WITH ${CURRENT_USERS}
+           DELETE FROM feed_matches f USING current_users c
+           WHERE f.user_id = c.user_id AND f.job_id = ANY($2::uuid[])
+             AND NOT EXISTS (SELECT 1 FROM jsonb_to_recordset($3) AS m(user_id uuid, job_id uuid) WHERE m.user_id = f.user_id AND m.job_id = f.job_id)`,
+          [current, jobIds, matchesJson(rows)]
         );
-      }
-      // Closed jobs go first, then the lowest scores.
-      await pool.query(
-        `DELETE FROM feed_matches m USING (
-           SELECT r.user_id, r.job_id FROM (
-             SELECT f.user_id, f.job_id, row_number() OVER (PARTITION BY f.user_id ORDER BY j.closed, f.score DESC, f.matched_at DESC) AS rank
-             FROM feed_matches f JOIN jobs j ON j.id = f.job_id WHERE f.user_id = ANY($1::uuid[])
-           ) r WHERE r.rank > $2
-         ) extra
-         WHERE m.user_id = extra.user_id AND m.job_id = extra.job_id`,
-        [[...new Set(rows.map(({ userId }) => userId))], cap]
-      );
+        // A job that still matches keeps its matched_at, so an edit does not make it new again.
+        for (let start = 0; start < rows.length; start += INSERT_CHUNK) {
+          await client.query(
+            `WITH ${CURRENT_USERS}
+             INSERT INTO feed_matches (user_id, job_id, score, reasons)
+             SELECT m.user_id, m.job_id, m.score, m.reasons
+             FROM jsonb_to_recordset($2) AS m(user_id uuid, job_id uuid, score smallint, reasons jsonb)
+             JOIN current_users c ON c.user_id = m.user_id
+             ON CONFLICT (user_id, job_id) DO UPDATE SET score = EXCLUDED.score, reasons = EXCLUDED.reasons`,
+            [current, matchesJson(rows.slice(start, start + INSERT_CHUNK))]
+          );
+        }
+        // Closed jobs go first, then the lowest scores, then the oldest jobs: the feed's order, reversed.
+        await client.query(
+          `WITH ${CURRENT_USERS}
+           DELETE FROM feed_matches m USING (
+             SELECT r.user_id, r.job_id FROM (
+               SELECT f.user_id, f.job_id,
+                      row_number() OVER (PARTITION BY f.user_id ORDER BY j.closed, f.score DESC, j.first_seen_at DESC, j.id DESC) AS rank
+               FROM feed_matches f JOIN jobs j ON j.id = f.job_id WHERE f.user_id IN (SELECT user_id FROM current_users)
+             ) r WHERE r.rank > $2
+           ) extra
+           WHERE m.user_id = extra.user_id AND m.job_id = extra.job_id`,
+          [current, cap]
+        );
+      });
     }
   };
 }

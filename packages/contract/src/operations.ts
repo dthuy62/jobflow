@@ -274,7 +274,7 @@ export const operations: readonly Operation[] = [
     method: "GET",
     path: "/api/v1/feed",
     operationId: "getFeed",
-    summary: `Jobs from the shared index that match the user's preferences, best match first, then newest, and why. Closed jobs are left out. At most ${FEED_MAX_MATCHES} matches are kept per user. The first page (no cursor) carries the overview and records that the feed was opened, which resets newCount. While state is matching, the matcher has not caught up with the latest preferences: show what there is and ask again shortly.`,
+    summary: `Jobs from the shared index that match the user's preferences, best match first, then the newest job, and why. Closed jobs are left out. At most ${FEED_MAX_MATCHES} matches are kept per user. The first page (no cursor) carries the overview and records that the feed was opened, which resets newCount. While state is matching, the matcher has not caught up with the latest preferences: show what there is and ask again shortly.`,
     phase: 2,
     query: paging,
     responses: {

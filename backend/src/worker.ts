@@ -4,16 +4,17 @@ import { createPgMatchStore } from "./adapters/pg-match-store.js";
 import { createJobSources } from "./adapters/sources/index.js";
 import { SEED_COMPANIES } from "./adapters/sources/seed-companies.js";
 import { loadWorkerConfig } from "./config.js";
-import { matchUser, scanCompany } from "./core/feed.js";
+import { matchDueJobs, matchUser, scanCompany } from "./core/feed.js";
 import type { UserId } from "./core/identity.js";
-import { matchPending, matchUserJob, matchUserKey, scanAll, scanCompanyJob, systemHeartbeat } from "./core/jobs.js";
+import { matchDueJobsJob, matchPending, matchUserJob, matchUserKey, scanAll, scanCompanyJob, systemHeartbeat } from "./core/jobs.js";
 import { createPool } from "./db/pool.js";
-import { createWorkerLogger, describeFailure } from "./logging.js";
+import { createWorkerLogger, describeFailure, describeJobFailure } from "./logging.js";
 
 const HEARTBEAT_CRON = "* * * * *";
 /** Once an hour, off the hour, when job boards are busiest. */
 const SCAN_CRON = "17 * * * *";
 const MATCH_PENDING_CRON = "* * * * *";
+const MATCH_DUE_JOBS_CRON = "* * * * *";
 const MATCH_PENDING_BATCH = 1000;
 
 async function main(): Promise<void> {
@@ -51,10 +52,16 @@ async function main(): Promise<void> {
         const result = await scanCompany({ index, store, sources }, companyId, signal);
         logger.info({ job: scanCompanyJob.name, companyId, ...result }, "company scanned");
       } catch (error) {
-        // The queue logs the failure without its message; this says which board, so a dead one can be removed.
-        logger.warn({ job: scanCompanyJob.name, companyId }, "company scan failed");
+        // The queue logs the failure without its message; this says which board and why (a source error's code, such
+        // as HTTP_404 or UNREADABLE, never holds posting content), so a dead board can be told from a changed one.
+        const { type, code } = describeJobFailure(error);
+        logger.warn({ job: scanCompanyJob.name, companyId, type, code }, "company scan failed");
         throw error;
       }
+    });
+    await queue.register(matchDueJobsJob, async () => {
+      const matched = await matchDueJobs({ index, store });
+      if (matched > 0) logger.info({ job: matchDueJobsJob.name, matched }, "jobs matched");
     });
     await queue.register(matchPending, async () => {
       for (const { userId, version } of await store.pendingUsers(MATCH_PENDING_BATCH)) {
@@ -67,6 +74,7 @@ async function main(): Promise<void> {
     await queue.schedule(systemHeartbeat, HEARTBEAT_CRON, {});
     await queue.schedule(scanAll, SCAN_CRON, {});
     await queue.schedule(matchPending, MATCH_PENDING_CRON, {});
+    await queue.schedule(matchDueJobsJob, MATCH_DUE_JOBS_CRON, {});
   } catch (error) {
     await queue.stop();
     await pool.end();

@@ -34,23 +34,23 @@ export function createPgFeedReader(pool: Pick<Pool, "query">): FeedReader {
   return {
     async page(userId, after, limit) {
       // One direction for every key, so a row comparison is the keyset condition.
-      const { rows } = await pool.query<JobRow & { score: number; reasons: MatchReason[]; matched_at: Date; matched_us: string }>(
+      const { rows } = await pool.query<JobRow & { score: number; reasons: MatchReason[]; matched_at: Date; first_seen_us: string }>(
         `SELECT ${JOB_SUMMARY_COLUMNS}, m.score, m.reasons, m.matched_at,
-                (extract(epoch FROM m.matched_at) * 1000000)::bigint::text AS matched_us
+                (extract(epoch FROM j.first_seen_at) * 1000000)::bigint::text AS first_seen_us
          FROM feed_matches m JOIN jobs j ON j.id = m.job_id
          WHERE m.user_id = $1 AND NOT j.closed
            AND ($2::smallint IS NULL
-                OR (m.score, m.matched_at, m.job_id) < ($2, timestamptz 'epoch' + $3::bigint * interval '1 microsecond', $4::uuid))
-         ORDER BY m.score DESC, m.matched_at DESC, m.job_id DESC
+                OR (m.score, j.first_seen_at, j.id) < ($2, timestamptz 'epoch' + $3::bigint * interval '1 microsecond', $4::uuid))
+         ORDER BY m.score DESC, j.first_seen_at DESC, j.id DESC
          LIMIT $5`,
-        [userId, after?.score ?? null, after?.matchedAtMicros ?? null, after?.jobId ?? null, limit]
+        [userId, after?.score ?? null, after?.firstSeenMicros ?? null, after?.jobId ?? null, limit]
       );
       return rows.map((row) => ({
         job: toSummary(row),
         score: row.score,
         reasons: row.reasons,
         matchedAt: row.matched_at,
-        cursor: { score: row.score, matchedAtMicros: row.matched_us, jobId: row.id }
+        cursor: { score: row.score, firstSeenMicros: row.first_seen_us, jobId: row.id }
       }));
     },
 

@@ -5,7 +5,7 @@ import { createPgFeedReader } from "../src/adapters/pg-feed-reader.js";
 import { createPgJobIndex } from "../src/adapters/pg-job-index.js";
 import { createPgMatchStore } from "../src/adapters/pg-match-store.js";
 import { createPgPreferencesRepository } from "../src/adapters/pg-preferences-repository.js";
-import { matchUser, scanCompany } from "../src/core/feed.js";
+import { MAX_POSTINGS_PER_BOARD, matchDueJobs, matchUser, scanCompany } from "../src/core/feed.js";
 import type { UserId } from "../src/core/identity.js";
 import type { JobSource, SourcedJob } from "../src/core/ports.js";
 import { migrateUp } from "../src/db/migrate.js";
@@ -89,6 +89,7 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     }
   };
   const scan = () => scanCompany({ index, store, sources }, companyId, new AbortController().signal);
+  const matchDue = () => matchDueJobs({ index, store });
 
   beforeAll(async () => {
     database = await withTestDatabase();
@@ -135,9 +136,9 @@ describe("the feed, with real PostgreSQL and the app role", () => {
 
   it("indexes a board, skips what does not fit the contract, and closes what drops off", async () => {
     board = [posting("1"), posting("2", { url: "javascript:alert(1)" }), posting("3", { location: "Da Nang" }), posting("1", { title: "Staff Nurse 1, again" })];
-    expect(await scan()).toEqual({ seen: 4, newJobs: 2, skipped: 1 });
-    // Seen again: nothing is new.
-    expect(await scan()).toEqual({ seen: 4, newJobs: 0, skipped: 1 });
+    expect(await scan()).toEqual({ seen: 4, toMatch: 2, skipped: 1 });
+    // Seen again unchanged: nothing to match.
+    expect(await scan()).toEqual({ seen: 4, toMatch: 0, skipped: 1 });
     const open = await index.openJobs(null, 10);
     expect(open.map(({ title }) => title).sort()).toEqual(["Staff Nurse 1, again", "Staff Nurse 3"]);
 
@@ -152,10 +153,13 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     // A board whose postings all come back unreadable, from the adapter or the contract, has changed shape: nothing closes.
     board = [];
     unreadable = 2;
-    await expect(scan()).rejects.toThrow("could be read");
+    await expect(scan()).rejects.toMatchObject({ code: "UNREADABLE" });
     board = [posting("9", { url: "javascript:alert(1)" })];
     unreadable = 0;
-    await expect(scan()).rejects.toThrow("fit the contract");
+    await expect(scan()).rejects.toMatchObject({ code: "NO_VALID_JOBS" });
+    // A board listing more postings than the cap fails the same way.
+    board = Array.from({ length: MAX_POSTINGS_PER_BOARD + 1 }, (_, i) => posting(`x${i}`));
+    await expect(scan()).rejects.toMatchObject({ code: "TOO_MANY_POSTINGS" });
     expect(await index.openJobs(null, 10)).toHaveLength(1);
 
     board = [posting("1"), posting("3", { location: "Da Nang" })];
@@ -165,13 +169,13 @@ describe("the feed, with real PostgreSQL and the app role", () => {
 
     // A cut inside an emoji, or a lone surrogate from the board, must not fail the scan.
     board = [posting("1"), posting("3", { location: "Da Nang" }), posting("e1", { title: "N".repeat(199) + "\u{1F600}" }), posting("e2", { descriptionText: "Care \ud83d for patients." })];
-    expect(await scan()).toMatchObject({ newJobs: 2, skipped: 0 });
+    expect(await scan()).toMatchObject({ toMatch: 2, skipped: 0 });
 
-    // A job that closes and comes back counts as new, so it gets matched again.
+    // A job that closes and comes back is matched again.
     board = [posting("1"), posting("3", { location: "Da Nang" })];
     await scan();
     board = [posting("1"), posting("3", { location: "Da Nang" }), posting("e1")];
-    expect(await scan()).toMatchObject({ newJobs: 1 });
+    expect(await scan()).toMatchObject({ toMatch: 1 });
     // Later tests start from the two jobs above.
     board = [posting("1"), posting("3", { location: "Da Nang" })];
     await scan();
@@ -222,9 +226,10 @@ describe("the feed, with real PostgreSQL and the app role", () => {
       posting("6", { acceptedCountries: ["US"] })
     ];
     await scan();
+    await matchDue();
     const page = await feed(guest.tokens.accessToken);
     const ranked = page.items.map(({ job, matchScore }) => [job.title, matchScore]);
-    // Equal scores matched together tie-break on the job id, which is random.
+    // Jobs 1 and 3 were first seen together, so their tie falls to the job id, which is random.
     expect(ranked[0]).toEqual(["Staff Nurse 4", 100]);
     expect(ranked.slice(1).sort()).toEqual([
       ["Staff Nurse 1", 88],
@@ -301,8 +306,9 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     await savePreferences(guest.tokens.accessToken, { roles: ["Staff Nurse"] });
     await matchAllPending();
     const [best, ...rest] = (await feed(guest.tokens.accessToken)).items;
-    const version = (await store.preferences(userIdOf(guest)))?.version as string;
-    await store.addMatches([{ userId: userIdOf(guest), version, jobId: best?.job.jobId as string, score: 100, reasons: [{ code: "role", values: ["x"] }] }], 1);
+    const user = { userId: userIdOf(guest), version: (await store.preferences(userIdOf(guest)))?.version as string };
+    const jobId = best?.job.jobId as string;
+    await store.writeJobMatches([jobId], [user], [{ ...user, jobId, score: 100, reasons: [{ code: "role", values: ["x"] }] }], 1);
     expect((await feed(guest.tokens.accessToken)).items).toHaveLength(1);
     expect(rest.length).toBeGreaterThan(0);
   });
@@ -324,7 +330,7 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     // A scan matches a new job after the full match read the preferences, and before it writes.
     const [job] = await index.openJobs(null, 1);
     const row = { userId: userIdOf(guest), version: saved?.version as string, jobId: job?.id as string, score: 100, reasons: [{ code: "role" as const, values: ["Staff Nurse"] }] };
-    await store.addMatches([row], 500);
+    await store.writeJobMatches([row.jobId], [row], [row], 500);
     await store.replaceMatches(userIdOf(guest), saved?.version as string, saved?.readAt as string, []);
     expect((await feed(guest.tokens.accessToken)).items.map(({ job: { jobId } }) => jobId)).toEqual([job?.id]);
   });
@@ -337,9 +343,100 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     await savePreferences(guest.tokens.accessToken, { roles: ["Accountant"] });
     const saved = await store.preferences(userIdOf(guest));
     const [job] = await index.openJobs(null, 1);
-    await store.addMatches([{ userId: userIdOf(guest), version: old?.version as string, jobId: job?.id as string, score: 100, reasons: [{ code: "role", values: ["Staff Nurse"] }] }], 500);
+    const stale = { userId: userIdOf(guest), version: old?.version as string, jobId: job?.id as string, score: 100, reasons: [{ code: "role" as const, values: ["Staff Nurse"] }] };
+    await store.writeJobMatches([stale.jobId], [stale], [stale], 500);
     await store.replaceMatches(userIdOf(guest), saved?.version as string, saved?.readAt as string, []);
     expect((await feed(guest.tokens.accessToken)).items).toEqual([]);
+  });
+
+  it("does not write a full match for preferences replaced meanwhile", async () => {
+    const guest = await newGuest();
+    await savePreferences(guest.tokens.accessToken, { roles: ["Staff Nurse"] });
+    const old = await store.preferences(userIdOf(guest));
+    await savePreferences(guest.tokens.accessToken, { roles: ["Accountant"] });
+    const [job] = await index.openJobs(null, 1);
+    await store.replaceMatches(userIdOf(guest), old?.version as string, old?.readAt as string, [
+      { jobId: job?.id as string, score: 100, reasons: [{ code: "role", values: ["Staff Nurse"] }] }
+    ]);
+    expect(await feed(guest.tokens.accessToken)).toMatchObject({ items: [], state: "matching" });
+  });
+
+  it("matches a scanned job on the next run when matching failed, and only then clears its mark", async () => {
+    const guest = await newGuest();
+    await savePreferences(guest.tokens.accessToken, { roles: ["Staff Nurse"] });
+    await matchAllPending();
+    await matchDue();
+    board = [posting("1"), posting("3", { location: "Da Nang" }), posting("7")];
+    expect(await scan()).toMatchObject({ toMatch: 1 });
+    const failing = {
+      ...store,
+      writeJobMatches: async () => {
+        throw new Error("connection lost");
+      }
+    };
+    await expect(matchDueJobs({ index, store: failing })).rejects.toThrow("connection lost");
+    expect((await feed(guest.tokens.accessToken)).items.map(({ job }) => job.title)).not.toContain("Staff Nurse 7");
+
+    expect(await matchDue()).toBe(1);
+    expect((await feed(guest.tokens.accessToken)).items.map(({ job }) => job.title)).toContain("Staff Nurse 7");
+    expect(await matchDue()).toBe(0);
+    board = [posting("1"), posting("3", { location: "Da Nang" })];
+    await scan();
+  });
+
+  it("matches an edited job again, and a reopened one from its new content", async () => {
+    const guest = await newGuest();
+    await savePreferences(guest.tokens.accessToken, { roles: ["Staff Nurse"], keywordsExclude: ["night"] });
+    await matchAllPending();
+    await matchDue();
+    const titles = async () => (await feed(guest.tokens.accessToken)).items.map(({ job }) => job.title).sort();
+    expect(await titles()).toEqual(["Staff Nurse 1", "Staff Nurse 3"]);
+
+    board = [posting("1", { descriptionText: "Night shifts." }), posting("3", { location: "Da Nang" })];
+    expect(await scan()).toMatchObject({ toMatch: 1 });
+    await matchDue();
+    expect(await titles()).toEqual(["Staff Nurse 3"]);
+
+    board = [posting("1"), posting("3", { location: "Da Nang" })];
+    await scan();
+    await matchDue();
+    expect(await titles()).toEqual(["Staff Nurse 1", "Staff Nurse 3"]);
+
+    // Closed while it matched, then back with an excluded word: its old match goes.
+    board = [posting("3", { location: "Da Nang" })];
+    await scan();
+    board = [posting("1", { descriptionText: "Night shifts." }), posting("3", { location: "Da Nang" })];
+    await scan();
+    await matchDue();
+    expect(await titles()).toEqual(["Staff Nurse 3"]);
+    board = [posting("1"), posting("3", { location: "Da Nang" })];
+    await scan();
+    await matchDue();
+  });
+
+  it("breaks score ties by the newest job, in the feed order and at the cap", async () => {
+    const guest = await newGuest();
+    await savePreferences(guest.tokens.accessToken, { roles: ["Staff Nurse"] });
+    await matchAllPending();
+    const titles = async () => (await feed(guest.tokens.accessToken)).items.map(({ job }) => job.title);
+    const age = (externalId: string, days: number) =>
+      pool.query("UPDATE jobs SET first_seen_at = now() - make_interval(days => $2) WHERE external_id = $1", [externalId, days]);
+    await age("1", 30);
+    await age("3", 0);
+    expect(await titles()).toEqual(["Staff Nurse 3", "Staff Nurse 1"]);
+    await age("3", 60);
+    expect(await titles()).toEqual(["Staff Nurse 1", "Staff Nurse 3"]);
+
+    // At the cap, the newer of two equal scores stays.
+    const user = { userId: userIdOf(guest), version: (await store.preferences(userIdOf(guest)))?.version as string };
+    const rows = (await feed(guest.tokens.accessToken)).items.map(({ job }) => ({
+      ...user,
+      jobId: job.jobId,
+      score: 100,
+      reasons: [{ code: "role" as const, values: ["Staff Nurse"] }]
+    }));
+    await store.writeJobMatches(rows.map(({ jobId }) => jobId), [user], rows, 1);
+    expect(await titles()).toEqual(["Staff Nurse 1"]);
   });
 
   it("drops a merged guest's matches and matches the member again", async () => {

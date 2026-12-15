@@ -1,6 +1,6 @@
 import { JobDtoSchema } from "@jobflow/contract";
 import type { Pool } from "pg";
-import type { IndexedJob, JobIndex, SourcedJob } from "../core/ports.js";
+import { SourceError, type IndexedJob, type JobIndex, type SourcedJob } from "../core/ports.js";
 import { inTransaction } from "./pg-transaction.js";
 
 /** What a source supplies: the contract's job without the fields the index sets. */
@@ -36,9 +36,11 @@ interface JobRow {
   remote_policy: IndexedJob["remotePolicy"];
   salary: IndexedJob["salary"];
   accepted_countries: string[];
+  first_seen_us: string;
 }
 
-const MATCHABLE_COLUMNS = "id, title, description_text, location, remote_policy, salary, accepted_countries";
+const MATCHABLE_COLUMNS =
+  "id, title, description_text, location, remote_policy, salary, accepted_countries, (extract(epoch FROM first_seen_at) * 1000000)::bigint AS first_seen_us";
 
 const toIndexed = (row: JobRow): IndexedJob => ({
   id: row.id,
@@ -47,7 +49,8 @@ const toIndexed = (row: JobRow): IndexedJob => ({
   location: row.location,
   remotePolicy: row.remote_policy,
   salary: row.salary,
-  acceptedCountries: row.accepted_countries
+  acceptedCountries: row.accepted_countries,
+  firstSeenUs: Number(row.first_seen_us)
 });
 
 export function createPgJobIndex(pool: Pick<Pool, "query" | "connect">): JobIndex {
@@ -85,14 +88,9 @@ export function createPgJobIndex(pool: Pick<Pool, "query" | "connect">): JobInde
         else skipped++;
       }
       const all = [...storable.values()];
-      if (jobs.length > 0 && all.length === 0) throw new Error(`None of the ${jobs.length} jobs fit the contract.`);
+      if (jobs.length > 0 && all.length === 0) throw new SourceError("NO_VALID_JOBS", `None of the ${jobs.length} jobs fit the contract.`);
       return inTransaction(pool, async (client) => {
-        // A closed job the board lists again counts as new, so it is matched again.
-        const reopened = await client.query<{ id: string }>(
-          "SELECT id FROM jobs WHERE company_id = $1 AND closed AND external_id = ANY($2::text[])",
-          [companyId, [...storable.keys()]]
-        );
-        const newJobIds = reopened.rows.map(({ id }) => id);
+        let toMatch = 0;
         for (let start = 0; start < all.length; start += UPSERT_CHUNK) {
           const chunk = all.slice(start, start + UPSERT_CHUNK).map((job) => ({
             external_id: job.externalId,
@@ -107,7 +105,9 @@ export function createPgJobIndex(pool: Pick<Pool, "query" | "connect">): JobInde
             accepted_timezones: job.acceptedTimezones,
             description_text: job.descriptionText
           }));
-          const { rows } = await client.query<{ id: string; inserted: boolean }>(
+          // A new job is marked by the column default. An edit to what the matcher reads, or a reopen, marks it again;
+          // anything else keeps the mark it had. On conflict, `jobs.` is the row as it was.
+          const { rows } = await client.query<{ due: boolean }>(
             `INSERT INTO jobs (company_id, external_id, source, title, company, location, remote_policy, salary, url,
                                accepted_countries, accepted_timezones, description_text)
              SELECT $1, j.* FROM jsonb_to_recordset($2) AS j(
@@ -117,19 +117,25 @@ export function createPgJobIndex(pool: Pick<Pool, "query" | "connect">): JobInde
                source = EXCLUDED.source, title = EXCLUDED.title, company = EXCLUDED.company, location = EXCLUDED.location,
                remote_policy = EXCLUDED.remote_policy, salary = EXCLUDED.salary, url = EXCLUDED.url,
                accepted_countries = EXCLUDED.accepted_countries, accepted_timezones = EXCLUDED.accepted_timezones,
-               description_text = EXCLUDED.description_text, last_seen_at = now(), closed = false
-             RETURNING id, (xmax = 0) AS inserted`,
+               description_text = EXCLUDED.description_text, last_seen_at = now(), closed = false,
+               match_due_at = CASE
+                 WHEN jobs.closed
+                   OR (jobs.title, jobs.description_text, jobs.location, jobs.remote_policy, jobs.salary, jobs.accepted_countries)
+                      IS DISTINCT FROM
+                      (EXCLUDED.title, EXCLUDED.description_text, EXCLUDED.location, EXCLUDED.remote_policy, EXCLUDED.salary, EXCLUDED.accepted_countries)
+                 THEN now() ELSE jobs.match_due_at END
+             RETURNING match_due_at = now() AS due`,
             [companyId, JSON.stringify(chunk)]
           );
-          newJobIds.push(...rows.filter(({ inserted }) => inserted).map(({ id }) => id));
+          toMatch += rows.filter(({ due }) => due).length;
         }
-        // A job the board no longer lists has closed.
-        await client.query("UPDATE jobs SET closed = true WHERE company_id = $1 AND NOT closed AND NOT (external_id = ANY($2::text[]))", [
+        // A job the board no longer lists has closed, and has nothing left to match.
+        await client.query("UPDATE jobs SET closed = true, match_due_at = NULL WHERE company_id = $1 AND NOT closed AND NOT (external_id = ANY($2::text[]))", [
           companyId,
           [...storable.keys()]
         ]);
         await client.query("UPDATE companies SET last_scanned_at = now() WHERE id = $1", [companyId]);
-        return { newJobIds, skipped };
+        return { toMatch, skipped };
       });
     },
 
@@ -141,9 +147,23 @@ export function createPgJobIndex(pool: Pick<Pool, "query" | "connect">): JobInde
       return rows.map(toIndexed);
     },
 
-    async openJobsById(jobIds) {
-      const { rows } = await pool.query<JobRow>(`SELECT ${MATCHABLE_COLUMNS} FROM jobs WHERE NOT closed AND id = ANY($1::uuid[])`, [jobIds]);
-      return rows.map(toIndexed);
+    async dueJobs(limit) {
+      // Closing clears the mark, so every marked job is open. The mark goes out as text, to come back exact.
+      const { rows } = await pool.query<JobRow & { due_at: string }>(
+        `SELECT ${MATCHABLE_COLUMNS}, match_due_at::text AS due_at FROM jobs WHERE match_due_at IS NOT NULL ORDER BY match_due_at, id LIMIT $1`,
+        [limit]
+      );
+      return rows.map((row) => ({ job: toIndexed(row), dueAt: row.due_at }));
+    },
+
+    async markMatched(due) {
+      if (due.length === 0) return;
+      await pool.query(
+        `UPDATE jobs j SET match_due_at = NULL
+         FROM jsonb_to_recordset($1) AS d(id uuid, due_at timestamptz)
+         WHERE j.id = d.id AND j.match_due_at = d.due_at`,
+        [JSON.stringify(due.map(({ job, dueAt }) => ({ id: job.id, due_at: dueAt })))]
+      );
     }
   };
 }

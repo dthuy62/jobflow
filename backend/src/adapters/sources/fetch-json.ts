@@ -1,3 +1,5 @@
+import { SourceError } from "../../core/ports.js";
+
 /** Job boards are untrusted: each answer is bounded in time and size, and never followed elsewhere. */
 export const SOURCE_TIMEOUT_MS = 15_000;
 /** Large boards with descriptions run to about 11 MiB. */
@@ -12,17 +14,17 @@ export async function fetchJson(url: string, signal: AbortSignal, fetchImpl: typ
   });
   if (!response.ok) {
     await response.body?.cancel();
-    throw new Error(`The job board answered ${response.status}.`);
+    throw new SourceError(`HTTP_${response.status}`, `The job board answered ${response.status}.`);
   }
   if (Number(response.headers.get("content-length") ?? 0) > SOURCE_MAX_BYTES) {
     await response.body?.cancel();
-    throw new Error("The job board's answer is too large.");
+    throw new SourceError("TOO_LARGE", "The job board's answer is too large.");
   }
   const chunks: Uint8Array[] = [];
   let size = 0;
   for await (const chunk of response.body ?? []) {
     size += chunk.byteLength;
-    if (size > SOURCE_MAX_BYTES) throw new Error("The job board's answer is too large.");
+    if (size > SOURCE_MAX_BYTES) throw new SourceError("TOO_LARGE", "The job board's answer is too large.");
     chunks.push(chunk);
   }
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));

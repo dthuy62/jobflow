@@ -66,6 +66,17 @@ export interface SourcedJob {
   readonly descriptionText: string;
 }
 
+/** Why a board could not be scanned. The code goes to the log; it never holds posting content. */
+export class SourceError extends Error {
+  constructor(
+    readonly code: string,
+    message: string
+  ) {
+    super(message);
+    this.name = "SourceError";
+  }
+}
+
 /** One provider's public job board, such as Greenhouse's. Throws when the board cannot be read. */
 export interface JobSource {
   /** `dropped` counts the postings the board listed in a shape this adapter cannot read. */
@@ -81,6 +92,14 @@ export interface Company {
 
 export interface IndexedJob extends MatchableJob {
   readonly id: string;
+  /** When the index first saw the job, in microseconds since 1970: equal scores rank the newest first. */
+  readonly firstSeenUs: number;
+}
+
+/** A job waiting to be matched, and the mark that says so: only that mark is cleared once its matches are written. */
+export interface DueJob {
+  readonly job: IndexedJob;
+  readonly dueAt: string;
 }
 
 /** The shared job index. Jobs are public postings, not user data. */
@@ -92,13 +111,15 @@ export interface JobIndex {
   /**
    * Validates each job against the contract and skips the ones that fail, upserts the rest,
    * closes the company's open jobs that are not among them, and records the scan time, all or
-   * nothing. Returns the ids of the jobs that are new to the index.
+   * nothing. New, edited and reopened jobs are marked to be matched; `toMatch` counts them.
    */
-  recordScan(companyId: string, jobs: readonly SourcedJob[]): Promise<{ readonly newJobIds: string[]; readonly skipped: number }>;
+  recordScan(companyId: string, jobs: readonly SourcedJob[]): Promise<{ readonly toMatch: number; readonly skipped: number }>;
   /** Open jobs in id order, after `afterId`. */
   openJobs(afterId: string | null, limit: number): Promise<IndexedJob[]>;
-  /** The open ones among these. */
-  openJobsById(jobIds: readonly string[]): Promise<IndexedJob[]>;
+  /** Open jobs marked to be matched, oldest mark first. */
+  dueJobs(limit: number): Promise<DueJob[]>;
+  /** Clears these marks, unless a scan has marked the job again since. */
+  markMatched(due: readonly DueJob[]): Promise<void>;
 }
 
 export interface MatchRow {
@@ -122,17 +143,26 @@ export interface MatchStore {
   allPreferences(): Promise<{ readonly userId: UserId; readonly version: string; readonly preferences: MatchPreferences }[]>;
   /**
    * Replaces the user's matches from before `since`, keeping when each one was first matched, and records the version.
-   * Matches added after `since`, by a scan running meanwhile, stay.
+   * Matches written after `since`, by job matching running meanwhile, stay. Writes nothing when `version` is no longer saved.
    */
   replaceMatches(userId: UserId, version: string, since: string, matches: readonly MatchRow[]): Promise<void>;
-  /** Adds matches made from preferences `version`, skipping users who have saved others since, then trims each user to the cap. */
-  addMatches(rows: readonly (MatchRow & { readonly userId: UserId; readonly version: string })[], cap: number): Promise<void>;
+  /**
+   * For these jobs and these users, as of their preferences `version`, makes `rows` the whole of their matches: a row
+   * that still matches keeps when it was first matched, and one that no longer does goes. Users who have saved other
+   * preferences since are left to their full match. Then trims each user to the cap.
+   */
+  writeJobMatches(
+    jobIds: readonly string[],
+    users: readonly { readonly userId: UserId; readonly version: string }[],
+    rows: readonly (MatchRow & { readonly userId: UserId })[],
+    cap: number
+  ): Promise<void>;
 }
 
-/** Where a feed page ends: the last row's sort key. `matchedAtMicros` is microseconds since 1970, as text. */
+/** Where a feed page ends: the last row's sort key. `firstSeenMicros` is the job's, in microseconds since 1970, as text. */
 export interface FeedCursor {
   readonly score: number;
-  readonly matchedAtMicros: string;
+  readonly firstSeenMicros: string;
   readonly jobId: string;
 }
 
@@ -154,7 +184,7 @@ export interface FeedOverview {
 
 /** Reads one user's feed. Every query is scoped to the user id it is given. */
 export interface FeedReader {
-  /** Matches on open jobs, best first, then newest, after `after`. */
+  /** Matches on open jobs, best first, then the newest job, after `after`. */
   page(userId: UserId, after: FeedCursor | null, limit: number): Promise<FeedRow[]>;
   /** Whether the matcher is behind the saved preferences. With `open`, also the overview, and records the feed as opened. */
   status(userId: UserId, open: boolean): Promise<{ readonly matching: boolean; readonly overview: FeedOverview | null }>;

@@ -11,7 +11,7 @@ asks for. No AI: that is stage 3, in phase 3.
   polling the seed companies. More sources come in their own PRs, each after a terms
   check. The feed is tech-heavy at first; the design accepts that.
 - **Score:** feed rows carry a rule-based `matchScore` from 0 to 100, and the feed
-  orders by it, then newest. `evaluation` is in the contract now and stays null until
+  orders by it, then the newest job (first seen), then job id. `evaluation` is in the contract now and stays null until
   phase 3.
 - **A board where nothing can be read closes nothing** (deliberate deviation from
   "skipped and counted" under Sources, kept by the owner on PR #76). When a board
@@ -46,9 +46,12 @@ still fails is skipped and counted in the log, never stored.
 
 **Scans.** A cron job every hour queues one scan per company, keyed by company and
 hour, so a slow hour cannot pile up. A scan upserts the jobs it sees, marks open jobs
-it did not see as closed, and matches the new jobs against every user. A failed fetch
+it did not see as closed, and marks the jobs that are new, reopened, or edited in what
+the matcher reads (`jobs.match_due_at`); it does not match them itself. A failed fetch
 changes nothing, and so does a board where no posting can be read (see Owner
-decisions).
+decisions) or one listing over 5,000 postings. A failed scan logs a reason code
+(`HTTP_404`, `TOO_LARGE`, `UNREADABLE`, `NO_VALID_JOBS`, `TOO_MANY_POSTINGS`, or the
+error type, such as `TimeoutError`), never posting content.
 
 **Matcher.** Pure functions in `core/matcher.ts`. A job must pass every hard filter
 the user set:
@@ -65,16 +68,21 @@ the user set:
 
 A match needs at least one hit, so a user with no preferences has no feed. Score:
 the share of the set criteria that hit, where "what" (role or keyword) weighs 2 and
-the rest 1, and an unknown counts half. A user keeps at most 500 matches, best first.
+the rest 1, and an unknown counts half. A user keeps at most 500 matches, best first;
+equal scores keep the newest job.
 
 **When matching runs.** For one user against all open jobs when their preferences
 changed: a cron every minute finds users whose `feed_state.matched_version` is not
 their preferences' `updated_at` and queues a match keyed by both, so a save is matched
 within about a minute and a lost job is found again. Until then the feed says
-`matching`. For new jobs against all users, at the end of each scan. A merged guest's
+`matching`; a full match whose preferences were replaced meanwhile writes nothing.
+For marked jobs against all users: a cron every minute matches them in batches,
+writes each job's matches (a still-matching job keeps its `matched_at`, one that no
+longer matches goes), and only then clears each mark it read. A run that fails, is
+cut short or expires leaves the marks, so the next run matches the same jobs. A merged guest's
 matches are dropped; the member's preferences changed, so the member is matched again.
 
-**Feed.** Keyset paging on (score, matched at, job id) with an opaque hex cursor; a
+**Feed.** Keyset paging on (score, job first seen, job id) with an opaque hex cursor; a
 bad cursor or limit is a 400. Closed jobs are left out. The first page records the
 time the feed was opened, and `newCount` counts matches since the time before.
 
