@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -229,10 +230,16 @@ private fun OrbAndTitle(transition: Transition<Stage>) {
         size = lerp(size, sendingSpot.size.toPx(), sending.value)
         top = lerp(top, sendingSpot.top.toPx(), sending.value)
         left = lerp(left, (width - size) / 2f, sending.value)
-        val side = size.roundToInt()
-        val orbPlaceable = orb.measure(Constraints.fixed(side, side))
+        // Measured once at its largest and scaled on its layer: a size that changes every frame (the keyboard moving)
+        // then only transforms the recorded drawing instead of measuring, clipping and drawing it again.
+        val base = ORB_SENDING.roundToPx()
+        val orbPlaceable = orb.measure(Constraints.fixed(base, base))
         layout(width, height) {
-            orbPlaceable.place(left.roundToInt(), top.roundToInt())
+            orbPlaceable.placeWithLayer(left.roundToInt(), top.roundToInt()) {
+                transformOrigin = TransformOrigin(0f, 0f)
+                scaleX = size / base
+                scaleY = size / base
+            }
             titlePlaceable.place((width - titlePlaceable.width) / 2, idleTop + idleSize + gap)
         }
     }
