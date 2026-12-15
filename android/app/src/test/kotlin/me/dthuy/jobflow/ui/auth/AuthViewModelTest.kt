@@ -158,24 +158,25 @@ class AuthViewModelTest {
         sheet.complete(Unit)
 
         assertEquals(1, sheetsOpened)
-        assertEquals(AuthState(), running)
+        assertTrue(running.isBusy)
         assertEquals(AuthKind.GUEST, vm.state.value.kind)
     }
 
     @Test
-    fun `it stays loading from the sheet through the sign-in, with no gap`() = runTest {
+    fun `it stays busy from the sheet through the sign-in, with no gap`() = runTest {
         val service = FakeAuthenticationService()
         val gate = CompletableDeferred<Unit>()
         service.gate = gate
         val vm = AuthViewModel(service)
-        val kinds = mutableListOf<AuthKind>()
-        val collector = CoroutineScope(Dispatchers.Main).launchCollect(vm) { kinds += it.kind }
+        val states = mutableListOf<Pair<AuthKind, Boolean>>()
+        val collector = CoroutineScope(Dispatchers.Main).launchCollect(vm) { states += it.kind to it.isBusy }
 
         vm.signIn { Either.Right(token) }
         gate.complete(Unit)
         collector.cancel()
 
-        assertEquals(listOf(AuthKind.GUEST, AuthKind.LOADING, AuthKind.MEMBER), kinds.distinct())
+        val expected = listOf(AuthKind.GUEST to false, AuthKind.GUEST to true, AuthKind.MEMBER to false)
+        assertEquals(expected, states.distinct())
     }
 
     @Test
@@ -191,7 +192,7 @@ class AuthViewModelTest {
         }
         vm.onIntent(AuthIntent.SignOut)
 
-        assertEquals(AuthKind.LOADING, vm.state.value.kind)
+        assertTrue(vm.state.value.isBusy)
         assertEquals(0, sheetsOpened)
         assertEquals(0, service.signOuts)
     }

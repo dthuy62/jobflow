@@ -24,17 +24,28 @@ fun AccountCard(state: AuthState, onSignIn: () -> Unit, onContinueAsGuest: () ->
         Text(text = stringResource(state.kind.message()), style = MaterialTheme.typography.bodyMedium)
         state.error?.let { Text(text = stringResource(it.message), color = MaterialTheme.colorScheme.error) }
         if (state.canSignIn) {
-            JobFlowPrimaryButton(stringResource(R.string.account_sign_in), onSignIn, Modifier.fillMaxWidth())
+            JobFlowPrimaryButton(
+                stringResource(R.string.account_sign_in),
+                onSignIn,
+                Modifier.fillMaxWidth(),
+                loading = state.isBusy,
+            )
         }
         if (state.canContinueAsGuest) {
             JobFlowSecondaryButton(
                 stringResource(R.string.account_continue_as_guest),
                 onContinueAsGuest,
                 Modifier.fillMaxWidth(),
+                enabled = !state.isBusy,
             )
         }
         if (state.canSignOut) {
-            JobFlowSecondaryButton(stringResource(R.string.account_sign_out), onSignOut, Modifier.fillMaxWidth())
+            JobFlowSecondaryButton(
+                stringResource(R.string.account_sign_out),
+                onSignOut,
+                Modifier.fillMaxWidth(),
+                enabled = !state.isBusy,
+            )
         }
     }
 }

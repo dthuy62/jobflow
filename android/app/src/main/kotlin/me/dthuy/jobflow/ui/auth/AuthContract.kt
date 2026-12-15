@@ -20,6 +20,11 @@ data class AuthState(
     val canSignIn: Boolean = false,
     val canContinueAsGuest: Boolean = false,
     val canSignOut: Boolean = false,
+    /**
+     * A command runs, here or on another screen. Actions stay offered, so a screen keeps
+     * its layout and shows progress.
+     */
+    val isBusy: Boolean = false,
 ) : UiState
 
 sealed interface AuthIntent : UiIntent {
@@ -31,18 +36,31 @@ sealed interface AuthIntent : UiIntent {
     data object SignOut : AuthIntent
 }
 
-/** While anything runs, on this screen or another, nothing is offered: that is what keeps commands from overlapping. */
-fun authState(session: Session, running: Boolean, error: UiError?): AuthState = when {
-    running || session == Session.Unknown -> AuthState()
-    session is Session.SignedOut -> AuthState(
-        kind = AuthKind.SIGNED_OUT,
-        error = error,
-        canSignIn = true,
-        canContinueAsGuest = session.canStartGuest,
-    )
-    session is Session.Guest -> AuthState(AuthKind.GUEST, error, canSignIn = true)
-    // Only a sign-in can fail for a member, so the button stays while its error shows, to try it again.
-    else -> AuthState(AuthKind.MEMBER, error, canSignIn = error != null, canSignOut = true)
+/**
+ * [AuthState.kind] always follows the session, so a screen that switches on it does not flicker while a command runs.
+ * While one runs the error from the last try is hidden; the service and the ViewModel ignore a second command.
+ */
+fun authState(session: Session, running: Boolean, error: UiError?): AuthState {
+    val shown = error.takeUnless { running }
+    return when (session) {
+        Session.Unknown -> AuthState(isBusy = running)
+        is Session.SignedOut -> AuthState(
+            kind = AuthKind.SIGNED_OUT,
+            error = shown,
+            canSignIn = true,
+            canContinueAsGuest = session.canStartGuest,
+            isBusy = running,
+        )
+        is Session.Guest -> AuthState(AuthKind.GUEST, shown, canSignIn = true, isBusy = running)
+        // Only a sign-in can fail for a member, so the button stays while its error shows, to try it again.
+        is Session.Member -> AuthState(
+            kind = AuthKind.MEMBER,
+            error = shown,
+            canSignIn = error != null,
+            canSignOut = true,
+            isBusy = running,
+        )
+    }
 }
 
 /** Exhaustive on purpose: a new [AuthError] does not compile until it has a message. */
