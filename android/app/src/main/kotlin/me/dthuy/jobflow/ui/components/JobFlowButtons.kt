@@ -56,12 +56,13 @@ import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import me.dthuy.jobflow.ui.theme.Spacing
 
 /**
- * Material 3 Expressive button sizes. Small (40) is the default for actions in cards and rows; Medium (56) is for a
- * screen's one main call to action. Small keeps a 48 dp touch target.
+ * Vivid button sizes. Small (40, Material 3 Expressive small) is the default for actions in cards and rows; Medium
+ * (48, one step under M3E medium to keep Vivid compact) is for a screen's one main call to action. Small keeps a 48 dp
+ * touch target.
  */
 enum class JobFlowButtonSize(val height: Dp, val horizontalPadding: Dp) {
     Small(40.dp, Spacing.md),
-    Medium(56.dp, Spacing.lg),
+    Medium(48.dp, Spacing.lg),
 }
 
 /** The main action on a screen: an ink pill. */
@@ -81,7 +82,7 @@ fun JobFlowPrimaryButton(
         size = size,
         enabled = enabled,
         loading = loading,
-        label = { ButtonLabel(text, icon, size) },
+        label = { ButtonLabel(text, icon) },
         colors =
         ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.primary,
@@ -109,7 +110,7 @@ fun JobFlowSecondaryButton(
         size = size,
         enabled = enabled,
         loading = loading,
-        label = { ButtonLabel(text, icon, size) },
+        label = { ButtonLabel(text, icon) },
         colors =
         ButtonDefaults.buttonColors(
             containerColor = JobFlowTheme.tokens.field,
@@ -172,7 +173,7 @@ private fun JobFlowButton(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ButtonLabel(text: String, icon: ImageVector?, size: JobFlowButtonSize) {
+private fun ButtonLabel(text: String, icon: ImageVector?) {
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(ICON_SIZE))
         // A new label cross-fades in, so a button that changes its action does not snap.
@@ -182,15 +183,7 @@ private fun ButtonLabel(text: String, icon: ImageVector?, size: JobFlowButtonSiz
             transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
             label = "label",
         ) { label ->
-            Text(
-                text = label,
-                style =
-                if (size == JobFlowButtonSize.Medium) {
-                    MaterialTheme.typography.titleMedium
-                } else {
-                    MaterialTheme.typography.labelLarge
-                },
-            )
+            Text(text = label, style = MaterialTheme.typography.labelLarge)
         }
     }
 }

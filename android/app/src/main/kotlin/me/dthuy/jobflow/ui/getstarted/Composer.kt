@@ -227,8 +227,8 @@ private fun Modifier.endInset(inset: () -> Dp) = layout { measurable, constraint
 private fun blur(radius: Float) =
     if (radius > 0f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) BlurEffect(radius, radius) else null
 
-private val CONTROL = 48.dp
-private val SEND = 40.dp
+private val CONTROL = 44.dp
+private val SEND = 36.dp
 private val RING = 2.dp
 private val SEND_ICON = 18.dp
 private val MIC_TRAVEL = 40.dp
