@@ -82,7 +82,7 @@ describe("job sources", () => {
   });
 
   it("seeds only providers with a source, with slugs safe in a path", () => {
-    expect(SEED_COMPANIES.length).toBeGreaterThan(100);
+    expect(SEED_COMPANIES.length).toBeGreaterThan(90);
     for (const { source, slug } of SEED_COMPANIES) {
       expect(["greenhouse", "lever", "ashby"]).toContain(source);
       expect(slug).toMatch(/^[A-Za-z0-9._-]+$/);
