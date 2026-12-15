@@ -83,6 +83,7 @@ export function createPgJobIndex(pool: Pick<Pool, "query" | "connect">): JobInde
         else skipped++;
       }
       const all = [...storable.values()];
+      if (jobs.length > 0 && all.length === 0) throw new Error(`None of the ${jobs.length} jobs fit the contract.`);
       return inTransaction(pool, async (client) => {
         const newJobIds: string[] = [];
         for (let start = 0; start < all.length; start += UPSERT_CHUNK) {

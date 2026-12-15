@@ -36,9 +36,14 @@ export function createPgMatchStore(pool: Pick<Pool, "query" | "connect">): Match
     },
 
     async preferences(userId) {
-      const { rows } = await pool.query<{ version: string; data: unknown }>(`${ACTIVE_PREFERENCES} AND p.user_id = $1`, [userId]);
+      const { rows } = await pool.query<{ version: string; data: unknown; matched: boolean; read_at: string }>(
+        `SELECT p.updated_at::text AS version, p.data, f.matched_version IS NOT DISTINCT FROM p.updated_at AS matched, now()::text AS read_at
+         FROM preferences p JOIN users u ON u.id = p.user_id LEFT JOIN feed_state f ON f.user_id = p.user_id
+         WHERE u.deleted_at IS NULL AND p.user_id = $1`,
+        [userId]
+      );
       const [row] = rows;
-      return row && { preferences: parsePreferences(row.data), version: row.version };
+      return row && { preferences: parsePreferences(row.data), version: row.version, matched: row.matched, readAt: row.read_at };
     },
 
     async allPreferences() {
@@ -49,9 +54,13 @@ export function createPgMatchStore(pool: Pick<Pool, "query" | "connect">): Match
       });
     },
 
-    async replaceMatches(userId, version, matches) {
+    async replaceMatches(userId, version, since, matches) {
       await inTransaction(pool, async (client) => {
-        await client.query("DELETE FROM feed_matches WHERE user_id = $1 AND NOT (job_id = ANY($2::uuid[]))", [userId, matches.map(({ jobId }) => jobId)]);
+        await client.query("DELETE FROM feed_matches WHERE user_id = $1 AND matched_at < $3::timestamptz AND NOT (job_id = ANY($2::uuid[]))", [
+          userId,
+          matches.map(({ jobId }) => jobId),
+          since
+        ]);
         // A job that still matches keeps its matched_at, so it does not count as new again.
         await client.query(
           `INSERT INTO feed_matches (user_id, job_id, score, reasons)

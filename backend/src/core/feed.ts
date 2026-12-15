@@ -16,7 +16,8 @@ const byScore = (a: MatchRow, b: MatchRow) => b.score - a.score;
 /** Matches one user's saved preferences against every open job, and replaces their matches. */
 export async function matchUser({ index, store }: FeedDeps, userId: UserId): Promise<void> {
   const saved = await store.preferences(userId);
-  if (!saved) return;
+  // A job queued for preferences that are already matched has nothing to do.
+  if (!saved || saved.matched) return;
   let best: MatchRow[] = [];
   // Invalid stored preferences match nothing, and the version is still recorded so the sweep stops.
   if (saved.preferences) {
@@ -33,7 +34,7 @@ export async function matchUser({ index, store }: FeedDeps, userId: UserId): Pro
       afterId = (batch.at(-1) as { id: string }).id;
     }
   }
-  await store.replaceMatches(userId, saved.version, best.sort(byScore).slice(0, MAX_MATCHES_PER_USER));
+  await store.replaceMatches(userId, saved.version, saved.readAt, best.sort(byScore).slice(0, MAX_MATCHES_PER_USER));
 }
 
 /** Matches jobs new to the index against every user. */
@@ -69,8 +70,10 @@ export async function scanCompany(
   if (!company) return undefined;
   const source = deps.sources[company.source];
   if (!source) throw new Error(`No job source for ${company.source}.`);
-  const jobs = await source.fetchJobs(company.slug, company.name, signal);
+  const { jobs, dropped } = await source.fetchJobs(company.slug, company.name, signal);
+  // A board that lists postings none of which can be read has changed shape: closing all its jobs would be wrong.
+  if (jobs.length === 0 && dropped > 0) throw new Error(`None of the ${dropped} postings could be read.`);
   const { newJobIds, skipped } = await deps.index.recordScan(company.id, jobs);
   await matchNewJobs(deps, newJobIds);
-  return { seen: jobs.length, newJobs: newJobIds.length, skipped };
+  return { seen: jobs.length + dropped, newJobs: newJobIds.length, skipped: skipped + dropped };
 }

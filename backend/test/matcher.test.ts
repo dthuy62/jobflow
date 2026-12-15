@@ -1,6 +1,7 @@
 import { FEED_MAX_MATCHES } from "@jobflow/contract";
 import { describe, expect, it } from "vitest";
 import { MAX_MATCHES_PER_USER } from "../src/core/feed.js";
+import { matchUserKey } from "../src/core/jobs.js";
 import { compileMatcher, seniorityOf, type MatchableJob, type MatchPreferences } from "../src/core/matcher.js";
 
 const NONE: MatchPreferences = {
@@ -28,6 +29,13 @@ const match = (preferences: Partial<MatchPreferences>, job: Partial<MatchableJob
 describe("the stage-1 matcher", () => {
   it("keeps the contract's cap", () => {
     expect(MAX_MATCHES_PER_USER).toBe(FEED_MAX_MATCHES);
+  });
+
+  it("queues a match once per version and hour, so a failed one runs again later", () => {
+    const at = (iso: string) => matchUserKey("u", "v1", new Date(iso));
+    expect(at("2026-12-15T10:05:00Z")).toBe(at("2026-12-15T10:59:00Z"));
+    expect(at("2026-12-15T10:05:00Z")).not.toBe(at("2026-12-15T11:00:00Z"));
+    expect(matchUserKey("u", "v1", new Date(0))).not.toBe(matchUserKey("u", "v2", new Date(0)));
   });
 
   it("matches nothing for a user who set nothing", () => {
@@ -90,6 +98,8 @@ describe("the stage-1 matcher", () => {
     expect(seniorityOf("Sr. Accountant")).toBe("senior");
     expect(seniorityOf("Software Engineering Intern")).toBe("intern");
     expect(seniorityOf("Staff Nurse")).toBeNull();
+    expect(seniorityOf("Mid-level Engineer")).toBe("mid");
+    expect(seniorityOf("Intermediate Accountant")).toBe("mid");
     expect(match({ roles: ["Engineer"], seniority: ["senior"] }, { title: "Senior Engineer" })?.reasons).toContainEqual({
       code: "seniority",
       values: ["senior"]

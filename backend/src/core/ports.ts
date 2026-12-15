@@ -68,7 +68,8 @@ export interface SourcedJob {
 
 /** One provider's public job board, such as Greenhouse's. Throws when the board cannot be read. */
 export interface JobSource {
-  fetchJobs(slug: string, companyName: string, signal: AbortSignal): Promise<SourcedJob[]>;
+  /** `dropped` counts the postings the board listed in a shape this adapter cannot read. */
+  fetchJobs(slug: string, companyName: string, signal: AbortSignal): Promise<{ readonly jobs: SourcedJob[]; readonly dropped: number }>;
 }
 
 export interface Company {
@@ -110,12 +111,20 @@ export interface MatchRow {
 export interface MatchStore {
   /** Active users whose last full match used other preferences than the ones saved. */
   pendingUsers(limit: number): Promise<{ readonly userId: UserId; readonly version: string }[]>;
-  /** Undefined when the user has none or is not active. `preferences` is undefined when the stored document is not valid. */
-  preferences(userId: UserId): Promise<{ readonly preferences: MatchPreferences | undefined; readonly version: string } | undefined>;
+  /**
+   * Undefined when the user has none or is not active. `preferences` is undefined when the stored document is not valid.
+   * `matched` says this version's full match is already done. `readAt` is the database's time of this read, as text.
+   */
+  preferences(userId: UserId): Promise<
+    { readonly preferences: MatchPreferences | undefined; readonly version: string; readonly matched: boolean; readonly readAt: string } | undefined
+  >;
   /** Every active user with valid preferences. */
   allPreferences(): Promise<{ readonly userId: UserId; readonly preferences: MatchPreferences }[]>;
-  /** Replaces the user's matches, keeping when each one was first matched, and records the version. */
-  replaceMatches(userId: UserId, version: string, matches: readonly MatchRow[]): Promise<void>;
+  /**
+   * Replaces the user's matches from before `since`, keeping when each one was first matched, and records the version.
+   * Matches added after `since`, by a scan running meanwhile, stay.
+   */
+  replaceMatches(userId: UserId, version: string, since: string, matches: readonly MatchRow[]): Promise<void>;
   /** Adds matches, then trims each user to the cap, lowest score first. */
   addMatches(rows: readonly (MatchRow & { readonly userId: UserId })[], cap: number): Promise<void>;
 }

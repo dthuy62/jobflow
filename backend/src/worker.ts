@@ -6,7 +6,7 @@ import { SEED_COMPANIES } from "./adapters/sources/seed-companies.js";
 import { loadWorkerConfig } from "./config.js";
 import { matchUser, scanCompany } from "./core/feed.js";
 import type { UserId } from "./core/identity.js";
-import { matchPending, matchUserJob, scanAll, scanCompanyJob, systemHeartbeat } from "./core/jobs.js";
+import { matchPending, matchUserJob, matchUserKey, scanAll, scanCompanyJob, systemHeartbeat } from "./core/jobs.js";
 import { createPool } from "./db/pool.js";
 import { createWorkerLogger, describeFailure } from "./logging.js";
 
@@ -58,7 +58,7 @@ async function main(): Promise<void> {
     });
     await queue.register(matchPending, async () => {
       for (const { userId, version } of await store.pendingUsers(MATCH_PENDING_BATCH)) {
-        await queue.enqueue(matchUserJob, { userId, version }, { idempotencyKey: `${userId}:${version}` });
+        await queue.enqueue(matchUserJob, { userId, version }, { idempotencyKey: matchUserKey(userId, version, new Date()) });
       }
     });
     await queue.register(matchUserJob, async ({ userId }) => {

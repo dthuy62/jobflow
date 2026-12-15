@@ -26,7 +26,7 @@ export function createGreenhouseSource(fetchImpl?: typeof fetch): JobSource {
     async fetchJobs(slug, companyName, signal) {
       const url = `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(slug)}/jobs?content=true`;
       const board = BoardSchema.parse(await fetchJson(url, signal, fetchImpl));
-      return board.jobs.flatMap((raw) => {
+      const jobs = board.jobs.flatMap((raw): SourcedJob[] => {
         const posting = PostingSchema.safeParse(raw);
         if (!posting.success) return [];
         const { id, title, absolute_url, location, content } = posting.data;
@@ -48,6 +48,7 @@ export function createGreenhouseSource(fetchImpl?: typeof fetch): JobSource {
           }
         ];
       });
+      return { jobs, dropped: board.jobs.length - jobs.length };
     }
   };
 }

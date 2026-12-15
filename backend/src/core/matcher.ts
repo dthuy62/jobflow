@@ -52,6 +52,7 @@ const SENIORITY_WORDS: readonly (readonly [Seniority, readonly string[]])[] = [
   ["executive", ["director", "head of", "vp", "vice president", "chief"]],
   ["lead", ["lead", "principal"]],
   ["senior", ["senior", "sr"]],
+  ["mid", ["mid", "mid-level", "intermediate"]],
   ["junior", ["junior", "jr", "entry level", "graduate"]],
   ["intern", ["intern", "internship", "trainee", "apprentice"]]
 ];

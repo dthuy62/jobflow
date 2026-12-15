@@ -41,6 +41,7 @@ describe("/api/v1/feed and /api/v1/jobs without a database", () => {
   it.each([
     ["a cursor that is not hex", "?cursor=zz"],
     ["a cursor that is not ours", `?cursor=${Buffer.from('["x"]').toString("hex")}`],
+    ["a cursor past what PostgreSQL can store", `?cursor=${Buffer.from('[50,"99999999999999999999","00000000-0000-0000-0000-000000000000"]').toString("hex")}`],
     ["a limit of 0", "?limit=0"],
     ["a limit over 100", "?limit=101"],
     ["two limits", "?limit=1&limit=2"]
@@ -77,11 +78,13 @@ describe("the feed, with real PostgreSQL and the app role", () => {
   let companyId: string;
   /** What the fake board lists on the next scan. */
   let board: SourcedJob[] | Error = [];
+  /** Postings the fake board lists that its adapter cannot read. */
+  let unreadable = 0;
   const sources: Record<string, JobSource> = {
     greenhouse: {
       async fetchJobs() {
         if (board instanceof Error) throw board;
-        return board;
+        return { jobs: board, dropped: unreadable };
       }
     }
   };
@@ -146,8 +149,19 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     board = new Error("board down");
     await expect(scan()).rejects.toThrow("board down");
     expect(await index.openJobs(null, 10)).toHaveLength(1);
+    // A board whose postings all come back unreadable, from the adapter or the contract, has changed shape: nothing closes.
+    board = [];
+    unreadable = 2;
+    await expect(scan()).rejects.toThrow("could be read");
+    board = [posting("9", { url: "javascript:alert(1)" })];
+    unreadable = 0;
+    await expect(scan()).rejects.toThrow("fit the contract");
+    expect(await index.openJobs(null, 10)).toHaveLength(1);
+
     board = [posting("1"), posting("3", { location: "Da Nang" })];
-    await scan();
+    unreadable = 1;
+    expect(await scan()).toMatchObject({ seen: 3, skipped: 1 });
+    unreadable = 0;
   });
 
   it("says matching until the saved preferences are matched, then serves the matches", async () => {
@@ -277,6 +291,27 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     await store.addMatches([{ userId: userIdOf(guest), jobId: best?.job.jobId as string, score: 100, reasons: [{ code: "role", values: ["x"] }] }], 1);
     expect((await feed(guest.tokens.accessToken)).items).toHaveLength(1);
     expect(rest.length).toBeGreaterThan(0);
+  });
+
+  it("does not scan the index again for preferences already matched", async () => {
+    const guest = await newGuest();
+    await savePreferences(guest.tokens.accessToken, { roles: ["Staff Nurse"] });
+    await matchAllPending();
+    let pages = 0;
+    const counting = { ...index, openJobs: (afterId: string | null, limit: number) => (pages++, index.openJobs(afterId, limit)) };
+    await matchUser({ index: counting, store }, userIdOf(guest));
+    expect(pages).toBe(0);
+  });
+
+  it("keeps a match a scan added while a full match was running", async () => {
+    const guest = await newGuest();
+    await savePreferences(guest.tokens.accessToken, { roles: ["Staff Nurse"] });
+    const saved = await store.preferences(userIdOf(guest));
+    // A scan matches a new job after the full match read the preferences, and before it writes.
+    const [job] = await index.openJobs(null, 1);
+    await store.addMatches([{ userId: userIdOf(guest), jobId: job?.id as string, score: 100, reasons: [{ code: "role", values: ["Staff Nurse"] }] }], 500);
+    await store.replaceMatches(userIdOf(guest), saved?.version as string, saved?.readAt as string, []);
+    expect((await feed(guest.tokens.accessToken)).items.map(({ job: { jobId } }) => jobId)).toEqual([job?.id]);
   });
 
   it("drops a merged guest's matches and matches the member again", async () => {

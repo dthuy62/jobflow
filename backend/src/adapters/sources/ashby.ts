@@ -24,7 +24,7 @@ export function createAshbySource(fetchImpl?: typeof fetch): JobSource {
       // shortcut: compensation is not read, so Ashby jobs have no salary; parse `compensation` when salary filters need it.
       const url = `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(slug)}`;
       const board = BoardSchema.parse(await fetchJson(url, signal, fetchImpl));
-      return board.jobs.flatMap((raw) => {
+      const jobs = board.jobs.flatMap((raw): SourcedJob[] => {
         const posting = PostingSchema.safeParse(raw);
         if (!posting.success || posting.data.isListed === false) return [];
         const job = posting.data;
@@ -46,6 +46,7 @@ export function createAshbySource(fetchImpl?: typeof fetch): JobSource {
           }
         ];
       });
+      return { jobs, dropped: board.jobs.length - jobs.length };
     }
   };
 }

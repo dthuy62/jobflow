@@ -50,6 +50,14 @@ export const scanCompanyJob: JobDefinition<{ companyId: string }> = {
 /** Every minute: queues a match for each user whose saved preferences are not matched yet. */
 export const matchPending: JobDefinition<Record<string, never>> = { name: "feed.match-pending", schema: z.strictObject({}) };
 
+/**
+ * Enqueues once per user, version and hour: a job that failed for good is tried again the next
+ * hour, where a key with no time in it would be ignored for as long as the queue keeps the failed row.
+ */
+export function matchUserKey(userId: string, version: string, now: Date): string {
+  return `${userId}:${version}:${now.toISOString().slice(0, 13)}`;
+}
+
 /** Matches one user's preferences, as saved at `version`, against every open job. */
 export const matchUserJob: JobDefinition<{ userId: string; version: string }> = {
   name: "feed.match-user",

@@ -15,8 +15,8 @@ const FeedQuerySchema = z.object({
 });
 const JobParamsSchema = z.strictObject({ jobId: OpaqueIdSchema });
 
-/** The cursor is the last row's sort key as hex JSON, which keeps to the contract's id characters. */
-const CursorSchema = z.tuple([z.number().int().min(0).max(100), z.string().regex(/^-?\d{1,20}$/), z.uuid()]);
+/** The cursor is the last row's sort key as hex JSON, which keeps to the contract's id characters. 16 digits of microseconds reach 2286, within what PostgreSQL can cast. */
+const CursorSchema = z.tuple([z.number().int().min(0).max(100), z.string().regex(/^-?\d{1,16}$/), z.uuid()]);
 
 export function encodeCursor({ score, matchedAtMicros, jobId }: FeedCursor): string {
   return Buffer.from(JSON.stringify([score, matchedAtMicros, jobId])).toString("hex");

@@ -27,7 +27,8 @@ describe("job sources", () => {
         { id: 43, title: null }
       ]
     });
-    const jobs = await createGreenhouseSource(fetchImpl).fetchJobs("acme co", "Acme", signal);
+    const { jobs, dropped } = await createGreenhouseSource(fetchImpl).fetchJobs("acme co", "Acme", signal);
+    expect(dropped).toBe(1);
     expect(calls[0]?.url).toBe("https://boards-api.greenhouse.io/v1/boards/acme%20co/jobs?content=true");
     expect(calls[0]?.init?.redirect).toBe("error");
     expect(jobs).toEqual([
@@ -50,7 +51,7 @@ describe("job sources", () => {
         salaryRange: { min: 30000, max: 40000, currency: "eur", interval: "per-year-salary" }
       }
     ]);
-    const [job] = await createLeverSource(fetchImpl).fetchJobs("x", "X", signal);
+    const [job] = (await createLeverSource(fetchImpl).fetchJobs("x", "X", signal)).jobs;
     expect(calls[0]?.url).toBe("https://api.lever.co/v0/postings/x?mode=json");
     expect(job).toMatchObject({
       remotePolicy: "onsite",
@@ -68,7 +69,7 @@ describe("job sources", () => {
         { id: "2", title: "Hidden", jobUrl: "https://jobs.ashbyhq.com/x/2", isListed: false }
       ]
     });
-    const jobs = await createAshbySource(fetchImpl).fetchJobs("x", "X", signal);
+    const { jobs } = await createAshbySource(fetchImpl).fetchJobs("x", "X", signal);
     expect(calls[0]?.url).toBe("https://api.ashbyhq.com/posting-api/job-board/x");
     expect(jobs.map(({ externalId, remotePolicy }) => [externalId, remotePolicy])).toEqual([["1", "hybrid"]]);
   });

@@ -42,7 +42,7 @@ export function createLeverSource(fetchImpl?: typeof fetch): JobSource {
     async fetchJobs(slug, companyName, signal) {
       const url = `https://api.lever.co/v0/postings/${encodeURIComponent(slug)}?mode=json`;
       const postings = z.array(z.unknown()).parse(await fetchJson(url, signal, fetchImpl));
-      return postings.flatMap((raw) => {
+      const jobs = postings.flatMap((raw): SourcedJob[] => {
         const posting = PostingSchema.safeParse(raw);
         if (!posting.success) return [];
         const job = posting.data;
@@ -66,6 +66,7 @@ export function createLeverSource(fetchImpl?: typeof fetch): JobSource {
           }
         ];
       });
+      return { jobs, dropped: postings.length - jobs.length };
     }
   };
 }
