@@ -38,7 +38,7 @@ The Android app is a single-module native app.
 | Core | `core/common/` (`Either`, `DataSourceError`, `CoreErrorMapper`, `ApiErrorCode`), `core/network/` (`ApiErrorMapper`), `core/mvi/` |
 | Data | `data/remote/` (`JobFlowApi`, DTOs), `data/auth/`, `data/local/` (Room cache), `data/repository/impl/` |
 | Domain | `domain/model/`, `domain/repository/` |
-| UI | `ui/home/`, `ui/inputs/`, `ui/settings/`, shared `ui/components/`, `ui/health/`, `ui/theme/`; `navigation/` |
+| UI | `ui/welcome/`, `ui/home/`, `ui/inputs/`, `ui/settings/`, shared `ui/components/`, `ui/health/`, `ui/theme/`; `navigation/` |
 | DI | `di/` Hilt modules |
 | Tests | `app/src/test/kotlin/me/dthuy/jobflow/` |
 

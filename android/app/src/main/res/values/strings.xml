@@ -71,6 +71,31 @@
     <string name="account_merge_confirm">Continue</string>
     <string name="account_merge_cancel">Cancel</string>
 
+    <!-- The brand mark, the same in every flavor (app_name carries the flavor tag). -->
+    <string name="brand_name" translatable="false">JobFlow</string>
+    <string name="welcome_slide_1_title">Jobs that fit you, every morning</string>
+    <string name="welcome_slide_1_body">Say in one sentence what you want. We find and rank jobs for you.</string>
+    <string name="welcome_slide_2_title">Know why a job fits</string>
+    <string name="welcome_slide_2_body">Every job comes with clear reasons: role, place, salary.</string>
+    <string name="welcome_slide_3_title">Score with AI when you need it</string>
+    <string name="welcome_slide_3_body">Score one job in depth with AI while you keep browsing.</string>
+    <string name="welcome_slides">Slide %1$d of %2$d</string>
+    <string name="welcome_open">Sign up / Sign in</string>
+    <string name="welcome_sheet_title">Let\'s get started</string>
+    <string name="welcome_sheet_body_guest">Try it without an account. When you sign in with Google, your guest data moves to the account.</string>
+    <string name="welcome_sheet_body">Sign in with Google to keep your jobs in your account.</string>
+    <string name="welcome_google">Continue with Google</string>
+    <string name="welcome_guest">Continue as guest</string>
+    <string name="welcome_collapse">Collapse</string>
+    <string name="welcome_preview_role">Android Engineer</string>
+    <string name="welcome_preview_company">Lumen Labs · HCMC</string>
+    <string name="welcome_preview_score">4.6</string>
+    <string name="welcome_preview_reasons">Why it fits you</string>
+    <string name="welcome_preview_reason_role">Right role</string>
+    <string name="welcome_preview_reason_remote">Remote</string>
+    <string name="welcome_preview_reason_salary">Salary fits</string>
+    <string name="welcome_preview_ai">AI is scoring 3 jobs…</string>
+
     <!-- Health -->
     <string name="health_section_system">System health</string>
     <string name="health_section_readiness">Readiness snapshot</string>

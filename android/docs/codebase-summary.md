@@ -35,6 +35,7 @@ There is no theme choice yet: the soft palette is light-only until a dark palett
 | `ui/home`     | MVI (`MviViewModel`) | 1: DTO split from the domain model, cached repository | health refresh, show-once dialog |
 | `ui/settings` | MVVM-lite            | 0: ViewModel talks to the repositories directly    | health details, guidance, Check again               |
 | `ui/inputs`   | stateless screen     | placeholder                                        | CV, profile and portal editors arrive in Stories 2.5 and 3.3 |
+| `ui/welcome`  | stateless screen + state holder | shared `AuthViewModel`; `WelcomeState` keeps sheet, slide and animations | first screen when signed out; `navigation/` picks it from the session |
 
 ## Lifetimes
 

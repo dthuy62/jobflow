@@ -3,7 +3,11 @@
 
 package me.dthuy.jobflow.ui.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -163,19 +167,28 @@ private fun JobFlowButton(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ButtonLabel(text: String, icon: ImageVector?, size: JobFlowButtonSize) {
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(ICON_SIZE))
-        Text(
-            text = text,
-            style =
-            if (size == JobFlowButtonSize.Medium) {
-                MaterialTheme.typography.titleMedium
-            } else {
-                MaterialTheme.typography.labelLarge
-            },
-        )
+        // A new label cross-fades in, so a button that changes its action does not snap.
+        val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+        AnimatedContent(
+            targetState = text,
+            transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
+            label = "label",
+        ) { label ->
+            Text(
+                text = label,
+                style =
+                if (size == JobFlowButtonSize.Medium) {
+                    MaterialTheme.typography.titleMedium
+                } else {
+                    MaterialTheme.typography.labelLarge
+                },
+            )
+        }
     }
 }
 

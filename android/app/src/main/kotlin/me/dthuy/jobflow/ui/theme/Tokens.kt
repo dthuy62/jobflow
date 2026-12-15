@@ -24,6 +24,11 @@ data class JobFlowBloom(val color: Color, val center: Offset, val radius: Size)
 data class JobFlowTokens(
     val screenGradient: Brush,
     val screenBlooms: List<JobFlowBloom>,
+    /** The Welcome card: the screen's blooms, stronger, on a warm base. */
+    val heroBase: Color,
+    val heroBlooms: List<JobFlowBloom>,
+    /** The fill of a score pill. */
+    val score: Brush,
     val panel: Color,
     val field: Color,
     val quiet: Color,
@@ -65,6 +70,15 @@ internal val VividTokens =
             JobFlowBloom(Color(0x7AB8A4FF), Offset(1.00f, 0.82f), Size(0.90f, 0.40f)), // lilac
             JobFlowBloom(Color(0x668CD6FF), Offset(0.00f, 1.00f), Size(0.70f, 0.30f)), // sky
         ),
+        heroBase = Color(0xFFFFF9F4),
+        heroBlooms =
+        listOf(
+            JobFlowBloom(Color(0xBFFFBE78), Offset(1.00f, 0.00f), Size(0.90f, 0.45f)), // peach
+            JobFlowBloom(Color(0x8CFFA0C8), Offset(0.00f, 0.45f), Size(0.80f, 0.40f)), // rose
+            JobFlowBloom(Color(0xA6A78BFA), Offset(1.00f, 0.85f), Size(1.00f, 0.45f)), // lilac
+            JobFlowBloom(Color(0x8C7DD3FC), Offset(0.00f, 1.00f), Size(0.80f, 0.35f)), // sky
+        ),
+        score = Brush.horizontalGradient(listOf(Color(0xFFFFD978), Color(0xFFFFA8CB))),
         panel = Panel,
         field = Field,
         quiet = Quiet,
@@ -85,9 +99,13 @@ internal val VividTokens =
     )
 
 /** Paints the screen background: the gradient, then each bloom fading out at 70% of its radius. */
-fun Modifier.screenBackground(tokens: JobFlowTokens): Modifier = clipToBounds().drawBehind {
-    drawRect(tokens.screenGradient)
-    tokens.screenBlooms.forEach { bloom ->
+fun Modifier.screenBackground(tokens: JobFlowTokens): Modifier =
+    bloomBackground(tokens.screenGradient, tokens.screenBlooms)
+
+/** Paints [base], then each bloom fading out at 70% of its radius. Drawn only, so it never recomposes or relayouts. */
+fun Modifier.bloomBackground(base: Brush, blooms: List<JobFlowBloom>): Modifier = clipToBounds().drawBehind {
+    drawRect(base)
+    blooms.forEach { bloom ->
         val center = Offset(size.width * bloom.center.x, size.height * bloom.center.y)
         val radiusX = size.width * bloom.radius.width
         val radiusY = size.height * bloom.radius.height
