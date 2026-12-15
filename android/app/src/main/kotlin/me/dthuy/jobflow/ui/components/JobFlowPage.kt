@@ -19,6 +19,7 @@ import androidx.compose.material3.MediumTopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -41,7 +42,14 @@ fun JobFlowPage(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val layoutDirection = LocalLayoutDirection.current
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollState = rememberScrollState()
+    val barState = rememberTopAppBarState()
+    // Collapse only when there is something to scroll: a page that fits would otherwise jump its cards for nothing.
+    // A collapsed bar may have made the page fit, so it can still expand.
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
+        state = barState,
+        canScroll = { scrollState.maxValue > 0 || barState.collapsedFraction > 0f },
+    )
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         // The app scaffold's background and blooms show through; only the collapsed bar gets a container.
@@ -51,8 +59,10 @@ fun JobFlowPage(
             MediumTopAppBar(
                 title = { Text(title) },
                 scrollBehavior = scrollBehavior,
+                // The bar blends between these two as it collapses. Both are the same color so only alpha changes:
+                // from Color.Transparent (black at alpha 0) the blend passes through a grey band.
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0f),
                     scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                 ),
             )
@@ -61,7 +71,7 @@ fun JobFlowPage(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .adaptiveContentWidth()
                 .padding(
                     start = contentPadding.calculateStartPadding(layoutDirection) + Spacing.md,
