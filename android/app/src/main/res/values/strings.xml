@@ -124,4 +124,55 @@
     <string name="health_dialog_title">JobFlow needs attention</string>
     <string name="health_dialog_details">Details</string>
     <string name="health_dialog_dismiss">Dismiss</string>
+
+    <!-- Get Started. Samples and options are read by the sentence parser: keep them in words it knows. -->
+    <string name="get_started_title">What job are you looking for?</string>
+    <string name="get_started_hint">One sentence is enough…</string>
+    <string name="get_started_field">What job you want</string>
+    <string name="get_started_attach">Attach your CV</string>
+    <string name="get_started_speak">Speak</string>
+    <string name="get_started_send">Send</string>
+    <string name="get_started_upload_cv">Upload your CV</string>
+    <string name="get_started_sample">“%1$s”</string>
+    <string-array name="get_started_samples">
+        <item>Senior Android in Ho Chi Minh City, remote, from 40 million</item>
+        <item>Nurse in Hanoi, no night shifts</item>
+    </string-array>
+    <string name="get_started_part_role">Role</string>
+    <string name="get_started_part_level">Level</string>
+    <string name="get_started_part_place">Location</string>
+    <string name="get_started_part_mode">Work mode</string>
+    <string name="get_started_part_salary">Salary</string>
+    <string name="get_started_part_exclude">Exclude</string>
+    <string name="get_started_add_part">+ %1$s</string>
+    <string name="get_started_add_part_label">Add %1$s</string>
+    <string-array name="get_started_options_level">
+        <item>junior</item>
+        <item>senior</item>
+        <item>lead</item>
+    </string-array>
+    <string-array name="get_started_options_place">
+        <item>in Hanoi</item>
+        <item>in Ho Chi Minh City</item>
+        <item>in Da Nang</item>
+    </string-array>
+    <string-array name="get_started_options_mode">
+        <item>remote</item>
+        <item>hybrid</item>
+        <item>in office</item>
+    </string-array>
+    <string-array name="get_started_options_salary">
+        <item>from 30 million</item>
+        <item>from 50 million</item>
+        <item>from $2,000</item>
+    </string-array>
+    <string name="get_started_finding">Finding jobs for you…</string>
+    <plurals name="get_started_considered">
+        <item quantity="one">Checked %1$d job</item>
+        <item quantity="other">Checked %1$d jobs</item>
+    </plurals>
+    <plurals name="get_started_matched">
+        <item quantity="one">%1$d job fits you</item>
+        <item quantity="other">%1$d jobs fit you</item>
+    </plurals>
 </resources>

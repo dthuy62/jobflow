@@ -1,5 +1,7 @@
 package me.dthuy.jobflow.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -12,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -23,6 +26,17 @@ private val PanelContactShadow =
     Shadow(radius = 2.dp, color = PanelShadow, offset = DpOffset(0.dp, 1.dp), alpha = 0.04f)
 private val PanelAmbientShadow =
     Shadow(radius = 24.dp, color = PanelShadow, offset = DpOffset(0.dp, 8.dp), alpha = 0.06f)
+
+/**
+ * The composer's glass: the translucent field color, a hairline of white light and the panel's shadow. Not the
+ * navigation's real backdrop blur, which is kept for the bar (UX spec, Glass navigation).
+ */
+fun Modifier.jobFlowGlass(shape: Shape, color: Color): Modifier = this
+    .dropShadow(shape, PanelAmbientShadow)
+    .background(color, shape)
+    .border(1.dp, Color.White.copy(alpha = GLASS_EDGE), shape)
+
+private const val GLASS_EDGE = 0.85f
 
 /**
  * A grouped block of content: radius 28, padding 16. On the gradient it keeps the default translucent panel, lifted by
