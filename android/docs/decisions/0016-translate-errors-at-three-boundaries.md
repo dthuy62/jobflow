@@ -1,6 +1,9 @@
 # 16. Translate errors at three boundaries, from one shared data source error
 
-Status: Accepted (2026-11-06). Boundary 1 superseded by [ADR 19](0019-classify-data-source-errors-by-meaning.md)
+Status: Accepted (2026-11-06)
+
+Boundary 1 (errors grouped by source, one mapper per SDK) is superseded by
+[ADR 19](0019-classify-data-source-errors-by-meaning.md).
 
 Supersedes the error mapping parts of [ADR 10](0010-use-either-and-two-boundary-error-mapping.md) and
 [ADR 14](0014-give-a-feature-its-own-error-type-when-it-has-its-own-failures.md). `Either`, no `Throwable` in errors, and
