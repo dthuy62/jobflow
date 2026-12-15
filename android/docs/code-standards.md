@@ -5,11 +5,13 @@
 - **Screens:** `XScreen` (stateful) + `XContent` (stateless, previewable, testable without Hilt).
 - **State:** immutable data class; sealed interface when states are exclusive; `ImmutableList` for lists. Never
   parallel booleans such as `isLoading` + `hasError`.
-- **Errors:** repositories return `Either<DataSourceError, T>`, or a feature's own error. Each SDK has one mapper
-  (`Throwable.toRemoteError()`, `Throwable.toLocalError()`) used through `Either.catch(onError = ...)`; it maps only
-  known exception types and sends the rest to `unexpected()`. A feature with failures of its own translates with a pure
+- **Errors:** repositories return `Either<DataSourceError, T>`, or a feature's own error. `DataSourceError` is named by
+  meaning, not source. Exceptions go through a mapper chain used with `Either.catch(onError = ...)`: `ApiErrorMapper`
+  for the API, `CoreErrorMapper` for local sources and as the end of every chain, which sends unknown types to
+  `unexpected()`. A feature with failures of its own translates with a pure
   `when` (`DataSourceError.toAuthError()`). The UI maps each error type once with an exhaustive `toUiError()`. No
-  `Throwable` in errors or UI state ([ADR 16](decisions/0016-translate-errors-at-three-boundaries.md)). A stream from
+  `Throwable` in errors or UI state ([ADR 16](decisions/0016-translate-errors-at-three-boundaries.md),
+  [ADR 19](decisions/0019-classify-data-source-errors-by-meaning.md)). A stream from
   Room or DataStore goes through `catchToEither(onError = ...)`, so a failure reaches the UI as one `Left` instead of a
   crash. Release builds send what `unexpected()` logs to `ErrorReporter` (`di/ErrorReportingModule.kt`).
 - **UI events:** state only, no effect channel. A tap that only navigates calls the navigation callback in the UI;

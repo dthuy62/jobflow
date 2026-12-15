@@ -9,36 +9,36 @@ import org.junit.Test
 class UiErrorTest {
     @Test
     fun `unauthorized asks the user to sign in again`() {
-        assertEquals(ErrorAction.SignIn, DataSourceError.Remote.Unauthorized.toUiError().action)
+        assertEquals(ErrorAction.SignIn, DataSourceError.SessionExpired.toUiError().action)
     }
 
     @Test
     fun `a full disk offers no retry, since only the user can free space`() {
-        assertEquals(ErrorAction.None, DataSourceError.Local.StorageFull.toUiError().action)
+        assertEquals(ErrorAction.None, DataSourceError.StorageFull.toUiError().action)
     }
 
     @Test
     fun `a storage failure offers retry`() {
-        assertEquals(ErrorAction.Retry, DataSourceError.Local.StorageFailure.toUiError().action)
+        assertEquals(ErrorAction.Retry, DataSourceError.StorageUnavailable.toUiError().action)
     }
 
     @Test
     fun `auth unavailable offers retry and does not ask to sign in`() {
         assertEquals(
             ErrorAction.Retry,
-            DataSourceError.Remote.Rejected(ApiErrorCode.AUTH_UNAVAILABLE).toUiError().action,
+            DataSourceError.ApiRejected(ApiErrorCode.AUTH_UNAVAILABLE).toUiError().action,
         )
     }
 
     @Test
     fun `transient failures offer retry`() {
-        assertEquals(ErrorAction.Retry, DataSourceError.Remote.Unreachable.toUiError().action)
-        assertEquals(ErrorAction.Retry, DataSourceError.Remote.ServerFailure(503).toUiError().action)
+        assertEquals(ErrorAction.Retry, DataSourceError.NetworkUnavailable.toUiError().action)
+        assertEquals(ErrorAction.Retry, DataSourceError.ServerUnavailable.toUiError().action)
     }
 
     @Test
     fun `every API error code has its own message`() {
-        val messages = ApiErrorCode.entries.map { DataSourceError.Remote.Rejected(it).toUiError().message }
+        val messages = ApiErrorCode.entries.map { DataSourceError.ApiRejected(it).toUiError().message }
 
         assertEquals(ApiErrorCode.entries.size, messages.toSet().size)
     }
@@ -67,7 +67,7 @@ class UiErrorTest {
         assertEquals(
             expected,
             ApiErrorCode.entries.associateWith {
-                DataSourceError.Remote.Rejected(it).toUiError().action
+                DataSourceError.ApiRejected(it).toUiError().action
             },
         )
     }

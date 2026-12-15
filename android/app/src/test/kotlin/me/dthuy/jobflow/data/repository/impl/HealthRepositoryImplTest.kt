@@ -74,7 +74,7 @@ class HealthRepositoryImplTest {
         down = false
         val second = repository.refresh()
 
-        assertEquals(Either.Left(DataSourceError.Remote.Unreachable), first.result)
+        assertEquals(Either.Left(DataSourceError.NetworkUnavailable), first.result)
         assertTrue(second.result is Either.Right)
         assertEquals(2, api.calls)
     }
@@ -109,7 +109,7 @@ class HealthRepositoryImplTest {
 
         val snapshot = HealthRepositoryImpl(api, clock).refresh()
 
-        assertEquals(Either.Left(DataSourceError.Remote.Rejected(ApiErrorCode.AUTH_UNAVAILABLE)), snapshot.result)
+        assertEquals(Either.Left(DataSourceError.ApiRejected(ApiErrorCode.AUTH_UNAVAILABLE)), snapshot.result)
     }
 
     @Test
@@ -118,7 +118,7 @@ class HealthRepositoryImplTest {
 
         val snapshot = HealthRepositoryImpl(api, clock).refresh()
 
-        assertEquals(Either.Left(DataSourceError.Remote.ServerFailure(503)), snapshot.result)
+        assertEquals(Either.Left(DataSourceError.ServerUnavailable), snapshot.result)
     }
 
     @Test
@@ -127,7 +127,7 @@ class HealthRepositoryImplTest {
 
         val snapshot = HealthRepositoryImpl(api, clock).refresh()
 
-        assertEquals(Either.Left(DataSourceError.Remote.ServerFailure(500)), snapshot.result)
+        assertEquals(Either.Left(DataSourceError.ServerUnavailable), snapshot.result)
     }
 
     @Test
@@ -136,7 +136,7 @@ class HealthRepositoryImplTest {
 
         val snapshot = HealthRepositoryImpl(api, clock).refresh()
 
-        assertEquals(Either.Left(DataSourceError.Remote.InvalidResponse), snapshot.result)
+        assertEquals(Either.Left(DataSourceError.Incompatible), snapshot.result)
     }
 
     @Test
@@ -145,7 +145,7 @@ class HealthRepositoryImplTest {
 
         val snapshot = HealthRepositoryImpl(api, clock).refresh()
 
-        assertEquals(Either.Left(DataSourceError.Remote.Rejected(ApiErrorCode.RATE_LIMITED)), snapshot.result)
+        assertEquals(Either.Left(DataSourceError.ApiRejected(ApiErrorCode.RATE_LIMITED)), snapshot.result)
     }
 
     @Test
@@ -165,7 +165,7 @@ class HealthRepositoryImplTest {
         val snapshot = repository.refresh()
 
         assertEquals(snapshot, repository.latest.value)
-        assertEquals(Either.Left(DataSourceError.Remote.Unreachable), snapshot.result)
+        assertEquals(Either.Left(DataSourceError.NetworkUnavailable), snapshot.result)
     }
 
     @Test

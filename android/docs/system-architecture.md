@@ -68,7 +68,7 @@ sequenceDiagram
     else stale, failed, not ready or forced
         R->>A: GET api/v1/health
         A-->>R: HealthDto or exception
-        R->>R: Either.catch(Throwable::toRemoteError), toDomain(), checkedAt = clock
+        R->>R: Either.catch(ApiErrorMapper::map), toDomain(), checkedAt = clock
         R-->>V: HealthSnapshot (also published on latest)
     end
     V-->>S: state.health, showUnhealthyDialog (once)
@@ -155,12 +155,13 @@ sequenceDiagram
 ## Errors
 
 Expected failures are values (`Either`, Left is the error). They change shape at three boundaries, and each layer keeps
-only what it decides something with ([ADR 16](decisions/0016-translate-errors-at-three-boundaries.md)):
+only what it decides something with ([ADR 16](decisions/0016-translate-errors-at-three-boundaries.md),
+[ADR 19](decisions/0019-classify-data-source-errors-by-meaning.md)):
 
 ```mermaid
 flowchart LR
-    X["Exception from an SDK"] --> M["one mapper per SDK<br/>Throwable.toRemoteError() / toLocalError()"]
-    M --> D["DataSourceError<br/>Remote, Local, Unknown"]
+    X["Exception from a source"] --> M["mapper chain<br/>ApiErrorMapper → CoreErrorMapper"]
+    M --> D["DataSourceError, by meaning<br/>NetworkUnavailable, SessionExpired, ApiRejected, …"]
     D --> F["feature translation, if it has its own failures<br/>DataSourceError.toAuthError()"]
     O["SDK only one feature uses<br/>Firebase, Credential Manager"] --> F2["Throwable.toAuthError()"]
     F --> E["AuthError"]
@@ -169,10 +170,11 @@ flowchart LR
     E --> U
 ```
 
-- One mapper per **SDK**. It knows the SDK's exception types and nothing else does. Unknown exceptions go to
-  `unexpected()`: rethrown in debug, logged and mapped to `DataSourceError.Unknown` in release.
-- A source shared by several features is a group in `DataSourceError`; a source one feature uses maps straight to that
-  feature's error.
+- Errors are named by **meaning**, not source. A source mapper handles only what it knows (`ApiErrorMapper`: HTTP
+  statuses and the API's error codes) and hands the rest to `CoreErrorMapper`, which recognises a full disk, no host or
+  a storage failure whoever threw it. Unknown exceptions go to `unexpected()`: rethrown in debug, logged, reported and
+  mapped to `DataSourceError.Unexpected` in release.
+- A new source adds a mapper, not a case. An SDK only one feature uses maps straight to that feature's error.
 - A feature translation is a pure exhaustive `when`; it never sees an exception. A feature without failures of its own
   passes `DataSourceError` through.
 - Every `toUiError()` is exhaustive with no `else`: errors that show the same thing share a branch, and "show nothing"

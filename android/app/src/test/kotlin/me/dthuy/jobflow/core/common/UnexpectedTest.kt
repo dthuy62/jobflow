@@ -12,6 +12,6 @@ class UnexpectedTest {
 
     @Test
     fun `returns Unknown in release builds`() {
-        assertEquals(DataSourceError.Unknown, unexpected(IllegalStateException(), rethrow = false))
+        assertEquals(DataSourceError.Unexpected, unexpected(IllegalStateException(), rethrow = false))
     }
 }
