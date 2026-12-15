@@ -75,11 +75,13 @@ internal fun HeroCard(job: FeedJob, onClick: () -> Unit, modifier: Modifier = Mo
                 if (job.score is JobScore.Scored) HeroScore(job.score)
             }
             Text(text = job.title, style = MaterialTheme.typography.titleLarge)
-            Text(
-                text = job.reason,
-                style = MaterialTheme.typography.bodyMedium,
-                color = LocalContentColor.current.copy(alpha = HERO_REASON_ALPHA),
-            )
+            if (job.reason.isNotBlank()) {
+                Text(
+                    text = job.reason,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = LocalContentColor.current.copy(alpha = HERO_REASON_ALPHA),
+                )
+            }
         }
     }
 }
@@ -274,13 +276,13 @@ internal fun FeedMessage(
     }
 }
 
-/** Cached jobs stay on screen; this row says why they may be old and offers a retry. */
+/** Cached jobs stay on screen; this row says why they may be old and offers the error's way out, if any. */
 @Composable
-internal fun RetryRow(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+internal fun RetryRow(message: String, action: String?, onAction: () -> Unit, modifier: Modifier = Modifier) {
     JobFlowRowCard(modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.ms)) {
             Text(text = message, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            JobFlowSecondaryButton(text = stringResource(R.string.feed_retry), onClick = onRetry)
+            if (action != null) JobFlowSecondaryButton(text = action, onClick = onAction)
         }
     }
 }

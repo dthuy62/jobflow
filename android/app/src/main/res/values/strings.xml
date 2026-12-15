@@ -203,5 +203,6 @@
     <string name="feed_empty_body">Nothing fits what you asked for right now. Loosen a filter, such as place or salary, to see more.</string>
     <string name="feed_edit_preferences">Edit what you want</string>
     <string name="feed_retry">Try again</string>
+    <string name="feed_sign_in">Sign in</string>
     <string name="feed_error_title">Could not load jobs</string>
 </resources>

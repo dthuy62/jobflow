@@ -144,6 +144,17 @@ class FeedContentTest {
     }
 
     @Test
+    fun `a sign-in error offers sign-in instead of a retry`() {
+        show(FeedState(error = UiError(R.string.error_sign_in_required, ErrorAction.SignIn)))
+        scrollTo(text(R.string.feed_sign_in))
+
+        compose.onNodeWithText(text(R.string.feed_sign_in)).performClick()
+
+        assertEquals(listOf<FeedIntent>(FeedIntent.SignIn), intents)
+        compose.onNodeWithText(text(R.string.feed_retry)).assertDoesNotExist()
+    }
+
+    @Test
     fun `an error with jobs keeps the jobs and offers a retry`() {
         show(feed.copy(error = offline))
 

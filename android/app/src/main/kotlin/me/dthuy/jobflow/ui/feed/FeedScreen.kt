@@ -20,6 +20,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import java.time.Instant
 import me.dthuy.jobflow.R
 import me.dthuy.jobflow.core.common.ErrorAction
+import me.dthuy.jobflow.core.common.UiError
 import me.dthuy.jobflow.domain.model.JobRemotePolicy
 import me.dthuy.jobflow.ui.components.JobFlowListPage
 import me.dthuy.jobflow.ui.components.JobFlowSectionTitle
@@ -28,8 +29,8 @@ import me.dthuy.jobflow.ui.theme.Spacing
 
 /**
  * The Job tab, stateless: what shows is decided by [FeedState] alone (see its rules). Opening a job and editing
- * preferences leave the screen, so they are callbacks; retrying and evaluating are the ViewModel's, so they are
- * intents. [now] only formats "Updated … ago".
+ * preferences leave the screen, so they are callbacks; retrying, evaluating and signing in are the ViewModel's, so
+ * they are intents. [now] only formats "Updated … ago".
  */
 @Composable
 fun FeedContent(
@@ -53,17 +54,19 @@ fun FeedContent(
             state.jobs.isNotEmpty() -> {
                 if (error != null) {
                     item(key = "retry", contentType = "retry") {
-                        RetryRow(stringResource(error.message), onRetry = { onIntent(FeedIntent.Retry) })
+                        val way = wayOut(error, onIntent)
+                        RetryRow(stringResource(error.message), action = way?.first, onAction = way?.second ?: {})
                     }
                 }
                 jobs(state, now, onIntent, onOpenJob)
             }
             error != null -> item(key = "error", contentType = "message") {
+                val way = wayOut(error, onIntent)
                 FeedMessage(
                     title = stringResource(R.string.feed_error_title),
                     body = stringResource(error.message),
-                    action = stringResource(R.string.feed_retry).takeIf { error.action == ErrorAction.Retry },
-                    onAction = { onIntent(FeedIntent.Retry) },
+                    action = way?.first,
+                    onAction = way?.second ?: {},
                 )
             }
             state.phase == FeedPhase.Loading -> skeleton()
@@ -86,6 +89,14 @@ fun FeedContent(
             }
         }
     }
+}
+
+/** The button an error offers, by its [ErrorAction]: retry, sign in, or none. */
+@Composable
+private fun wayOut(error: UiError, onIntent: (FeedIntent) -> Unit): Pair<String, () -> Unit>? = when (error.action) {
+    ErrorAction.Retry -> stringResource(R.string.feed_retry) to { onIntent(FeedIntent.Retry) }
+    ErrorAction.SignIn -> stringResource(R.string.feed_sign_in) to { onIntent(FeedIntent.SignIn) }
+    ErrorAction.None -> null
 }
 
 private fun LazyListScope.jobs(

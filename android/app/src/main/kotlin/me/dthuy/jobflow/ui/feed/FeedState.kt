@@ -37,7 +37,7 @@ data class FeedState(
     val error: UiError? = null,
 ) : UiState
 
-/** One feed row, already shaped for display. [reason] is the first match reason, shown on the hero card. */
+/** One feed row, already shaped for display. [reason] is the first match reason (or blank), on the hero card. */
 @Immutable
 data class FeedJob(
     val id: String,
@@ -77,12 +77,16 @@ fun FeedItem.toFeedJob(score: JobScore): FeedJob = FeedJob(
     company = job.company,
     location = job.location,
     remotePolicy = job.remotePolicy,
-    reason = reasons.first(),
+    // The contract promises a reason, but one bad item must not crash the whole feed.
+    reason = reasons.firstOrNull().orEmpty(),
     score = score,
 )
 
 sealed interface FeedIntent : UiIntent {
     data object Retry : FeedIntent
+
+    /** Open the sign-in sheet, which the ViewModel shows as state (spec: "Sign-in needed"). */
+    data object SignIn : FeedIntent
 
     /** Start an AI evaluation; the ViewModel opens sign-in first for a guest. */
     data class Evaluate(val jobId: String) : FeedIntent
