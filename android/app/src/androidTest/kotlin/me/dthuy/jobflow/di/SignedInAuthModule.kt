@@ -26,6 +26,6 @@ object SignedInAuthModule {
 
         override suspend fun signIn(method: SignInMethod): Either<AuthError, Unit> = Either.Right(Unit)
 
-        override suspend fun signOut() = Unit
+        override suspend fun signOut(): Either<AuthError, Unit> = Either.Right(Unit)
     }
 }

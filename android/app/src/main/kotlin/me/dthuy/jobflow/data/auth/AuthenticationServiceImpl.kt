@@ -23,9 +23,8 @@ import me.dthuy.jobflow.domain.auth.AuthError
 import me.dthuy.jobflow.domain.auth.AuthenticationService
 import me.dthuy.jobflow.domain.auth.IdToken
 import me.dthuy.jobflow.domain.auth.Session
-import me.dthuy.jobflow.domain.auth.SessionObserver
 import me.dthuy.jobflow.domain.auth.SignInMethod
-import me.dthuy.jobflow.domain.auth.UserId
+import me.dthuy.jobflow.domain.auth.UserDataStore
 import timber.log.Timber
 
 @Singleton
@@ -36,7 +35,7 @@ class AuthenticationServiceImpl @Inject constructor(
     private val identity: IdentityProvider,
     private val installations: InstallationIdSource,
     private val clock: Clock,
-    private val observers: Set<@JvmSuppressWildcards SessionObserver>,
+    private val userDataStores: Set<@JvmSuppressWildcards UserDataStore>,
     @ApplicationScope private val scope: CoroutineScope,
 ) : AuthenticationService {
     // Commands run one at a time, and a session the backend ends meanwhile waits for the running one.
@@ -44,7 +43,6 @@ class AuthenticationServiceImpl @Inject constructor(
     private val _session = MutableStateFlow<Session>(Session.Unknown)
     private val _isBusy = MutableStateFlow(false)
     private var known = false
-    private var knownUserId: UserId? = null
 
     override val session: StateFlow<Session> = _session.asStateFlow()
     override val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
@@ -52,7 +50,7 @@ class AuthenticationServiceImpl @Inject constructor(
     init {
         scope.launch {
             commands.withLock { publish() }
-            tokens.ended.collect { commands.withLock { publish() } }
+            tokens.ended.collect { commands.withLock { publish(expired = true) } }
         }
     }
 
@@ -67,14 +65,17 @@ class AuthenticationServiceImpl @Inject constructor(
         result
     }
 
-    override suspend fun signOut() = command {
+    override suspend fun signOut(): Either<AuthError, Unit> = command {
         val current = store.read()
         // A guest has no sign-out: it would lose their data for good.
-        if (current == null || current.isGuest) return@command
+        if (current == null || current.isGuest) return@command Either.Right(Unit)
+        // First, while the access token is still there to send.
         tellTheBackend()
-        store.clear()
+        // A session left on the device would sign the member back in at the next launch: report it, change nothing.
+        if (!store.clear()) return@command Either.Left(AuthError.SignOutFailed)
         identity.signOut()
         publish()
+        Either.Right(Unit)
     }
 
     private suspend fun startGuest(): Either<AuthError, Unit> = current().flatMap { current ->
@@ -141,31 +142,29 @@ class AuthenticationServiceImpl @Inject constructor(
         }
     }.await()
 
-    private suspend fun publish() {
+    private suspend fun publish(expired: Boolean = false) {
         val read = Either.catch(onError = { Timber.w(it, "Could not read the session") }) { store.readOrThrow() }
         // A session that could not be read has not ended: everyone keeps seeing the last one.
         if (read is Either.Left && known) return
+        known = true
         val stored = read.getOrNull()
         // Marks on sight, not on creation, so a crash right after creating the guest cannot lose the mark.
         if (stored?.isGuest == true) store.markGuestUsed()
         val userId = stored?.userId
-        if (!known || knownUserId != userId) {
-            notifyObservers(userId)
-            known = true
-            knownUserId = userId
-        }
+        // Someone else's data is cleared before anyone sees this session. A clean-up that fails keeps the old owner, so
+        // the next change, or the next launch, clears again. A session that could not be read changes no data.
+        if (read is Either.Right && store.dataOwner() != userId && clearUserData()) store.setDataOwner(userId)
         _session.value = when {
-            stored == null -> Session.SignedOut(canStartGuest = !store.isGuestUsed())
+            stored == null -> Session.SignedOut(canStartGuest = !store.isGuestUsed(), expired = expired)
             stored.isGuest -> Session.Guest(stored.userId)
             else -> Session.Member(stored.userId)
         }
     }
 
-    private suspend fun notifyObservers(userId: UserId?) {
-        observers.forEach { observer ->
-            Either.catch(onError = { Timber.w(it, "A session observer failed") }) { observer.onUserChanged(userId) }
-        }
-    }
+    /** Every store runs even if one fails, so one broken store cannot leave the others' data behind. */
+    private suspend fun clearUserData(): Boolean = userDataStores
+        .map { Either.catch(onError = { Timber.w(it, "Could not clear a user's data") }) { it.clearUserData() } }
+        .all { it is Either.Right }
 }
 
 /**

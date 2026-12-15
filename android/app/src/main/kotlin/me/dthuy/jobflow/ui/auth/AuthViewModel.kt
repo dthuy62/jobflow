@@ -9,7 +9,6 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import me.dthuy.jobflow.core.common.Either
-import me.dthuy.jobflow.core.common.UiError
 import me.dthuy.jobflow.core.common.fold
 import me.dthuy.jobflow.core.mvi.MviViewModel
 import me.dthuy.jobflow.domain.auth.AuthError
@@ -25,7 +24,7 @@ import me.dthuy.jobflow.domain.auth.SignInMethod
 class AuthViewModel @Inject constructor(private val authentication: AuthenticationService) :
     MviViewModel<AuthState, AuthIntent>(AuthState()) {
     private val signingIn = MutableStateFlow(false)
-    private val error = MutableStateFlow<UiError?>(null)
+    private val error = MutableStateFlow<AuthError?>(null)
 
     init {
         combine(authentication.session, authentication.isBusy, signingIn, error) { session, busy, signing, failed ->
@@ -37,10 +36,7 @@ class AuthViewModel @Inject constructor(private val authentication: Authenticati
         when (intent) {
             is AuthIntent.SignInWithGoogle -> signInWithGoogle(intent)
             AuthIntent.ContinueAsGuest -> launchCommand { authentication.signIn(SignInMethod.Guest).report() }
-            AuthIntent.SignOut -> launchCommand {
-                authentication.signOut()
-                error.value = null
-            }
+            AuthIntent.SignOut -> launchCommand { authentication.signOut().report() }
         }
     }
 
@@ -52,7 +48,7 @@ class AuthViewModel @Inject constructor(private val authentication: Authenticati
         viewModelScope.launch {
             when (val result = intent.requestToken()) {
                 is Either.Right -> result.value?.let { authentication.signIn(SignInMethod.Google(it)).report() }
-                is Either.Left -> error.value = result.value.toUiError()
+                is Either.Left -> error.value = result.value
             }
         }.invokeOnCompletion { signingIn.value = false }
     }
@@ -63,6 +59,6 @@ class AuthViewModel @Inject constructor(private val authentication: Authenticati
     }
 
     private fun Either<AuthError, Unit>.report() {
-        error.value = fold(onLeft = AuthError::toUiError, onRight = { null })
+        error.value = fold(onLeft = { it }, onRight = { null })
     }
 }

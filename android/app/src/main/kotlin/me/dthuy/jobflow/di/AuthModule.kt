@@ -23,7 +23,7 @@ import me.dthuy.jobflow.data.auth.DataStoreSessionStore
 import me.dthuy.jobflow.data.auth.SessionStore
 import me.dthuy.jobflow.data.auth.SessionTokens
 import me.dthuy.jobflow.domain.auth.AuthenticationService
-import me.dthuy.jobflow.domain.auth.SessionObserver
+import me.dthuy.jobflow.domain.auth.UserDataStore
 import retrofit2.Retrofit
 
 @Module
@@ -37,7 +37,7 @@ abstract class AuthModule {
 
     /** Declared so the app may register none. */
     @Multibinds
-    abstract fun sessionObservers(): Set<SessionObserver>
+    abstract fun userDataStores(): Set<UserDataStore>
 
     companion object {
         @Provides

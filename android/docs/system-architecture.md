@@ -103,8 +103,8 @@ displays whether the user is a guest, it never authorizes with it. The reasons a
 |---|---|---|
 | `ui/auth/AuthViewModel.kt` | MVI. One per screen, holding only that screen's error and sign-in in progress | Knows Firebase or the API |
 | `ui/auth/GoogleCredentials.kt` | Shows Google's sheet, which needs an Activity, and returns an ID token | Holds session logic |
-| `domain/auth/AuthenticationService.kt` | `AuthenticationService`, `Session`, `SignInMethod`, `AuthError`, `SessionObserver` | Knows Firebase or Android |
-| `data/auth/AuthenticationServiceImpl.kt` | The one source of the session and `isBusy`; runs commands one at a time on the app's scope; gets a session from the backend for each method, then keeps it in one write; publishes it only after observers ran; the best-effort logout call. Also `IdentityProvider` and `InstallationIdSource`, the boundary with the identity vendor: Google's token in, the vendor's ID token out | Calls an SDK or mentions Firebase |
+| `domain/auth/AuthenticationService.kt` | `AuthenticationService`, `Session`, `SignInMethod`, `AuthError`, `UserDataStore` | Knows Firebase or Android |
+| `data/auth/AuthenticationServiceImpl.kt` | The one source of the session and `isBusy`; runs commands one at a time on the app's scope; gets a session from the backend for each method, then keeps it in one write; clears the previous user's data before it publishes a session of someone else (ADR 20); the best-effort logout call. Also `IdentityProvider` and `InstallationIdSource`, the boundary with the identity vendor: Google's token in, the vendor's ID token out | Calls an SDK or mentions Firebase |
 | `data/auth/SessionStore.kt` | The backend's token pair, user id and expiry, and whether this install had its guest, in the auth DataStore | |
 | `data/auth/SessionTokens.kt` | Refreshes the access token before it ends and after a 401, one refresh at a time; a 401 from refresh ends the session. `BearerTokenInterceptor` adds the access token, and `TokenAuthenticator` retries a 401 once with a refreshed one | Signs out for a network failure or a 5xx |
 | `data/auth/firebase/` | The only code that imports Firebase; it signs out of Firebase right after every sign-in | Holds product rules or a session |
@@ -126,7 +126,7 @@ sequenceDiagram
         S->>A: POST /auth/sso, with a guest's refresh token if the user is a guest
         alt API succeeds
             A-->>S: tokens and account
-            S->>S: keep the pair in one write, run observers, publish session
+            S->>S: keep the pair in one write, clear another user's data, publish session
             S-->>VM: done
         else API fails
             S-->>VM: error, nothing written, a guest is still the guest

@@ -22,7 +22,7 @@ The design is in [system architecture](system-architecture.md#authentication) an
 [ADR 15](decisions/0015-sign-in-through-the-backend-and-keep-only-its-session.md). Read `AuthenticationService.session` to know who is
 signed in. A screen that offers sign-in takes its own `AuthViewModel` and sends `AuthIntent.SignInWithGoogle` with
 `requestGoogleIdToken(context, webClientId)` to run, as `SettingsScreen` does. To clear data of your own when the user changes,
-implement `SessionObserver` and register it with `@IntoSet`, as `FeedSessionCleanup` does. To add a sign-in method, add it to
+implement `UserDataStore` and register it with `@Binds @IntoSet` (ADR 20); a Room table needs nothing, as `DatabaseUserData` clears the whole database. To add a sign-in method, add it to
 `SignInMethod`, follow the compile error, write one more private sign-in step in `AuthenticationServiceImpl.kt`, and give `IdentityProvider` a method
 that turns the new credential into the vendor's ID token.
 
@@ -58,10 +58,10 @@ Gradle runs these on every connected device, and uninstalls the app from each af
 | Caller leaves the screen during a sign-in | The sign-in finishes | Unit |
 | Access token about to end | Refreshed before the request, refresh token unchanged | Unit |
 | A 401 | One refresh and one retry; requests at once share one refresh | Unit |
-| Refresh answers 401 | Session ended, observers run | Unit |
+| Refresh answers 401 | Signed out as expired, user data cleared | Unit |
 | Offline or a 5xx during refresh | Session kept; a token not yet ended is still used | Unit |
 | Sign out | Backend told as best effort with the token, works offline, starts no guest | Unit |
-| A failing observer | Session and other observers unaffected | Unit |
+| A failing `UserDataStore` | Session and other stores unaffected, clean-up retried | Unit |
 | Second tap, or a command running on another screen | Ignored, and that screen shows loading | Unit |
 | Google's sheet: closed, no account, no Play services | No error, `NoGoogleAccount`, `GoogleUnavailable` | Unit for the mapping; not run on a device |
 | Rotate while the sheet is open | Sign-in should finish | Not proven |
@@ -159,7 +159,7 @@ The design is in [system architecture](system-architecture.md#authentication) an
 [ADR 15](decisions/0015-sign-in-through-the-backend-and-keep-only-its-session.md). Read `AuthenticationService.session` to know who is
 signed in. A screen that offers sign-in takes its own `AuthViewModel` and sends `AuthIntent.SignInWithGoogle` with
 `requestGoogleIdToken(context, webClientId)` to run, as `SettingsScreen` does. To clear data of your own when the user changes,
-implement `SessionObserver` and register it with `@IntoSet`, as `FeedSessionCleanup` does. To add a sign-in method, add it to
+implement `UserDataStore` and register it with `@Binds @IntoSet` (ADR 20); a Room table needs nothing, as `DatabaseUserData` clears the whole database. To add a sign-in method, add it to
 `SignInMethod`, follow the compile error, write one more private sign-in step in `AuthenticationServiceImpl.kt`, and give `IdentityProvider` a method
 that turns the new credential into the vendor's ID token.
 
@@ -195,10 +195,10 @@ Gradle runs these on every connected device, and uninstalls the app from each af
 | Caller leaves the screen during a sign-in | The sign-in finishes | Unit |
 | Access token about to end | Refreshed before the request, refresh token unchanged | Unit |
 | A 401 | One refresh and one retry; requests at once share one refresh | Unit |
-| Refresh answers 401 | Session ended, observers run | Unit |
+| Refresh answers 401 | Signed out as expired, user data cleared | Unit |
 | Offline or a 5xx during refresh | Session kept; a token not yet ended is still used | Unit |
 | Sign out | Backend told as best effort with the token, works offline, starts no guest | Unit |
-| A failing observer | Session and other observers unaffected | Unit |
+| A failing `UserDataStore` | Session and other stores unaffected, clean-up retried | Unit |
 | Second tap, or a command running on another screen | Ignored, and that screen shows loading | Unit |
 | Google's sheet: closed, no account, no Play services | No error, `NoGoogleAccount`, `GoogleUnavailable` | Unit for the mapping; not run on a device |
 | Rotate while the sheet is open | Sign-in should finish | Not proven |
@@ -275,7 +275,7 @@ to Room. Data that is not cached, like health, goes straight from DTO to domain.
    which fails when collected: wrap it with `catchToEither(onError = CoreErrorMapper::map)`.
 4. Because the database is a rebuildable cache, a destructive migration is acceptable, and `DatabaseModule` uses one.
 5. Expose cached data with its sync time and last refresh error instead of replacing data with an error.
-6. `FeedSessionCleanup` calls `deleteAllFeeds` when nobody is signed in and `deleteFeedsExcept` whenever the user changes.
+6. `DatabaseUserData` clears the whole database whenever the local data's owner changes (ADR 20).
    A later per-user table joins both, and `deleteUnusedJobs` must keep any job it references.
 
 DAO tests run real SQL on the JVM (`FeedDaoTest`). `@Upsert` does not work there: it reads the error code from the
@@ -290,7 +290,7 @@ Package, applicationId, app name, flavors and Firebase change only through the `
 `.
 4. Because the database is a rebuildable cache, a destructive migration is acceptable, and `DatabaseModule` uses one.
 5. Expose cached data with its sync time and last refresh error instead of replacing data with an error.
-6. `FeedSessionCleanup` calls `deleteAllFeeds` when nobody is signed in and `deleteFeedsExcept` whenever the user changes.
+6. `DatabaseUserData` clears the whole database whenever the local data's owner changes (ADR 20).
    A later per-user table joins both, and `deleteUnusedJobs` must keep any job it references.
 
 DAO tests run real SQL on the JVM (`FeedDaoTest`). `@Upsert` does not work there: it reads the error code from the

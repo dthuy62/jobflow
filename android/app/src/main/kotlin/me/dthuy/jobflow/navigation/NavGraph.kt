@@ -46,7 +46,10 @@ fun AppNavigation(authViewModel: AuthViewModel = hiltViewModel()) {
         AuthKind.SIGNED_OUT -> Root.WELCOME
         AuthKind.GUEST, AuthKind.MEMBER -> Root.MAIN
     }
-    Crossfade(root, animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(), label = "root") { shown ->
+    // The user is part of the target: a new user, even a guest who signs in with Google, fades to new screens, and the
+    // old screens' ViewModels are cleared with them.
+    val target = root to auth.userId
+    Crossfade(target, animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(), label = "root") { (shown, _) ->
         when (shown) {
             // Reading the session takes a moment; a plain background is calmer than a flash of Welcome.
             Root.LOADING -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))

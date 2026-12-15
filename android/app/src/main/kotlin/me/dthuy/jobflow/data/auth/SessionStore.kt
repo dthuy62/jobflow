@@ -57,8 +57,17 @@ interface SessionStore {
     /** Only while [refreshToken] is still the stored one, so an answer for an ended session changes nothing. */
     suspend fun updateAccessToken(refreshToken: String, accessToken: String, expiresAt: Long)
 
-    /** With [onlyIf], only while that refresh token is still the stored one. */
-    suspend fun clear(onlyIf: String? = null)
+    /** With [onlyIf], only while that refresh token is still the stored one. False if it could not be written. */
+    suspend fun clear(onlyIf: String? = null): Boolean
+
+    /**
+     * The user the local data belongs to, kept apart from the session so it outlives it: a clean-up that failed is
+     * still owed after a restart. Null when the data is nobody's, or the owner cannot be read.
+     */
+    suspend fun dataOwner(): UserId?
+
+    /** Null records that the data is nobody's. */
+    suspend fun setDataOwner(userId: UserId?)
 
     /** Whether this install of the app has had its guest. Uninstalling is what resets it; signing out does not. */
     suspend fun isGuestUsed(): Boolean
@@ -104,8 +113,13 @@ class DataStoreSessionStore @Inject constructor(@AuthStore private val store: Da
         }
     }
 
-    override suspend fun clear(onlyIf: String?) {
+    override suspend fun clear(onlyIf: String?): Boolean =
         store.tryEdit { if (onlyIf == null || it[REFRESH_TOKEN] == onlyIf) it.removeSession() }
+
+    override suspend fun dataOwner(): UserId? = store.current()[DATA_OWNER]?.let(::UserId)
+
+    override suspend fun setDataOwner(userId: UserId?) {
+        store.tryEdit { if (userId == null) it.remove(DATA_OWNER) else it[DATA_OWNER] = userId.value }
     }
 
     override suspend fun isGuestUsed(): Boolean = store.current()[GUEST_USED] == true
@@ -129,8 +143,9 @@ class DataStoreSessionStore @Inject constructor(@AuthStore private val store: Da
         val REFRESH_TOKEN = stringPreferencesKey("refresh_token")
         val EXPIRES_AT = longPreferencesKey("expires_at")
 
-        // Kept apart from the session's keys, so clearing a session leaves it.
+        // Kept apart from the session's keys, so clearing a session leaves them.
         val GUEST_USED = booleanPreferencesKey("guest_used")
+        val DATA_OWNER = stringPreferencesKey("data_owner")
     }
 }
 

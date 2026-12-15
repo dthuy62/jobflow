@@ -10,6 +10,7 @@ import me.dthuy.jobflow.core.mvi.UiState
 import me.dthuy.jobflow.domain.auth.AuthError
 import me.dthuy.jobflow.domain.auth.IdToken
 import me.dthuy.jobflow.domain.auth.Session
+import me.dthuy.jobflow.domain.auth.UserId
 
 enum class AuthKind { LOADING, SIGNED_OUT, GUEST, MEMBER }
 
@@ -25,6 +26,8 @@ data class AuthState(
      * its layout and shows progress.
      */
     val isBusy: Boolean = false,
+    /** Who is signed in, so screens of one user are never kept for the next. */
+    val userId: UserId? = null,
 ) : UiState
 
 sealed interface AuthIntent : UiIntent {
@@ -40,28 +43,39 @@ sealed interface AuthIntent : UiIntent {
  * [AuthState.kind] always follows the session, so a screen that switches on it does not flicker while a command runs.
  * While one runs the error from the last try is hidden; the service and the ViewModel ignore a second command.
  */
-fun authState(session: Session, running: Boolean, error: UiError?): AuthState {
-    val shown = error.takeUnless { running }
+fun authState(session: Session, running: Boolean, error: AuthError?): AuthState {
+    val failed = error.takeUnless { running }
+    val shown = failed?.toUiError()
     return when (session) {
         Session.Unknown -> AuthState(isBusy = running)
         is Session.SignedOut -> AuthState(
             kind = AuthKind.SIGNED_OUT,
-            error = shown,
+            // Until the user tries again, say why they were signed out.
+            error = shown ?: SESSION_EXPIRED.takeIf { session.expired },
             canSignIn = true,
             canContinueAsGuest = session.canStartGuest,
             isBusy = running,
         )
-        is Session.Guest -> AuthState(AuthKind.GUEST, shown, canSignIn = true, isBusy = running)
-        // Only a sign-in can fail for a member, so the button stays while its error shows, to try it again.
+        is Session.Guest -> AuthState(
+            AuthKind.GUEST,
+            shown,
+            canSignIn = true,
+            isBusy = running,
+            userId = session.userId,
+        )
+        // After a failed sign-in the button stays while its error shows, to try it again.
         is Session.Member -> AuthState(
             kind = AuthKind.MEMBER,
             error = shown,
-            canSignIn = error != null,
+            canSignIn = failed != null && failed != AuthError.SignOutFailed,
             canSignOut = true,
             isBusy = running,
+            userId = session.userId,
         )
     }
 }
+
+private val SESSION_EXPIRED = UiError(R.string.auth_session_expired, ErrorAction.SignIn)
 
 /** Exhaustive on purpose: a new [AuthError] does not compile until it has a message. */
 fun AuthError.toUiError(): UiError = when (this) {
@@ -72,4 +86,5 @@ fun AuthError.toUiError(): UiError = when (this) {
     AuthError.TooManyAttempts -> UiError(R.string.error_auth_too_many_attempts, ErrorAction.Retry)
     AuthError.AccountDisabled -> UiError(R.string.error_auth_account_disabled, ErrorAction.None)
     AuthError.GuestAlreadyUsed -> UiError(R.string.error_auth_guest_already_used, ErrorAction.SignIn)
+    AuthError.SignOutFailed -> UiError(R.string.error_auth_sign_out_failed, ErrorAction.Retry)
 }
