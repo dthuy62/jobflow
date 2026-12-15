@@ -246,7 +246,7 @@ private fun OrbAndTitle(transition: Transition<Stage>) {
 }
 
 private val ORB_IDLE = 120.dp
-internal val ORB_TYPING = 48.dp
+internal val ORB_TYPING = 40.dp
 private val ORB_SENDING = 160.dp
 
 private const val SENDING_TOP = 0.2f

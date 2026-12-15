@@ -62,7 +62,7 @@ internal fun WelcomeHero(slide: Int, modifier: Modifier = Modifier) {
     val tokens = JobFlowTheme.tokens
     Column(
         modifier
-            .clip(MaterialTheme.shapes.extraLarge)
+            .clip(MaterialTheme.shapes.largeIncreased)
             .bloomBackground(SolidColor(tokens.heroBase), tokens.heroBlooms)
             .padding(start = Spacing.lg, end = Spacing.lg, top = Spacing.lg + Spacing.xs, bottom = Spacing.lg),
     ) {
@@ -104,7 +104,7 @@ private fun SlideWords(slide: Int) {
                 Text(
                     text = stringResource(words.title),
                     modifier = Modifier.widthIn(max = 300.dp),
-                    style = MaterialTheme.typography.displaySmall,
+                    style = MaterialTheme.typography.headlineMedium,
                 )
                 Spacer(Modifier.height(Spacing.ms))
                 Text(
@@ -156,7 +156,7 @@ private fun PreviewStack(modifier: Modifier = Modifier) {
                     horizontalArrangement = Arrangement.spacedBy(Spacing.ms),
                 ) {
                     Box(
-                        Modifier.size(44.dp).background(tokens.role.container, MaterialTheme.shapes.small),
+                        Modifier.size(40.dp).background(tokens.role.container, MaterialTheme.shapes.small),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text("L", color = tokens.role.content, style = MaterialTheme.typography.titleMedium)

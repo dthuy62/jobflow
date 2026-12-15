@@ -51,6 +51,7 @@ private val VividShapes =
         small = RoundedCornerShape(8.dp),
         medium = RoundedCornerShape(12.dp),
         large = RoundedCornerShape(16.dp),
+        largeIncreased = RoundedCornerShape(20.dp),
         extraLarge = RoundedCornerShape(28.dp),
     )
 

@@ -35,14 +35,18 @@ Rules:
 - Font: Google Sans Flex, weights 400 to 700, on the Material 3 type scale.
 - Spacing: 4, 8, 12, 16, 20, 24, 32 only. Screen margin 16, between cards 12,
   inside a card padding 16.
-- Size: Material 3 Expressive. Buttons 40 (Small) in cards and rows, 56 (Medium)
-  only for a screen's main call to action; chips 32; feed rows 64; touch targets 48.
-- Shape: Material 3's scale. Controls full, sheets 28, rows 16, cards 12, chips 8;
-  inner radius = outer radius − padding.
-- Type: display only for one hero line; screen titles are a medium top app bar,
-  sheet titles `headlineMedium`, card titles `titleMedium`.
-- Scroll: a tab's title is a top app bar that collapses into a pinned bar
-  (`exitUntilCollapsed` + `nestedScroll`); content never scrolls under the status bar.
+- Size: compact Vivid, from the canvas's scale note. Buttons 40 (Small) in cards
+  and rows, 48 (Medium) only for a screen's main call to action; icon buttons 40;
+  composer 44; chips 32; feed rows 56, logo tiles 40; touch targets 48.
+- Shape: Material 3's scale. Controls full, sheets 28, cards and hero 20
+  (`largeIncreased`), rows 16, chips 8; inner radius = outer radius − padding.
+- Type: no display styles; titles are `headlineMedium` (28): the medium top app
+  bar, the Welcome slide, the Get Started question and sheet titles. The Get
+  Started sentence is `titleLarge`, card titles `titleMedium`, buttons `labelLarge`.
+- Scroll: iOS-style tab titles (`JobFlowPage`). The large title is the first line
+  of the content and scrolls with it one-to-one; as it reaches the pinned bar it
+  blurs out and a small centred title fades in. The bar has no solid container:
+  its edge fades the content under it. All of it is read in the draw phase.
 - Details and sources: the `material-3` skill in `android/.claude/skills/`.
 - Icons: Material Symbols Rounded, outlined, filled when selected. Tabs are icons
   only, each with a content description.
