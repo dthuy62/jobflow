@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 import type { UserId } from "../core/identity.js";
 import type { UserRepository } from "../core/ports.js";
+import { mergeGuestFeed } from "./pg-match-store.js";
 import { mergeGuestPreferences } from "./pg-preferences-repository.js";
 import { inTransaction, type Queryable } from "./pg-transaction.js";
 
@@ -27,7 +28,8 @@ export type GuestMergeStep = (client: Queryable, guestId: string, memberId: stri
 export const GUEST_MERGE_STEPS: readonly GuestMergeStep[] = [
   // An FCM token belongs to a phone and a user. The member's app registers its own.
   (client, guestId) => client.query("DELETE FROM devices WHERE user_id = $1", [guestId]),
-  mergeGuestPreferences
+  mergeGuestPreferences,
+  mergeGuestFeed
 ];
 
 export function createPgUserRepository(pool: Pick<Pool, "query" | "connect">, guestMergeSteps = GUEST_MERGE_STEPS): UserRepository {

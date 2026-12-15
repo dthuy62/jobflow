@@ -1,28 +1,75 @@
 import { createPgBossQueue } from "./adapters/pg-boss-queue.js";
+import { createPgJobIndex } from "./adapters/pg-job-index.js";
+import { createPgMatchStore } from "./adapters/pg-match-store.js";
+import { createJobSources } from "./adapters/sources/index.js";
+import { SEED_COMPANIES } from "./adapters/sources/seed-companies.js";
 import { loadWorkerConfig } from "./config.js";
-import { systemHeartbeat } from "./core/jobs.js";
+import { matchUser, scanCompany } from "./core/feed.js";
+import type { UserId } from "./core/identity.js";
+import { matchPending, matchUserJob, scanAll, scanCompanyJob, systemHeartbeat } from "./core/jobs.js";
+import { createPool } from "./db/pool.js";
 import { createWorkerLogger, describeFailure } from "./logging.js";
 
 const HEARTBEAT_CRON = "* * * * *";
+/** Once an hour, off the hour, when job boards are busiest. */
+const SCAN_CRON = "17 * * * *";
+const MATCH_PENDING_CRON = "* * * * *";
+const MATCH_PENDING_BATCH = 1000;
 
 async function main(): Promise<void> {
   const config = loadWorkerConfig(process.env);
   const logger = createWorkerLogger();
+  const pool = createPool(config.databaseUrl, (error) => logger.error({ err: error }, "idle database client failed"));
   const queue = await createPgBossQueue(config.databaseUrl, { logger, role: "worker" });
+  const index = createPgJobIndex(pool);
+  const store = createPgMatchStore(pool);
+  const sources = createJobSources();
 
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, () => {
-      void queue.stop().finally(() => process.exit(0));
+      void queue
+        .stop()
+        .then(() => pool.end())
+        .finally(() => process.exit(0));
     });
   }
 
   try {
+    await index.addCompanies(SEED_COMPANIES);
     await queue.register(systemHeartbeat, async () => {
       logger.info({ job: systemHeartbeat.name }, "heartbeat");
     });
+    await queue.register(scanAll, async () => {
+      // One scan per company and hour, so a slow hour cannot pile scans up.
+      const hour = new Date().toISOString().slice(0, 13);
+      for (const companyId of await index.companyIds()) {
+        await queue.enqueue(scanCompanyJob, { companyId }, { idempotencyKey: `${companyId}:${hour}` });
+      }
+    });
+    await queue.register(scanCompanyJob, async ({ companyId }, signal) => {
+      try {
+        const result = await scanCompany({ index, store, sources }, companyId, signal);
+        logger.info({ job: scanCompanyJob.name, companyId, ...result }, "company scanned");
+      } catch (error) {
+        // The queue logs the failure without its message; this says which board, so a dead one can be removed.
+        logger.warn({ job: scanCompanyJob.name, companyId }, "company scan failed");
+        throw error;
+      }
+    });
+    await queue.register(matchPending, async () => {
+      for (const { userId, version } of await store.pendingUsers(MATCH_PENDING_BATCH)) {
+        await queue.enqueue(matchUserJob, { userId, version }, { idempotencyKey: `${userId}:${version}` });
+      }
+    });
+    await queue.register(matchUserJob, async ({ userId }) => {
+      await matchUser({ index, store }, userId as UserId);
+    });
     await queue.schedule(systemHeartbeat, HEARTBEAT_CRON, {});
+    await queue.schedule(scanAll, SCAN_CRON, {});
+    await queue.schedule(matchPending, MATCH_PENDING_CRON, {});
   } catch (error) {
     await queue.stop();
+    await pool.end();
     throw error;
   }
   logger.info({}, "worker started");

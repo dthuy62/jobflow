@@ -27,6 +27,7 @@ scheduled scans, stage-1 matcher, feed, tracker sync, new-job push, guest merge
 and clean-up of inactive guests. Android: onboarding, feed, job detail, tracker.
 
 - [x] `GET` and `PUT /me/preferences`, moved on guest merge (#68).
+- [x] Job index with hourly scans of Greenhouse, Lever and Ashby boards, stage-1 matcher, `GET /feed` and `GET /jobs/{id}` (#74).
 
 ### Phase 3: AI Evaluation And Payment
 

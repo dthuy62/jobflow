@@ -1,4 +1,5 @@
 import type { ErrorCode, ErrorDto } from "@jobflow/contract";
+import type { FastifyRequest } from "fastify";
 import type { z } from "zod";
 
 const MAX_FIELDS = 50;
@@ -28,4 +29,14 @@ export function parseRequest<Schema extends z.ZodType>(schema: Schema, value: un
     .filter((field) => field.length > 0 && field.length <= MAX_FIELD_CHARS)
     .slice(0, MAX_FIELDS);
   throw new ApiError(400, "VALIDATION_ERROR", "The request is not valid.", fields.length > 0 ? { fields } : undefined);
+}
+
+/** A database failure is retryable: 503, and the app keeps its session. */
+export async function stored<Result>(request: FastifyRequest, what: string, work: () => Promise<Result>): Promise<Result> {
+  try {
+    return await work();
+  } catch (error) {
+    request.log.error({ err: error }, `${what} storage failed`);
+    throw new ApiError(503, "UNAVAILABLE", "The service is temporarily unavailable.");
+  }
 }

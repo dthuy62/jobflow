@@ -8,17 +8,18 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "predev": "npm run build -w @jobflow/contract",
+    "predev": "npm run build -w @jobflow/contract -w @jobflow/safety",
     "dev": "tsx watch --env-file-if-exists=.env src/main.ts",
-    "prebuild": "npm run build -w @jobflow/contract",
+    "prebuild": "npm run build -w @jobflow/contract -w @jobflow/safety",
     "build": "tsc -p tsconfig.json",
-    "pretest": "npm run build -w @jobflow/contract",
+    "pretest": "npm run build -w @jobflow/contract -w @jobflow/safety",
     "test": "vitest run",
     "migrate": "tsx --env-file-if-exists=.env src/db/migrate-cli.ts"
   },
   "dependencies": {
     "@fastify/rate-limit": "^11.2.1",
     "@jobflow/contract": "file:../packages/contract",
+    "@jobflow/safety": "file:../packages/safety",
     "fastify": "^5.12.7",
     "jose": "^6.2.15",
     "node-pg-migrate": "^9.0.0",

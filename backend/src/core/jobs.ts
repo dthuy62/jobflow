@@ -34,5 +34,27 @@ export const systemHeartbeat: JobDefinition<Record<string, never>> = {
   schema: z.strictObject({})
 };
 
+const Uuid = z.uuid();
+
+/** Hourly: queues one scan per company. */
+export const scanAll: JobDefinition<Record<string, never>> = { name: "jobs.scan-all", schema: z.strictObject({}) };
+
+/** Reads one company's job board into the index and matches the new jobs. */
+export const scanCompanyJob: JobDefinition<{ companyId: string }> = {
+  name: "jobs.scan-company",
+  schema: z.strictObject({ companyId: Uuid }),
+  // A board that is down is tried again next hour; retrying sooner only adds load on it.
+  retry: { limit: 1, delaySeconds: 60, backoff: false }
+};
+
+/** Every minute: queues a match for each user whose saved preferences are not matched yet. */
+export const matchPending: JobDefinition<Record<string, never>> = { name: "feed.match-pending", schema: z.strictObject({}) };
+
+/** Matches one user's preferences, as saved at `version`, against every open job. */
+export const matchUserJob: JobDefinition<{ userId: string; version: string }> = {
+  name: "feed.match-user",
+  schema: z.strictObject({ userId: Uuid, version: z.string().min(1).max(64) })
+};
+
 /** Every job the system runs. The migrate step creates their queues; nothing creates a queue at run time. */
-export const ALL_JOBS: readonly JobDefinition<never>[] = [systemHeartbeat as JobDefinition<never>];
+export const ALL_JOBS: readonly JobDefinition<never>[] = [systemHeartbeat, scanAll, scanCompanyJob, matchPending, matchUserJob] as JobDefinition<never>[];

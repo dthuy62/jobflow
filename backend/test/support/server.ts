@@ -3,6 +3,7 @@ import type { FastifyInstance, RouteOptions } from "fastify";
 import type { Pool } from "pg";
 import { createJwtAccessTokens } from "../../src/adapters/jwt-access-tokens.js";
 import { createPgDeviceRepository } from "../../src/adapters/pg-device-repository.js";
+import { createPgFeedReader } from "../../src/adapters/pg-feed-reader.js";
 import { createPgPreferencesRepository } from "../../src/adapters/pg-preferences-repository.js";
 import { createPgSessionRepository } from "../../src/adapters/pg-session-repository.js";
 import { createPgUserRepository, GUEST_MERGE_STEPS, type GuestMergeStep } from "../../src/adapters/pg-user-repository.js";
@@ -102,6 +103,7 @@ export async function createTestServer(overrides: Partial<ServerDeps> = {}): Pro
     pool: healthyPool,
     auth: createStubAuth(),
     preferences: createPgPreferencesRepository(healthyPool),
+    feed: createPgFeedReader(healthyPool),
     logStream,
     observeRoute: (route) => routes.push(route),
     ...overrides

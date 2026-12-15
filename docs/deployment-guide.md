@@ -11,7 +11,9 @@ docker compose logs worker
 ```
 
 This starts PostgreSQL, runs the migrations once with the owner role, then starts the API and
-the worker with the app role. The worker logs a heartbeat every minute. All ports bind to
+the worker with the app role. The worker logs a heartbeat every minute, scans the seed
+companies' public job boards at 17 minutes past each hour (so it needs outbound HTTPS), and
+matches users whose preferences changed every minute. All ports bind to
 `127.0.0.1`. To rebuild the image alone, use `docker compose build migrate`, the one service
 that builds it.
 

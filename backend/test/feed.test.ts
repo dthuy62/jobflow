@@ -1,0 +1,302 @@
+import { FeedPageDtoSchema, GuestResponseDtoSchema, JobDtoSchema, SsoResponseDtoSchema, type PreferencesDto } from "@jobflow/contract";
+import pg from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createPgFeedReader } from "../src/adapters/pg-feed-reader.js";
+import { createPgJobIndex } from "../src/adapters/pg-job-index.js";
+import { createPgMatchStore } from "../src/adapters/pg-match-store.js";
+import { createPgPreferencesRepository } from "../src/adapters/pg-preferences-repository.js";
+import { matchUser, scanCompany } from "../src/core/feed.js";
+import type { UserId } from "../src/core/identity.js";
+import type { JobSource, SourcedJob } from "../src/core/ports.js";
+import { migrateUp } from "../src/db/migrate.js";
+import { createPool } from "../src/db/pool.js";
+import { createServer } from "../src/server.js";
+import { EMPTY_PREFERENCES } from "../src/http/routes/preferences.js";
+import { withTestDatabase, type TestDatabase } from "./support/database.js";
+import { asUser, createRealAuth, createTestServer, testConfig } from "./support/server.js";
+
+describe("/api/v1/feed and /api/v1/jobs without a database", () => {
+  it.each(["/api/v1/feed", "/api/v1/jobs/00000000-0000-0000-0000-000000000000"])("%s answers 401 without a token", async (url) => {
+    const { server } = await createTestServer();
+    const response = await server.inject({ url });
+    expect(response.statusCode).toBe(401);
+    expect(response.json().error.code).toBe("UNAUTHORIZED");
+    await server.close();
+  });
+
+  it("answers 503 when storage fails, and logs it", async () => {
+    const failing = async () => {
+      throw new Error("connection refused");
+    };
+    const { server, logs } = await createTestServer({ feed: { page: failing, status: failing, job: failing } });
+    for (const url of ["/api/v1/feed", "/api/v1/jobs/00000000-0000-0000-0000-000000000000"]) {
+      const response = await server.inject({ url, headers: asUser() });
+      expect(response.statusCode).toBe(503);
+      expect(response.json().error.code).toBe("UNAVAILABLE");
+    }
+    expect(logs()).toContain("feed storage failed");
+    await server.close();
+  });
+
+  it.each([
+    ["a cursor that is not hex", "?cursor=zz"],
+    ["a cursor that is not ours", `?cursor=${Buffer.from('["x"]').toString("hex")}`],
+    ["a limit of 0", "?limit=0"],
+    ["a limit over 100", "?limit=101"],
+    ["two limits", "?limit=1&limit=2"]
+  ])("refuses %s with 400 before any query", async (_name, query) => {
+    const { server } = await createTestServer();
+    const response = await server.inject({ url: `/api/v1/feed${query}`, headers: asUser() });
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error.code).toBe("VALIDATION_ERROR");
+    await server.close();
+  });
+});
+
+const posting = (externalId: string, change: Partial<SourcedJob> = {}): SourcedJob => ({
+  source: "greenhouse",
+  externalId,
+  title: `Staff Nurse ${externalId}`,
+  company: "Example Hospital",
+  location: "Hanoi",
+  remotePolicy: "onsite",
+  salary: null,
+  url: `https://jobs.example.com/${externalId}`,
+  acceptedCountries: [],
+  acceptedTimezones: [],
+  descriptionText: "Care for patients.",
+  ...change
+});
+
+describe("the feed, with real PostgreSQL and the app role", () => {
+  let database: TestDatabase;
+  let pool: pg.Pool;
+  let server: Awaited<ReturnType<typeof createServer>>;
+  let index: ReturnType<typeof createPgJobIndex>;
+  let store: ReturnType<typeof createPgMatchStore>;
+  let companyId: string;
+  /** What the fake board lists on the next scan. */
+  let board: SourcedJob[] | Error = [];
+  const sources: Record<string, JobSource> = {
+    greenhouse: {
+      async fetchJobs() {
+        if (board instanceof Error) throw board;
+        return board;
+      }
+    }
+  };
+  const scan = () => scanCompany({ index, store, sources }, companyId, new AbortController().signal);
+
+  beforeAll(async () => {
+    database = await withTestDatabase();
+    await migrateUp(database.ownerUrl);
+    pool = createPool(database.appUrl, () => undefined);
+    index = createPgJobIndex(pool);
+    store = createPgMatchStore(pool);
+    server = await createServer({
+      config: testConfig,
+      pool,
+      auth: createRealAuth(pool),
+      preferences: createPgPreferencesRepository(pool),
+      feed: createPgFeedReader(pool)
+    });
+    await index.addCompanies([{ source: "greenhouse", slug: "example", name: "Example Hospital" }]);
+    await index.addCompanies([{ source: "greenhouse", slug: "example", name: "Renamed" }]);
+    const ids = await index.companyIds();
+    expect(ids).toHaveLength(1);
+    companyId = ids[0] as string;
+  });
+  afterAll(async () => {
+    await server.close();
+    await pool.end();
+    await database.drop();
+  });
+
+  let guests = 0;
+  const newGuest = async () =>
+    GuestResponseDtoSchema.parse((await server.inject({ method: "POST", url: "/api/v1/auth/guest", remoteAddress: `10.1.0.${++guests}` })).json());
+  const bearer = (accessToken: string) => ({ authorization: `Bearer ${accessToken}` });
+  const savePreferences = async (accessToken: string, change: Partial<PreferencesDto>) => {
+    const response = await server.inject({ method: "PUT", url: "/api/v1/me/preferences", headers: bearer(accessToken), payload: { ...EMPTY_PREFERENCES, ...change } });
+    expect(response.statusCode).toBe(200);
+  };
+  const feed = async (accessToken: string, query = "") => {
+    const response = await server.inject({ url: `/api/v1/feed${query}`, headers: bearer(accessToken) });
+    expect(response.statusCode, response.body).toBe(200);
+    return FeedPageDtoSchema.parse(response.json());
+  };
+  const userIdOf = (guest: Awaited<ReturnType<typeof newGuest>>) => guest.account.userId as UserId;
+  const matchAllPending = async () => {
+    for (const { userId } of await store.pendingUsers(100)) await matchUser({ index, store }, userId);
+  };
+
+  it("indexes a board, skips what does not fit the contract, and closes what drops off", async () => {
+    board = [posting("1"), posting("2", { url: "javascript:alert(1)" }), posting("3", { location: "Da Nang" }), posting("1", { title: "Staff Nurse 1, again" })];
+    expect(await scan()).toEqual({ seen: 4, newJobs: 2, skipped: 1 });
+    // Seen again: nothing is new.
+    expect(await scan()).toEqual({ seen: 4, newJobs: 0, skipped: 1 });
+    const open = await index.openJobs(null, 10);
+    expect(open.map(({ title }) => title).sort()).toEqual(["Staff Nurse 1, again", "Staff Nurse 3"]);
+
+    board = [posting("1")];
+    await scan();
+    expect((await index.openJobs(null, 10)).map(({ title }) => title)).toEqual(["Staff Nurse 1"]);
+
+    // A board that cannot be read changes nothing.
+    board = new Error("board down");
+    await expect(scan()).rejects.toThrow("board down");
+    expect(await index.openJobs(null, 10)).toHaveLength(1);
+    board = [posting("1"), posting("3", { location: "Da Nang" })];
+    await scan();
+  });
+
+  it("says matching until the saved preferences are matched, then serves the matches", async () => {
+    const guest = await newGuest();
+    const empty = await feed(guest.tokens.accessToken);
+    expect(empty).toMatchObject({ items: [], nextCursor: null, state: "ready", overview: { totalCount: 0, jobsConsidered: 2 } });
+    expect(empty.overview?.lastScanAt).not.toBeNull();
+
+    await savePreferences(guest.tokens.accessToken, { roles: ["Staff Nurse"], locations: ["Hanoi"] });
+    expect((await feed(guest.tokens.accessToken)).state).toBe("matching");
+    expect((await store.pendingUsers(100)).map(({ userId }) => userId)).toContain(userIdOf(guest));
+
+    await matchAllPending();
+    expect((await store.pendingUsers(100)).map(({ userId }) => userId)).not.toContain(userIdOf(guest));
+    const page = await feed(guest.tokens.accessToken);
+    expect(page.state).toBe("ready");
+    expect(page.items.map(({ job }) => job.title)).toEqual(["Staff Nurse 1"]);
+    expect(page.items[0]).toMatchObject({
+      matchScore: 100,
+      matchReasons: [
+        { code: "role", values: ["Staff Nurse"] },
+        { code: "location", values: ["Hanoi"] }
+      ],
+      reasons: ["Matches your role: Staff Nurse", "In Hanoi"],
+      evaluation: null,
+      trackerStatus: null
+    });
+    expect(page.overview).toMatchObject({ newCount: 1, totalCount: 1 });
+    // Opening the feed resets the new count.
+    expect((await feed(guest.tokens.accessToken)).overview?.newCount).toBe(0);
+  });
+
+  it("matches new jobs after a scan, best first, and counts them as new", async () => {
+    const guest = await newGuest();
+    // Countries unknown on these jobs: half of one of four weights.
+    await savePreferences(guest.tokens.accessToken, { roles: ["Staff Nurse"], remotePolicies: ["remote", "onsite"], countries: ["VN"] });
+    await matchAllPending();
+    expect((await feed(guest.tokens.accessToken)).items.map(({ matchScore }) => matchScore)).toEqual([88, 88]);
+
+    board = [
+      posting("1"),
+      posting("3", { location: "Da Nang" }),
+      posting("4", { remotePolicy: "remote", acceptedCountries: ["VN"] }),
+      posting("5", { title: "Cook" }),
+      posting("6", { acceptedCountries: ["US"] })
+    ];
+    await scan();
+    const page = await feed(guest.tokens.accessToken);
+    const ranked = page.items.map(({ job, matchScore }) => [job.title, matchScore]);
+    // Equal scores matched together tie-break on the job id, which is random.
+    expect(ranked[0]).toEqual(["Staff Nurse 4", 100]);
+    expect(ranked.slice(1).sort()).toEqual([
+      ["Staff Nurse 1", 88],
+      ["Staff Nurse 3", 88]
+    ]);
+    expect(page.items).toHaveLength(3);
+    expect(page.overview?.newCount).toBe(1);
+  });
+
+  it("pages through every match once, with an opaque cursor and the overview only on the first page", async () => {
+    const guest = await newGuest();
+    await savePreferences(guest.tokens.accessToken, { roles: ["Staff Nurse"] });
+    await matchAllPending();
+    const all = (await feed(guest.tokens.accessToken)).items.map(({ job }) => job.jobId);
+    expect(all.length).toBeGreaterThanOrEqual(3);
+
+    const seen: string[] = [];
+    let query = "?limit=1";
+    for (let pages = 0; pages < 10; pages++) {
+      const page = await feed(guest.tokens.accessToken, query);
+      seen.push(...page.items.map(({ job }) => job.jobId));
+      expect(page.overview === null).toBe(pages > 0);
+      if (page.nextCursor === null) break;
+      expect(page.nextCursor).toMatch(/^[0-9a-f]+$/);
+      query = `?limit=1&cursor=${page.nextCursor}`;
+    }
+    expect(seen).toEqual(all);
+  });
+
+  it("leaves out closed jobs, but still serves them by id", async () => {
+    const guest = await newGuest();
+    await savePreferences(guest.tokens.accessToken, { roles: ["Staff Nurse"] });
+    await matchAllPending();
+    const before = (await feed(guest.tokens.accessToken)).items;
+    const closing = before.find(({ job }) => job.title === "Staff Nurse 4");
+    expect(closing).toBeDefined();
+
+    board = [posting("1"), posting("3", { location: "Da Nang" })];
+    await scan();
+    const after = await feed(guest.tokens.accessToken);
+    expect(after.items.map(({ job }) => job.jobId)).not.toContain(closing?.job.jobId);
+
+    const response = await server.inject({ url: `/api/v1/jobs/${closing?.job.jobId}`, headers: bearer(guest.tokens.accessToken) });
+    expect(response.statusCode).toBe(200);
+    expect(JobDtoSchema.parse(response.json())).toMatchObject({ title: "Staff Nurse 4", closed: true, source: "greenhouse", externalId: "4" });
+  });
+
+  it("answers 404 for an unknown job and 400 for an id the contract refuses", async () => {
+    const { tokens } = await newGuest();
+    for (const id of ["00000000-0000-0000-0000-000000000000", "job_01"]) {
+      const response = await server.inject({ url: `/api/v1/jobs/${id}`, headers: bearer(tokens.accessToken) });
+      expect(response.statusCode).toBe(404);
+      expect(response.json().error.code).toBe("NOT_FOUND");
+    }
+    const bad = await server.inject({ url: "/api/v1/jobs/.hidden", headers: bearer(tokens.accessToken) });
+    expect(bad.statusCode).toBe(400);
+  });
+
+  it("never shows one user's matches to another, even with their cursor", async () => {
+    const owner = await newGuest();
+    const other = await newGuest();
+    await savePreferences(owner.tokens.accessToken, { roles: ["Staff Nurse"] });
+    await matchAllPending();
+    const ownerPage = await feed(owner.tokens.accessToken, "?limit=1");
+    expect(ownerPage.items).toHaveLength(1);
+    expect(ownerPage.nextCursor).not.toBeNull();
+
+    expect((await feed(other.tokens.accessToken)).items).toEqual([]);
+    expect((await feed(other.tokens.accessToken, `?cursor=${ownerPage.nextCursor}`)).items).toEqual([]);
+  });
+
+  it("keeps at most the cap per user, dropping the lowest scores", async () => {
+    const guest = await newGuest();
+    await savePreferences(guest.tokens.accessToken, { roles: ["Staff Nurse"] });
+    await matchAllPending();
+    const [best, ...rest] = (await feed(guest.tokens.accessToken)).items;
+    await store.addMatches([{ userId: userIdOf(guest), jobId: best?.job.jobId as string, score: 100, reasons: [{ code: "role", values: ["x"] }] }], 1);
+    expect((await feed(guest.tokens.accessToken)).items).toHaveLength(1);
+    expect(rest.length).toBeGreaterThan(0);
+  });
+
+  it("drops a merged guest's matches and matches the member again", async () => {
+    const guest = await newGuest();
+    await savePreferences(guest.tokens.accessToken, { roles: ["Staff Nurse"] });
+    await matchAllPending();
+    const signIn = await server.inject({
+      method: "POST",
+      url: "/api/v1/auth/sso",
+      payload: { idToken: "id-feed-member", guestRefreshToken: guest.tokens.refreshToken }
+    });
+    const member = SsoResponseDtoSchema.parse(signIn.json());
+    expect(member.guestMerged).toBe(true);
+    const { rows } = await pool.query("SELECT count(*)::int AS n FROM feed_matches WHERE user_id = $1", [userIdOf(guest)]);
+    expect(rows[0].n).toBe(0);
+
+    expect((await feed(member.tokens.accessToken)).state).toBe("matching");
+    await matchAllPending();
+    const page = await feed(member.tokens.accessToken);
+    expect(page.state).toBe("ready");
+    expect(page.items.length).toBeGreaterThan(0);
+  });
+});
