@@ -126,6 +126,7 @@
     <string name="health_dialog_dismiss">Dismiss</string>
 
     <!-- Get Started. Samples and options are read by the sentence parser: keep them in words it knows. -->
+    <string name="onboarding_retry">Try again</string>
     <string name="get_started_title">What job are you looking for?</string>
     <string name="get_started_hint">One sentence is enough…</string>
     <string name="get_started_field">What job you want</string>

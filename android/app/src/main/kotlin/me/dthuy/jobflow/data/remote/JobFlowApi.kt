@@ -1,8 +1,11 @@
 package me.dthuy.jobflow.data.remote
 
 import me.dthuy.jobflow.data.remote.dto.HealthDto
+import me.dthuy.jobflow.data.remote.dto.PreferencesDto
 import retrofit2.Response
+import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.PUT
 
 /**
  * Endpoints of the hosted API (`contracts/` at the repo root). Calls throw on failure; repositories wrap them with
@@ -12,4 +15,11 @@ interface JobFlowApi {
     /** A [Response], because health answers 503 with a normal body when a dependency is down: see [healthOrThrow]. */
     @GET("api/v1/health")
     suspend fun getHealth(): Response<HealthDto>
+
+    @GET("api/v1/me/preferences")
+    suspend fun getPreferences(): PreferencesDto
+
+    /** Replaces every field; the answer is what the server stored. */
+    @PUT("api/v1/me/preferences")
+    suspend fun putPreferences(@Body preferences: PreferencesDto): PreferencesDto
 }

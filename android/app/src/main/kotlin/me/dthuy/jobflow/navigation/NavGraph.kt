@@ -22,6 +22,7 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import me.dthuy.jobflow.ui.auth.AuthKind
 import me.dthuy.jobflow.ui.auth.AuthState
 import me.dthuy.jobflow.ui.auth.AuthViewModel
+import me.dthuy.jobflow.ui.getstarted.OnboardingGate
 import me.dthuy.jobflow.ui.home.HomeRoute
 import me.dthuy.jobflow.ui.home.HomeScreen
 import me.dthuy.jobflow.ui.inputs.InputsRoute
@@ -33,7 +34,8 @@ import me.dthuy.jobflow.ui.welcome.WelcomeScreen
 private enum class Root { LOADING, WELCOME, MAIN }
 
 /**
- * The session picks the root, so signing in lands on the tabs and signing out returns to Welcome with no back stack to
+ * The session picks the root, so signing in lands on Get Started or the tabs and signing out returns to Welcome with
+ * no back stack to
  * clear and no navigation event (ADR 18). [AuthState.kind] keeps its value while a sign-in runs, so this never
  * flickers.
  */
@@ -49,12 +51,16 @@ fun AppNavigation(authViewModel: AuthViewModel = hiltViewModel()) {
     // The user is part of the target: a new user, even a guest who signs in with Google, fades to new screens, and the
     // old screens' ViewModels are cleared with them.
     val target = root to auth.userId
-    Crossfade(target, animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(), label = "root") { (shown, _) ->
+    Crossfade(
+        target,
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "root",
+    ) { (shown, userId) ->
         when (shown) {
             // Reading the session takes a moment; a plain background is calmer than a flash of Welcome.
             Root.LOADING -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
             Root.WELCOME -> WelcomeScreen(viewModel = authViewModel)
-            Root.MAIN -> MainTabs()
+            Root.MAIN -> OnboardingGate(userId?.value) { MainTabs() }
         }
     }
 }
