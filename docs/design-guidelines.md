@@ -33,10 +33,17 @@ Rules:
 - Text on the gradient is ink, or sits on a translucent white panel with a soft
   violet shadow.
 - Font: Google Sans Flex, weights 400 to 700, on the Material 3 type scale.
-- Spacing: 4, 8, 12, 16, 20, 24, 32 only. Screen margin 16, between sections 24.
-- Size: softly rounded, not puffy. Buttons 48 tall, icon buttons 44, feed rows 64.
-- Shape: one scale. Controls full, large surfaces 28, rows 20, nested items 12;
+- Spacing: 4, 8, 12, 16, 20, 24, 32 only. Screen margin 16, between cards 12,
+  inside a card padding 16.
+- Size: Material 3 Expressive. Buttons 40 (Small) in cards and rows, 56 (Medium)
+  only for a screen's main call to action; chips 32; feed rows 64; touch targets 48.
+- Shape: Material 3's scale. Controls full, sheets 28, rows 16, cards 12, chips 8;
   inner radius = outer radius − padding.
+- Type: display only for one hero line; screen titles are a medium top app bar,
+  sheet titles `headlineMedium`, card titles `titleMedium`.
+- Scroll: a tab's title is a top app bar that collapses into a pinned bar
+  (`exitUntilCollapsed` + `nestedScroll`); content never scrolls under the status bar.
+- Details and sources: the `material-3` skill in `android/.claude/skills/`.
 - Icons: Material Symbols Rounded, outlined, filled when selected. Tabs are icons
   only, each with a content description.
 - Primary action: a black pill.

@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import me.dthuy.jobflow.R
-import me.dthuy.jobflow.ui.components.JobFlowButtonSize
 import me.dthuy.jobflow.ui.components.JobFlowDetailRow
 import me.dthuy.jobflow.ui.components.JobFlowPanel
 import me.dthuy.jobflow.ui.components.JobFlowPrimaryButton
@@ -68,7 +67,6 @@ fun HealthDetailsCard(health: HealthUiState, onCheckAgain: () -> Unit) {
         JobFlowPrimaryButton(
             text = stringResource(R.string.health_check_again),
             onClick = onCheckAgain,
-            size = JobFlowButtonSize.Medium,
             loading = health.kind == HealthUiKind.LOADING,
         )
     }
@@ -84,14 +82,12 @@ fun UnhealthyDialog(health: HealthUiState, onDismiss: () -> Unit, onOpenDetails:
             JobFlowPrimaryButton(
                 text = stringResource(R.string.health_dialog_details),
                 onClick = onOpenDetails,
-                size = JobFlowButtonSize.Medium,
             )
         },
         dismissButton = {
             JobFlowSecondaryButton(
                 text = stringResource(R.string.health_dialog_dismiss),
                 onClick = onDismiss,
-                size = JobFlowButtonSize.Medium,
             )
         },
     )

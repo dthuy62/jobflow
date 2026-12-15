@@ -55,10 +55,13 @@ import me.dthuy.jobflow.R
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import me.dthuy.jobflow.ui.theme.Spacing
 
-/** Softly rounded, not puffy: buttons are 48 tall; Small keeps a 48 dp touch target. */
+/**
+ * Material 3 Expressive button sizes. Small (40) is the default for actions in cards and rows; Medium (56) is for a
+ * screen's one main call to action. Small keeps a 48 dp touch target.
+ */
 enum class JobFlowButtonSize(val height: Dp, val horizontalPadding: Dp) {
-    Medium(48.dp, Spacing.lg),
     Small(40.dp, Spacing.md),
+    Medium(56.dp, Spacing.lg),
 }
 
 /** The main action on a screen: an ink pill. */
@@ -67,7 +70,7 @@ fun JobFlowPrimaryButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: JobFlowButtonSize = JobFlowButtonSize.Medium,
+    size: JobFlowButtonSize = JobFlowButtonSize.Small,
     icon: ImageVector? = null,
     enabled: Boolean = true,
     loading: Boolean = false,
@@ -95,7 +98,7 @@ fun JobFlowSecondaryButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: JobFlowButtonSize = JobFlowButtonSize.Medium,
+    size: JobFlowButtonSize = JobFlowButtonSize.Small,
     icon: ImageVector? = null,
     enabled: Boolean = true,
     loading: Boolean = false,
@@ -213,9 +216,9 @@ private val ICON_SIZE = 20.dp
 private fun JobFlowButtonsPreview() {
     JobFlowTheme {
         Column(modifier = Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            JobFlowPrimaryButton(text = "Tiếp tục", onClick = {})
+            JobFlowPrimaryButton(text = "Tiếp tục", onClick = {}, size = JobFlowButtonSize.Medium)
             JobFlowPrimaryButton(text = "Đánh giá", onClick = {
-            }, size = JobFlowButtonSize.Small, icon = Icons.Default.Add)
+            }, icon = Icons.Default.Add)
             JobFlowPrimaryButton(text = "Tiếp tục", onClick = {}, loading = true)
             JobFlowPrimaryButton(text = "Tiếp tục", onClick = {}, enabled = false)
             JobFlowSecondaryButton(text = "Để sau", onClick = {})

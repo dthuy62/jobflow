@@ -6,41 +6,35 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -48,13 +42,12 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.util.lerp
 import me.dthuy.jobflow.R
 import me.dthuy.jobflow.domain.preferences.ParsedSentence
 import me.dthuy.jobflow.domain.preferences.PartKind
-import me.dthuy.jobflow.ui.components.jobFlowGlass
+import me.dthuy.jobflow.ui.components.JobFlowChip
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import me.dthuy.jobflow.ui.theme.JobFlowTokens
 import me.dthuy.jobflow.ui.theme.JobFlowTone
@@ -68,14 +61,14 @@ internal fun Understanding(parsed: ParsedSentence, state: GetStartedState, onAdd
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(top = Spacing.md + ORB_TYPING + Spacing.md, bottom = BOTTOM_ROOM)
+            .padding(top = Spacing.md + ORB_TYPING + Spacing.md, bottom = Spacing.md)
             .padding(horizontal = Spacing.md),
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
-        Text(tinted(parsed, tokens), style = MaterialTheme.typography.headlineMedium)
+        Text(tinted(parsed, tokens), style = MaterialTheme.typography.headlineSmall)
+        // Every chip sits in a touch-target-tall slot, as clickable Material chips do, so rows are evenly spaced.
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             PartKind.entries.forEach { kind ->
@@ -84,7 +77,7 @@ internal fun Understanding(parsed: ParsedSentence, state: GetStartedState, onAdd
                 // Keyed by what it shows, so a chip that fills in pops in again.
                 androidx.compose.runtime.key(kind, value != null) {
                     when {
-                        value != null -> PopIn { FilledChip(kind, value, tokens.tone(kind)) }
+                        value != null -> ChipSlot { PopIn { FilledChip(kind, value, tokens.tone(kind)) } }
                         // Nothing to suggest for what to leave out: it is only ever typed.
                         kind != PartKind.EXCLUDE -> GapChip(kind, tokens.tone(kind), onClick = { onAdd(kind) })
                     }
@@ -113,15 +106,10 @@ private fun tinted(parsed: ParsedSentence, tokens: JobFlowTokens): AnnotatedStri
 @Composable
 private fun FilledChip(kind: PartKind, value: String, tone: JobFlowTone) {
     val label = stringResource(kind.label)
-    Text(
-        value,
-        Modifier
-            .semantics(mergeDescendants = true) { contentDescription = "$label: $value" }
-            .background(tone.container, CircleShape)
-            .heightIn(min = CHIP)
-            .padding(horizontal = Spacing.ms, vertical = Spacing.xs),
-        color = tone.content,
-        style = MaterialTheme.typography.labelLarge,
+    JobFlowChip(
+        text = value,
+        tone = tone,
+        modifier = Modifier.clearAndSetSemantics { contentDescription = "$label: $value" },
     )
 }
 
@@ -130,26 +118,19 @@ private fun FilledChip(kind: PartKind, value: String, tone: JobFlowTone) {
 private fun GapChip(kind: PartKind, tone: JobFlowTone, onClick: () -> Unit) {
     val label = stringResource(kind.label)
     val description = stringResource(R.string.get_started_add_part_label, label)
-    Box(
-        Modifier
-            .minimumInteractiveComponentSize()
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = description }
-            .heightIn(min = CHIP)
-            .drawBehind {
-                drawRoundRect(
-                    tone.content,
-                    cornerRadius = CornerRadius(size.height / 2),
-                    style = Stroke(
-                        DASH_WIDTH.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(DASH.toPx(), GAP.toPx())),
-                    ),
-                )
-            }
-            .padding(horizontal = Spacing.ms, vertical = Spacing.xs),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(stringResource(R.string.get_started_add_part, label), style = MaterialTheme.typography.labelLarge)
+    JobFlowChip(
+        text = stringResource(R.string.get_started_add_part, label),
+        tone = tone,
+        modifier = Modifier.semantics { contentDescription = description },
+        dashed = true,
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun ChipSlot(content: @Composable () -> Unit) {
+    Box(Modifier.heightIn(min = LocalMinimumInteractiveComponentSize.current), contentAlignment = Alignment.Center) {
+        content()
     }
 }
 
@@ -170,48 +151,42 @@ private fun PopIn(content: @Composable () -> Unit) {
 
 @Composable
 internal fun Shortcuts(onUploadCv: () -> Unit, onSample: (String) -> Unit) {
-    Column(
-        Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
-        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-    ) {
-        Shortcut(
-            stringResource(R.string.get_started_upload_cv),
-            onUploadCv,
-            Modifier.fillMaxWidth(),
-            icon = R.drawable.ic_upload,
-        )
-        stringArrayResource(R.array.get_started_samples).forEach { sample ->
-            Shortcut(stringResource(R.string.get_started_sample, sample), { onSample(sample) }, Modifier.fillMaxWidth())
+    val tone = JobFlowTone(JobFlowTheme.tokens.panel, MaterialTheme.colorScheme.onSurface)
+    val samples = stringArrayResource(R.array.get_started_samples)
+    SuggestionRow {
+        item(key = "cv") {
+            JobFlowChip(
+                stringResource(R.string.get_started_upload_cv),
+                tone,
+                icon = painterResource(R.drawable.ic_upload),
+                onClick = onUploadCv,
+            )
+        }
+        items(samples, key = { it }) { sample ->
+            JobFlowChip(stringResource(R.string.get_started_sample, sample), tone, onClick = { onSample(sample) })
         }
     }
+}
+
+/** One row of suggestion chips above the composer, scrolling sideways: always one chip tall, whatever it holds. */
+@Composable
+private fun SuggestionRow(content: LazyListScope.() -> Unit) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = Spacing.md),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
 }
 
 /** One tap adds the option to the sentence. "+ Role" has none: it focuses the field instead. */
 @Composable
 internal fun Options(gap: PartKind, onPick: (String) -> Unit) {
     val options = gap.options?.let { stringArrayResource(it) } ?: return
-    FlowRow(
-        Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-    ) {
-        options.forEach { option -> Shortcut(option, { onPick(option) }) }
-    }
-}
-
-@Composable
-private fun Shortcut(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: Int? = null) {
-    Row(
-        modifier
-            .heightIn(min = SHORTCUT)
-            .jobFlowGlass(CircleShape, JobFlowTheme.tokens.panel)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = Spacing.md, vertical = Spacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-    ) {
-        icon?.let { Icon(painterResource(it), contentDescription = null, Modifier.size(ICON)) }
-        Text(text, style = MaterialTheme.typography.bodyMedium)
+    // Suggestion chips in the gap's own colour, 32 tall, 48 to the finger.
+    val tone = JobFlowTheme.tokens.tone(gap)
+    SuggestionRow {
+        items(options, key = { it }) { option -> JobFlowChip(option, tone, onClick = { onPick(option) }) }
     }
 }
 
@@ -234,7 +209,7 @@ internal fun Progress(state: GetStartedState) {
         state.matched?.let {
             Text(
                 pluralStringResource(R.plurals.get_started_matched, it, it),
-                style = MaterialTheme.typography.displaySmall,
+                style = MaterialTheme.typography.headlineMedium,
                 textAlign = TextAlign.Center,
             )
         }
@@ -271,14 +246,5 @@ private val PartKind.options: Int?
         PartKind.ROLE, PartKind.EXCLUDE -> null
     }
 
-private val CHIP = 32.dp
-private val SHORTCUT = 48.dp
-private val ICON = 20.dp
-private val DASH_WIDTH = 1.5.dp
-private val DASH = 6.dp
-private val GAP = 4.dp
-
-// Room kept under the sentence for the options and the composer, so its end can scroll above them.
-private val BOTTOM_ROOM = 160.dp
 private const val POP_FROM = 0.6f
 private const val POP_BOUNCE = 0.55f

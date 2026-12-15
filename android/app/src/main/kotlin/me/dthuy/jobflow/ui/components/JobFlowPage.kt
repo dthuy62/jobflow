@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,20 +13,26 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumTopAppBar
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.stringResource
-import me.dthuy.jobflow.R
 import me.dthuy.jobflow.ui.theme.Spacing
 import me.dthuy.jobflow.ui.theme.adaptiveContentWidth
 
 /**
- * A top-level tab page: big title, scrolling content, and room at the bottom so the last card can scroll out from
- * under the floating navigation bar. [contentPadding] comes from the app scaffold.
+ * A top-level tab page: a medium title that collapses into a pinned bar as the content scrolls, as Material 3 apps do,
+ * so content never slides under the status bar. [contentPadding] comes from the app scaffold and keeps the last card
+ * clear of the floating navigation bar.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun JobFlowPage(
     title: String,
@@ -34,27 +41,37 @@ fun JobFlowPage(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val layoutDirection = LocalLayoutDirection.current
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .adaptiveContentWidth()
-            .padding(
-                start = contentPadding.calculateStartPadding(layoutDirection) + Spacing.md,
-                top = contentPadding.calculateTopPadding() + Spacing.md,
-                end = contentPadding.calculateEndPadding(layoutDirection) + Spacing.md,
-            ),
-        verticalArrangement = Arrangement.spacedBy(Spacing.md),
-    ) {
-        Column {
-            Text(text = title, style = MaterialTheme.typography.displaySmall)
-            Text(
-                text = stringResource(R.string.page_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    Scaffold(
+        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        // The app scaffold's background and blooms show through; only the collapsed bar gets a container.
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0),
+        topBar = {
+            MediumTopAppBar(
+                title = { Text(title) },
+                scrollBehavior = scrollBehavior,
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ),
             )
+        },
+    ) { barPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .adaptiveContentWidth()
+                .padding(
+                    start = contentPadding.calculateStartPadding(layoutDirection) + Spacing.md,
+                    top = barPadding.calculateTopPadding(),
+                    end = contentPadding.calculateEndPadding(layoutDirection) + Spacing.md,
+                ),
+            verticalArrangement = Arrangement.spacedBy(Spacing.ms),
+        ) {
+            content()
+            Spacer(Modifier.height(contentPadding.calculateBottomPadding() + Spacing.md))
         }
-        content()
-        Spacer(Modifier.height(contentPadding.calculateBottomPadding() + Spacing.md))
     }
 }

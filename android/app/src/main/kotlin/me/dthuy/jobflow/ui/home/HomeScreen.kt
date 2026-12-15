@@ -11,7 +11,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.dthuy.jobflow.R
-import me.dthuy.jobflow.ui.components.JobFlowButtonSize
 import me.dthuy.jobflow.ui.components.JobFlowPage
 import me.dthuy.jobflow.ui.components.JobFlowPanel
 import me.dthuy.jobflow.ui.components.JobFlowPrimaryButton
@@ -58,7 +57,6 @@ fun HomeContent(
             JobFlowPrimaryButton(
                 text = stringResource(R.string.home_open_inputs),
                 onClick = onOpenInputs,
-                size = JobFlowButtonSize.Medium,
             )
         }
         ReadinessCard(state.health)
