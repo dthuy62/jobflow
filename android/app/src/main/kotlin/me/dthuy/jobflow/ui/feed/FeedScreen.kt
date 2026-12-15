@@ -3,6 +3,7 @@ package me.dthuy.jobflow.ui.feed
 import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +24,7 @@ import me.dthuy.jobflow.domain.model.JobRemotePolicy
 import me.dthuy.jobflow.ui.components.JobFlowListPage
 import me.dthuy.jobflow.ui.components.JobFlowSectionTitle
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
+import me.dthuy.jobflow.ui.theme.Spacing
 
 /**
  * The Job tab, stateless: what shows is decided by [FeedState] alone (see its rules). Opening a job and editing
@@ -39,7 +41,13 @@ fun FeedContent(
     modifier: Modifier = Modifier,
     now: Instant = Instant.now(),
 ) {
-    JobFlowListPage(title = stringResource(R.string.feed_title), contentPadding = contentPadding, modifier = modifier) {
+    // Rows sit 8 apart (spec); the headline, hero and section title add their own space above.
+    JobFlowListPage(
+        title = stringResource(R.string.feed_title),
+        contentPadding = contentPadding,
+        modifier = modifier,
+        itemSpacing = Spacing.sm,
+    ) {
         val error = state.error
         when {
             state.jobs.isNotEmpty() -> {
@@ -86,14 +94,18 @@ private fun LazyListScope.jobs(
     onIntent: (FeedIntent) -> Unit,
     onOpenJob: (String) -> Unit,
 ) {
-    item(key = "headline", contentType = "headline") { Headline(state, now) }
+    item(key = "headline", contentType = "headline") { Headline(state, now, Modifier.padding(top = Spacing.xs)) }
     val hero = state.jobs.first()
-    item(key = hero.id, contentType = "hero") { HeroCard(hero, onClick = { onOpenJob(hero.id) }) }
+    item(key = hero.id, contentType = "hero") {
+        HeroCard(hero, onClick = { onOpenJob(hero.id) }, modifier = Modifier.padding(top = Spacing.ms))
+    }
     if (state.jobs.size > 1) {
         item(key = "latest", contentType = "section") {
             JobFlowSectionTitle(
                 text = stringResource(R.string.feed_latest),
-                modifier = Modifier.semantics { heading() },
+                modifier = Modifier
+                    .padding(top = Spacing.ms)
+                    .semantics { heading() },
             )
         }
         items(state.jobs.subList(1, state.jobs.size), key = { it.id }, contentType = { "job" }) { job ->
@@ -108,8 +120,8 @@ private fun LazyListScope.jobs(
 
 /** "12 new jobs fit you" (or the total when nothing is new) over "Updated 2 hours ago". */
 @Composable
-private fun Headline(state: FeedState, now: Instant) {
-    Column {
+private fun Headline(state: FeedState, now: Instant, modifier: Modifier = Modifier) {
+    Column(modifier) {
         Text(
             text = if (state.newCount > 0) {
                 pluralStringResource(R.plurals.feed_headline_new, state.newCount, state.newCount)
@@ -190,7 +202,7 @@ internal val sampleFeedJobs = listOf(
         "Da Nang",
         JobRemotePolicy.ONSITE,
         "Senior mobile, as you asked.",
-        JobScore.NotScored,
+        JobScore.Failed("Could not read the posting."),
     ),
 )
 

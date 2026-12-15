@@ -66,11 +66,11 @@ class FeedContentTest {
     @Test
     fun `tapping a row opens its job`() {
         show(feed)
-        scrollTo("Tidewater")
+        scrollTo("Northwind")
 
-        compose.onNodeWithText("Senior Mobile Engineer").performClick()
+        compose.onNodeWithText("Mobile Engineer, Kotlin").performClick()
 
-        assertEquals(listOf("tidewater"), opened)
+        assertEquals(listOf("northwind"), opened)
     }
 
     @Test
@@ -85,6 +85,17 @@ class FeedContentTest {
 
         assertEquals(listOf<FeedIntent>(FeedIntent.Evaluate("kestrel")), intents)
         assertEquals(emptyList<String>(), opened)
+    }
+
+    @Test
+    fun `a failed evaluation shows its message and retries the evaluation`() {
+        show(feed)
+        scrollTo("Could not read the posting.")
+
+        compose.onNodeWithContentDescription(text(R.string.feed_evaluate_description, "Senior Mobile Engineer"))
+            .performClick()
+
+        assertEquals(listOf<FeedIntent>(FeedIntent.Evaluate("tidewater")), intents)
     }
 
     @Test

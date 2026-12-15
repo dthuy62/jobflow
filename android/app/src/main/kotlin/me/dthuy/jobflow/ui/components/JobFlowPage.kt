@@ -88,7 +88,8 @@ fun JobFlowPage(
 /**
  * [JobFlowPage] over a [LazyColumn], for long or unbounded lists: the same large title, hand-off and scroll edge.
  * The large title is the list's first item, so progress comes from [state] and is still read only in the draw phase.
- * On wide windows the side padding grows instead of the list narrowing, so the whole width still scrolls.
+ * [itemSpacing] is the gap between items; a list of rows uses 8 and pads its headers. On wide windows the side
+ * padding grows instead of the list narrowing, so the whole width still scrolls.
  */
 @Composable
 fun JobFlowListPage(
@@ -96,6 +97,7 @@ fun JobFlowListPage(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
     state: LazyListState = rememberLazyListState(),
+    itemSpacing: Dp = Spacing.ms,
     content: LazyListScope.() -> Unit,
 ) {
     val layoutDirection = LocalLayoutDirection.current
@@ -123,7 +125,7 @@ fun JobFlowListPage(
                 end = centring + contentPadding.calculateEndPadding(layoutDirection) + Spacing.md,
                 bottom = contentPadding.calculateBottomPadding() + Spacing.md,
             ),
-            verticalArrangement = Arrangement.spacedBy(Spacing.ms),
+            verticalArrangement = Arrangement.spacedBy(itemSpacing),
         ) {
             item(key = TITLE_KEY, contentType = TITLE_KEY) { LargeTitle(title, progress) }
             content()

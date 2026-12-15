@@ -25,7 +25,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -118,10 +117,17 @@ internal fun JobRow(job: FeedJob, onClick: () -> Unit, onEvaluate: () -> Unit, m
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                val failure = (job.score as? JobScore.Failed)?.message
                 Text(
-                    text = companyAndPlace(job),
+                    text = failure ?: companyAndPlace(job),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (failure !=
+                        null
+                    ) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -130,6 +136,7 @@ internal fun JobRow(job: FeedJob, onClick: () -> Unit, onEvaluate: () -> Unit, m
                 is JobScore.Scored -> RowScore(score)
                 JobScore.Evaluating -> Evaluating()
                 JobScore.NotScored -> EvaluateButton(job.title, onEvaluate)
+                is JobScore.Failed -> EvaluateButton(job.title, onEvaluate, retry = true)
             }
         }
     }
@@ -166,7 +173,7 @@ private fun RowScore(score: JobScore.Scored) {
         modifier = Modifier
             .semantics { contentDescription = description }
             .background(JobFlowTheme.tokens.field, CircleShape)
-            .padding(horizontal = SCORE_PADDING, vertical = Spacing.xs),
+            .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
         style = MaterialTheme.typography.labelMedium,
     )
 }
@@ -189,13 +196,14 @@ private fun Evaluating() {
     )
 }
 
-/** "Score": a 32 tall ink pill that starts an evaluation, with a 48 dp touch target. */
+/** "Score" (or "Try again" after a failure): a 32 tall ink pill that starts an evaluation, 48 dp to touch. */
 @Composable
-private fun EvaluateButton(title: String, onClick: () -> Unit) {
+private fun EvaluateButton(title: String, onClick: () -> Unit, retry: Boolean = false) {
     val description = stringResource(R.string.feed_evaluate_description, title)
     Row(
         modifier = Modifier
-            .minimumInteractiveComponentSize()
+            // No minimumInteractiveComponentSize: it would make this row 64 tall. Compose still expands the touch
+            // bounds of a clickable smaller than 48 dp, so the target stays 48.
             .height(EVALUATE_HEIGHT)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.primary)
@@ -212,7 +220,7 @@ private fun EvaluateButton(title: String, onClick: () -> Unit) {
             tint = MaterialTheme.colorScheme.onPrimary,
         )
         Text(
-            text = stringResource(R.string.feed_evaluate),
+            text = stringResource(if (retry) R.string.feed_retry else R.string.feed_evaluate),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onPrimary,
         )
@@ -294,7 +302,6 @@ private val ROW_CONTENT = 40.dp
 private val LOGO = 40.dp
 private val ORB = 24.dp
 private val MESSAGE_ORB = 72.dp
-private val SCORE_PADDING = 10.dp
 private val EVALUATE_HEIGHT = 32.dp
 private val EVALUATE_ICON = 12.dp
 private val SKELETON_TITLE = 160.dp

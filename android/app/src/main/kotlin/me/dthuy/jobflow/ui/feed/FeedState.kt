@@ -58,6 +58,9 @@ sealed interface JobScore {
     data object Evaluating : JobScore
 
     data object NotScored : JobScore
+
+    /** The last evaluation failed; [message] is the API's `failureMessage`, shown on the row with a retry. */
+    data class Failed(val message: String) : JobScore
 }
 
 /** The score as the owner thinks of it: out of 5, one decimal, rounded half up ("82" is "4.1"). */
