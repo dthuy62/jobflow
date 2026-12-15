@@ -77,15 +77,32 @@ data class JobDto(
 )
 
 @Serializable
+data class MatchReasonDto(val code: String, val values: List<String>)
+
+@Serializable
+data class FeedEvaluationDto(val evaluationId: String, val stage: String, val score: Double?)
+
+@Serializable
 data class FeedItemDto(
     val job: JobSummaryDto,
     val reasons: List<String>,
+    val matchReasons: List<MatchReasonDto>,
+    val matchScore: Long,
+    val evaluation: FeedEvaluationDto?,
     val trackerStatus: String?,
     val matchedAt: String,
 )
 
 @Serializable
-data class FeedPageDto(val items: List<FeedItemDto>, val nextCursor: String?)
+data class FeedOverviewDto(val newCount: Long, val totalCount: Long, val jobsConsidered: Long, val lastScanAt: String?)
+
+@Serializable
+data class FeedPageDto(
+    val items: List<FeedItemDto>,
+    val nextCursor: String?,
+    val state: String,
+    val overview: FeedOverviewDto?,
+)
 
 @Serializable
 data class TrackerEntryDto(val job: JobSummaryDto, val status: String, val updatedAt: String)
@@ -114,6 +131,7 @@ data class EvaluationDto(
     val updatedAt: String,
     val result: EvaluationResultDto?,
     val failureMessage: String?,
+    val failureCode: String?,
 )
 
 @Serializable
