@@ -22,7 +22,7 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import me.dthuy.jobflow.ui.auth.AuthKind
 import me.dthuy.jobflow.ui.auth.AuthState
 import me.dthuy.jobflow.ui.auth.AuthViewModel
-import me.dthuy.jobflow.ui.getstarted.GetStartedGate
+import me.dthuy.jobflow.ui.getstarted.OnboardingGate
 import me.dthuy.jobflow.ui.home.HomeRoute
 import me.dthuy.jobflow.ui.home.HomeScreen
 import me.dthuy.jobflow.ui.inputs.InputsRoute
@@ -60,7 +60,7 @@ fun AppNavigation(authViewModel: AuthViewModel = hiltViewModel()) {
             // Reading the session takes a moment; a plain background is calmer than a flash of Welcome.
             Root.LOADING -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
             Root.WELCOME -> WelcomeScreen(viewModel = authViewModel)
-            Root.MAIN -> GetStartedGate(userId?.value) { MainTabs() }
+            Root.MAIN -> OnboardingGate(userId?.value) { MainTabs() }
         }
     }
 }

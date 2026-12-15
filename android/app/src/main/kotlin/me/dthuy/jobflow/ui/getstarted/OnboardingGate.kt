@@ -2,6 +2,7 @@ package me.dthuy.jobflow.ui.getstarted
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -32,32 +33,32 @@ import me.dthuy.jobflow.ui.theme.screenBackground
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun GetStartedGate(userId: String?, content: @Composable () -> Unit) {
+fun OnboardingGate(userId: String?, content: @Composable () -> Unit) {
     // shortcut: an old user's ViewModel stays in the Activity's store until the Activity ends; harmless, it is idle.
-    val viewModel: GetStartedViewModel = hiltViewModel(key = "get-started-$userId")
+    val viewModel: OnboardingViewModel = hiltViewModel(key = "onboarding-$userId")
     val state by viewModel.state.collectAsStateWithLifecycle()
-    Crossfade(state.step, animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(), label = "start") { step ->
-        when (step) {
+    Crossfade(state.status, animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(), label = "onboarding") {
+        when (val status = it) {
             // The check is one quick call; the plain background matches the one shown while the session loads.
-            StartStep.CHECKING -> Column(Modifier.fillMaxSize().screenBackground(JobFlowTheme.tokens)) {}
-            StartStep.CHECK_FAILED -> CheckFailed(
-                error = state.checkError,
-                onCheckAgain = { viewModel.onIntent(StartIntent.CheckAgain) },
+            OnboardingStatus.Checking -> Box(Modifier.fillMaxSize().screenBackground(JobFlowTheme.tokens))
+            is OnboardingStatus.CheckFailed -> CheckFailedContent(
+                error = status.error,
+                onRetry = { viewModel.onIntent(OnboardingIntent.RetryCheck) },
             )
-            StartStep.GET_STARTED -> GetStartedContent(
-                state = state.screen,
-                onSend = { viewModel.onIntent(StartIntent.Send(it)) },
+            OnboardingStatus.Required -> GetStartedContent(
+                state = state.form,
+                onSend = { sentence -> viewModel.onIntent(OnboardingIntent.Send(sentence)) },
                 // shortcut: CV upload and voice input are not built yet; their buttons do nothing until they are.
                 onUploadCv = {},
                 onSpeak = {},
             )
-            StartStep.DONE -> content()
+            OnboardingStatus.Completed -> content()
         }
     }
 }
 
 @Composable
-private fun CheckFailed(error: UiError?, onCheckAgain: () -> Unit) {
+private fun CheckFailedContent(error: UiError, onRetry: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().screenBackground(JobFlowTheme.tokens).safeDrawingPadding()
             .padding(Spacing.lg),
@@ -65,19 +66,19 @@ private fun CheckFailed(error: UiError?, onCheckAgain: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = stringResource(error?.message ?: R.string.error_unexpected),
+            text = stringResource(error.message),
             style = MaterialTheme.typography.bodyLarge,
             textAlign = TextAlign.Center,
         )
         // A session that ended returns to Welcome on its own; only a retry is offered here.
-        if (error?.action != ErrorAction.None) {
-            JobFlowPrimaryButton(text = stringResource(R.string.health_check_again), onClick = onCheckAgain)
+        if (error.action == ErrorAction.Retry) {
+            JobFlowPrimaryButton(text = stringResource(R.string.onboarding_retry), onClick = onRetry)
         }
     }
 }
 
 @Preview
 @Composable
-private fun CheckFailedPreview() = JobFlowTheme {
-    CheckFailed(UiError(R.string.error_unreachable, ErrorAction.Retry), onCheckAgain = {})
+private fun CheckFailedContentPreview() = JobFlowTheme {
+    CheckFailedContent(UiError(R.string.error_unreachable, ErrorAction.Retry), onRetry = {})
 }

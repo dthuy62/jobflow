@@ -39,11 +39,11 @@ class SentencePreferencesTest {
 
     @Test
     fun `pay reads amount, currency and period`() {
-        assertEquals(MinimumSalary(50_000_000.0, "VND", "month"), salaryOf("lương 50tr/tháng"))
-        assertEquals(MinimumSalary(2000.0, "USD", "month"), salaryOf("\$2,000/month"))
-        assertEquals(MinimumSalary(1500.0, "USD", "month"), salaryOf("1.5k USD"))
-        assertEquals(MinimumSalary(30_000_000.0, "VND", "month"), salaryOf("30.000.000 đ"))
-        assertEquals(MinimumSalary(1_200_000_000.0, "VND", "year"), salaryOf("1,2 tỷ/năm"))
-        assertEquals(MinimumSalary(25.0, "USD", "hour"), salaryOf("\$25/h"))
+        assertEquals(MinimumSalary(50_000_000.0, "VND", "month"), minimumSalaryOf("lương 50tr/tháng"))
+        assertEquals(MinimumSalary(2000.0, "USD", "month"), minimumSalaryOf("\$2,000/month"))
+        assertEquals(MinimumSalary(1500.0, "USD", "month"), minimumSalaryOf("1.5k USD"))
+        assertEquals(MinimumSalary(30_000_000.0, "VND", "month"), minimumSalaryOf("30.000.000 đ"))
+        assertEquals(MinimumSalary(1_200_000_000.0, "VND", "year"), minimumSalaryOf("1,2 tỷ/năm"))
+        assertEquals(MinimumSalary(25.0, "USD", "hour"), minimumSalaryOf("\$25/h"))
     }
 }

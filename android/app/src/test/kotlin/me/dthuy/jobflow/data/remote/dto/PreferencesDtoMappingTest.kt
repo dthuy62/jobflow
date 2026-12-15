@@ -1,9 +1,6 @@
-package me.dthuy.jobflow.data.repository
+package me.dthuy.jobflow.data.remote.dto
 
 import me.dthuy.jobflow.core.network.ApiJson
-import me.dthuy.jobflow.data.remote.dto.PreferencesDto
-import me.dthuy.jobflow.data.remote.dto.toDomain
-import me.dthuy.jobflow.data.remote.dto.toDto
 import me.dthuy.jobflow.domain.model.Preferences
 import me.dthuy.jobflow.testing.contractFixture
 import org.junit.Assert.assertEquals
@@ -11,7 +8,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class PreferencesDtoTest {
+class PreferencesDtoMappingTest {
     private fun read(name: String) = ApiJson.decodeFromString<PreferencesDto>(contractFixture(name)).toDomain()
 
     @Test

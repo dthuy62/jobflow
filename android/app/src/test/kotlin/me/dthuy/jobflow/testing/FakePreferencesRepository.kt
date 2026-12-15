@@ -7,22 +7,22 @@ import me.dthuy.jobflow.core.common.right
 import me.dthuy.jobflow.domain.model.Preferences
 import me.dthuy.jobflow.domain.repository.PreferencesRepository
 
-/** Answers [get] with [stored] and [save] with [saveResult], or what was saved; set [gate] to hold a save. */
+/** Answers [get] with [stored] and [save] with [saveAnswer], or what was saved; set [gate] to hold a save. */
 class FakePreferencesRepository(var stored: Either<DataSourceError, Preferences> = Preferences().right()) :
     PreferencesRepository {
     val saved = mutableListOf<Preferences>()
-    var saveResult: Either<DataSourceError, Preferences>? = null
+    var saveAnswer: Either<DataSourceError, Preferences>? = null
     var gate: CompletableDeferred<Unit>? = null
-    var gets = 0
+    var getCalls = 0
 
     override suspend fun get(): Either<DataSourceError, Preferences> {
-        gets++
+        getCalls++
         return stored
     }
 
     override suspend fun save(preferences: Preferences): Either<DataSourceError, Preferences> {
         saved += preferences
         gate?.await()
-        return saveResult ?: preferences.right()
+        return saveAnswer ?: preferences.right()
     }
 }

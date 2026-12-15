@@ -19,7 +19,7 @@ import org.junit.Before
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class GetStartedViewModelTest {
+class OnboardingViewModelTest {
     @Before
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
@@ -28,72 +28,72 @@ class GetStartedViewModelTest {
 
     @Test
     fun `a user without preferences gets Get Started`() {
-        val viewModel = GetStartedViewModel(FakePreferencesRepository())
+        val viewModel = OnboardingViewModel(FakePreferencesRepository())
 
-        assertEquals(StartStep.GET_STARTED, viewModel.state.value.step)
+        assertEquals(OnboardingStatus.Required, viewModel.state.value.status)
     }
 
     @Test
     fun `a user with preferences goes straight to the tabs`() {
-        val viewModel = GetStartedViewModel(FakePreferencesRepository(Preferences(roles = listOf("Nurse")).right()))
+        val viewModel = OnboardingViewModel(FakePreferencesRepository(Preferences(roles = listOf("Nurse")).right()))
 
-        assertEquals(StartStep.DONE, viewModel.state.value.step)
+        assertEquals(OnboardingStatus.Completed, viewModel.state.value.status)
     }
 
     @Test
     fun `a failed check can be retried and never shows Get Started`() {
         val repository = FakePreferencesRepository(DataSourceError.NetworkUnavailable.left())
-        val viewModel = GetStartedViewModel(repository)
+        val viewModel = OnboardingViewModel(repository)
 
-        assertEquals(StartStep.CHECK_FAILED, viewModel.state.value.step)
-        assertEquals(ErrorAction.Retry, viewModel.state.value.checkError?.action)
+        val status = viewModel.state.value.status
+        assertEquals(ErrorAction.Retry, (status as OnboardingStatus.CheckFailed).error.action)
 
         repository.stored = Preferences(roles = listOf("Nurse")).right()
-        viewModel.onIntent(StartIntent.CheckAgain)
+        viewModel.onIntent(OnboardingIntent.RetryCheck)
 
-        assertEquals(StartStep.DONE, viewModel.state.value.step)
-        assertEquals(2, repository.gets)
+        assertEquals(OnboardingStatus.Completed, viewModel.state.value.status)
+        assertEquals(2, repository.getCalls)
     }
 
     @Test
     fun `sending saves what the sentence says, then opens the tabs`() {
         val repository = FakePreferencesRepository()
-        val viewModel = GetStartedViewModel(repository)
+        val viewModel = OnboardingViewModel(repository)
         repository.gate = CompletableDeferred()
 
-        viewModel.onIntent(StartIntent.Send("Kế toán ở Quận 7, từ 20 triệu"))
-        viewModel.onIntent(StartIntent.Send("Kế toán ở Quận 7, từ 20 triệu"))
+        viewModel.onIntent(OnboardingIntent.Send("Kế toán ở Quận 7, từ 20 triệu"))
+        viewModel.onIntent(OnboardingIntent.Send("Kế toán ở Quận 7, từ 20 triệu"))
 
-        assertTrue(viewModel.state.value.screen.sending)
+        assertTrue(viewModel.state.value.form.sending)
         assertEquals(1, repository.saved.size)
         assertEquals(listOf("Kế toán"), repository.saved.single().roles)
 
         repository.gate?.complete(Unit)
 
-        assertEquals(StartStep.DONE, viewModel.state.value.step)
+        assertEquals(OnboardingStatus.Completed, viewModel.state.value.status)
     }
 
     @Test
     fun `a failed send keeps the sentence screen with an error`() {
-        val repository = FakePreferencesRepository().apply { saveResult = DataSourceError.ServerUnavailable.left() }
-        val viewModel = GetStartedViewModel(repository)
+        val repository = FakePreferencesRepository().apply { saveAnswer = DataSourceError.ServerUnavailable.left() }
+        val viewModel = OnboardingViewModel(repository)
 
-        viewModel.onIntent(StartIntent.Send("Android developer"))
+        viewModel.onIntent(OnboardingIntent.Send("Android developer"))
 
         val state = viewModel.state.value
-        assertEquals(StartStep.GET_STARTED, state.step)
-        assertEquals(false, state.screen.sending)
-        assertEquals(ErrorAction.Retry, state.screen.error?.action)
+        assertEquals(OnboardingStatus.Required, state.status)
+        assertEquals(false, state.form.sending)
+        assertEquals(ErrorAction.Retry, state.form.error?.action)
     }
 
     @Test
     fun `a sentence without a role sends nothing`() {
         val repository = FakePreferencesRepository()
-        val viewModel = GetStartedViewModel(repository)
+        val viewModel = OnboardingViewModel(repository)
 
-        viewModel.onIntent(StartIntent.Send("tìm việc ở Đà Nẵng"))
+        viewModel.onIntent(OnboardingIntent.Send("tìm việc ở Đà Nẵng"))
 
         assertTrue(repository.saved.isEmpty())
-        assertEquals(StartStep.GET_STARTED, viewModel.state.value.step)
+        assertEquals(OnboardingStatus.Required, viewModel.state.value.status)
     }
 }
