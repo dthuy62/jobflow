@@ -39,6 +39,12 @@ interface JobRow {
   first_seen_us: string;
 }
 
+/** On an upsert conflict, true when the job reopens or changes in what the matcher reads. `jobs.` is the row as it was. */
+const CHANGED = `jobs.closed
+  OR (jobs.title, jobs.description_text, jobs.location, jobs.remote_policy, jobs.salary, jobs.accepted_countries)
+     IS DISTINCT FROM
+     (EXCLUDED.title, EXCLUDED.description_text, EXCLUDED.location, EXCLUDED.remote_policy, EXCLUDED.salary, EXCLUDED.accepted_countries)`;
+
 const MATCHABLE_COLUMNS =
   "id, title, description_text, location, remote_policy, salary, accepted_countries, (extract(epoch FROM first_seen_at) * 1000000)::bigint AS first_seen_us";
 
@@ -105,8 +111,8 @@ export function createPgJobIndex(pool: Pick<Pool, "query" | "connect">): JobInde
             accepted_timezones: job.acceptedTimezones,
             description_text: job.descriptionText
           }));
-          // A new job is marked by the column default. An edit to what the matcher reads, or a reopen, marks it again;
-          // anything else keeps the mark it had. On conflict, `jobs.` is the row as it was.
+          // A new job is marked by the column defaults. A reopen or an edit to what the matcher reads marks it again;
+          // anything else keeps the mark it had.
           const { rows } = await client.query<{ due: boolean }>(
             `INSERT INTO jobs (company_id, external_id, source, title, company, location, remote_policy, salary, url,
                                accepted_countries, accepted_timezones, description_text)
@@ -118,12 +124,8 @@ export function createPgJobIndex(pool: Pick<Pool, "query" | "connect">): JobInde
                remote_policy = EXCLUDED.remote_policy, salary = EXCLUDED.salary, url = EXCLUDED.url,
                accepted_countries = EXCLUDED.accepted_countries, accepted_timezones = EXCLUDED.accepted_timezones,
                description_text = EXCLUDED.description_text, last_seen_at = now(), closed = false,
-               match_due_at = CASE
-                 WHEN jobs.closed
-                   OR (jobs.title, jobs.description_text, jobs.location, jobs.remote_policy, jobs.salary, jobs.accepted_countries)
-                      IS DISTINCT FROM
-                      (EXCLUDED.title, EXCLUDED.description_text, EXCLUDED.location, EXCLUDED.remote_policy, EXCLUDED.salary, EXCLUDED.accepted_countries)
-                 THEN now() ELSE jobs.match_due_at END
+               match_due_at = CASE WHEN ${CHANGED} THEN now() ELSE jobs.match_due_at END,
+               changed_at = CASE WHEN ${CHANGED} THEN now() ELSE jobs.changed_at END
              RETURNING match_due_at = now() AS due`,
             [companyId, JSON.stringify(chunk)]
           );

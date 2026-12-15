@@ -75,7 +75,9 @@ equal scores keep the newest job.
 changed: a cron every minute finds users whose `feed_state.matched_version` is not
 their preferences' `updated_at` and queues a match keyed by both, so a save is matched
 within about a minute and a lost job is found again. Until then the feed says
-`matching`; a full match whose preferences were replaced meanwhile writes nothing.
+`matching`; a full match whose preferences were replaced meanwhile writes nothing, and
+one leaves jobs new, edited or reopened after it read the jobs (`jobs.changed_at`) to
+job matching.
 For marked jobs against all users: a cron every minute matches them in batches,
 writes each job's matches (a still-matching job keeps its `matched_at`, one that no
 longer matches goes), and only then clears each mark it read. A run that fails, is

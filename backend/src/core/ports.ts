@@ -143,7 +143,8 @@ export interface MatchStore {
   allPreferences(): Promise<{ readonly userId: UserId; readonly version: string; readonly preferences: MatchPreferences }[]>;
   /**
    * Replaces the user's matches from before `since`, keeping when each one was first matched, and records the version.
-   * Matches written after `since`, by job matching running meanwhile, stay. Writes nothing when `version` is no longer saved.
+   * Matches written after `since`, by job matching running meanwhile, stay, and jobs new, edited or reopened after `since`
+   * are left to job matching. Writes nothing when `version` is no longer saved.
    */
   replaceMatches(userId: UserId, version: string, since: string, matches: readonly MatchRow[]): Promise<void>;
   /**

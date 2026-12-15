@@ -30,6 +30,8 @@ CREATE TABLE jobs (
   closed boolean NOT NULL DEFAULT false,
   -- Set when a job is new, edited or reopened; cleared once its matches are written, so a failed match is retried.
   match_due_at timestamptz DEFAULT now(),
+  -- When it was last new, edited or reopened: a full match that read the jobs before this leaves the job to job matching.
+  changed_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (company_id, external_id)
 );
 CREATE INDEX jobs_open ON jobs (id) WHERE NOT closed;

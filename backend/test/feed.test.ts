@@ -414,6 +414,38 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     await matchDue();
   });
 
+  it("leaves a job edited during a full match to job matching", async () => {
+    const guest = await newGuest();
+    await savePreferences(guest.tokens.accessToken, { roles: ["Staff Nurse"], keywordsExclude: ["night"] });
+    await matchAllPending();
+    await matchDue();
+    const titles = async () => (await feed(guest.tokens.accessToken)).items.map(({ job }) => job.title).sort();
+    expect(await titles()).toEqual(["Staff Nurse 1", "Staff Nurse 3"]);
+
+    await savePreferences(guest.tokens.accessToken, { roles: ["Staff Nurse"], keywordsExclude: ["night", "nights"] });
+    // The full match reads job 1 as it was; a scan then edits it so it no longer matches, and job matching removes it.
+    let raced = false;
+    const racing = {
+      ...index,
+      async openJobs(afterId: string | null, limit: number) {
+        const jobs = await index.openJobs(afterId, limit);
+        if (!raced) {
+          raced = true;
+          board = [posting("1", { descriptionText: "Night shifts." }), posting("3", { location: "Da Nang" })];
+          await scan();
+          expect(await matchDue()).toBe(1);
+          expect(await titles()).toEqual(["Staff Nurse 3"]);
+        }
+        return jobs;
+      }
+    };
+    await matchUser({ index: racing, store }, userIdOf(guest));
+    expect(await titles()).toEqual(["Staff Nurse 3"]);
+    board = [posting("1"), posting("3", { location: "Da Nang" })];
+    await scan();
+    await matchDue();
+  });
+
   it("breaks score ties by the newest job, in the feed order and at the cap", async () => {
     const guest = await newGuest();
     await savePreferences(guest.tokens.accessToken, { roles: ["Staff Nurse"] });
