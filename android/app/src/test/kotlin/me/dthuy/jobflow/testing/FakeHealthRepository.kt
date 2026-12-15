@@ -16,7 +16,7 @@ fun readySnapshot() = HealthSnapshot(Either.Right(healthFixture("health.ok.json"
 
 fun degradedSnapshot() = HealthSnapshot(Either.Right(healthFixture("health.degraded.json")), CHECKED_AT)
 
-fun unreachableSnapshot() = HealthSnapshot(DataSourceError.Remote.Unreachable.left(), CHECKED_AT)
+fun unreachableSnapshot() = HealthSnapshot(DataSourceError.NetworkUnavailable.left(), CHECKED_AT)
 
 /** Answers every refresh with [next]; set [gate] to hold a refresh in flight. */
 class FakeHealthRepository(var next: HealthSnapshot = readySnapshot()) : HealthRepository {

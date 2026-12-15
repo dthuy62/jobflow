@@ -59,17 +59,17 @@ data class LogoutRequest(val installationId: String? = null)
 
 /**
  * What a failed auth API call means for signing in. Only what changes what the user can do stays apart: no connection,
- * too many attempts, or a sign-in to try again. Exhaustive on purpose, so a new source error is a decision here.
+ * too many attempts, or a sign-in to try again. Exhaustive on purpose, so a new meaning is a decision here.
  */
 fun DataSourceError.toAuthError(): AuthError = when (this) {
-    DataSourceError.Remote.Unreachable -> AuthError.Network
-    is DataSourceError.Remote.Rejected ->
+    DataSourceError.NetworkUnavailable -> AuthError.Network
+    is DataSourceError.ApiRejected ->
         if (code == ApiErrorCode.RATE_LIMITED) AuthError.TooManyAttempts else AuthError.SignInFailed
-    DataSourceError.Remote.Unauthorized,
-    is DataSourceError.Remote.ServerFailure,
-    DataSourceError.Remote.InvalidResponse,
-    DataSourceError.Local.StorageFull,
-    DataSourceError.Local.StorageFailure,
-    DataSourceError.Unknown,
+    DataSourceError.SessionExpired,
+    DataSourceError.ServerUnavailable,
+    DataSourceError.Incompatible,
+    DataSourceError.StorageFull,
+    DataSourceError.StorageUnavailable,
+    DataSourceError.Unexpected,
     -> AuthError.SignInFailed
 }

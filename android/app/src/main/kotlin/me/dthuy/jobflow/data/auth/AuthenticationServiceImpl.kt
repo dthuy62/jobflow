@@ -18,7 +18,7 @@ import me.dthuy.jobflow.core.common.catch
 import me.dthuy.jobflow.core.common.flatMap
 import me.dthuy.jobflow.core.common.getOrNull
 import me.dthuy.jobflow.core.common.mapLeft
-import me.dthuy.jobflow.core.network.toRemoteError
+import me.dthuy.jobflow.core.network.ApiErrorMapper
 import me.dthuy.jobflow.domain.auth.AuthError
 import me.dthuy.jobflow.domain.auth.AuthenticationService
 import me.dthuy.jobflow.domain.auth.IdToken
@@ -87,16 +87,15 @@ class AuthenticationServiceImpl @Inject constructor(
 
     // Each sign-in step only gets a session. The service keeps it, so a failure anywhere leaves the device as it was.
 
-    private suspend fun guestSession(): Either<AuthError, StoredSession> =
-        Either.catch(onError = Throwable::toRemoteError) {
-            val answer = api.guest()
-            answer.tokens.toStoredSession(answer.account, clock)
-        }.mapLeft(DataSourceError::toAuthError)
+    private suspend fun guestSession(): Either<AuthError, StoredSession> = Either.catch(onError = ApiErrorMapper::map) {
+        val answer = api.guest()
+        answer.tokens.toStoredSession(answer.account, clock)
+    }.mapLeft(DataSourceError::toAuthError)
 
     /** With [guest], the backend moves that guest's data to this account. It is safe to repeat after a lost answer. */
     private suspend fun googleSession(idToken: IdToken, guest: StoredSession?): Either<AuthError, StoredSession> =
         identity.signInWithGoogle(idToken).flatMap { proof ->
-            Either.catch(onError = Throwable::toRemoteError) {
+            Either.catch(onError = ApiErrorMapper::map) {
                 val answer = api.sso(SsoRequest(proof.value, guest?.refreshToken))
                 if (guest != null && !answer.guestMerged) Timber.w("The guest's data did not move to the account")
                 answer.tokens.toStoredSession(answer.account, clock)

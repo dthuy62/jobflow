@@ -11,14 +11,14 @@ import me.dthuy.jobflow.core.common.UiError
  * compile until it has a message. A feature with its own error type maps that type in its own UI code.
  */
 fun DataSourceError.toUiError(): UiError = when (this) {
-    DataSourceError.Remote.Unreachable -> UiError(R.string.error_unreachable, ErrorAction.Retry)
-    DataSourceError.Remote.Unauthorized -> UiError(R.string.error_sign_in_required, ErrorAction.SignIn)
-    is DataSourceError.Remote.Rejected -> code.toUiError()
-    is DataSourceError.Remote.ServerFailure -> UiError(R.string.error_server, ErrorAction.Retry)
-    DataSourceError.Remote.InvalidResponse -> UiError(R.string.error_incompatible, ErrorAction.None)
-    DataSourceError.Local.StorageFull -> UiError(R.string.error_storage_full, ErrorAction.None)
-    DataSourceError.Local.StorageFailure -> UiError(R.string.error_storage, ErrorAction.Retry)
-    DataSourceError.Unknown -> UiError(R.string.error_unexpected, ErrorAction.Retry)
+    DataSourceError.NetworkUnavailable -> UiError(R.string.error_unreachable, ErrorAction.Retry)
+    DataSourceError.SessionExpired -> UiError(R.string.error_sign_in_required, ErrorAction.SignIn)
+    is DataSourceError.ApiRejected -> code.toUiError()
+    DataSourceError.ServerUnavailable -> UiError(R.string.error_server, ErrorAction.Retry)
+    DataSourceError.Incompatible -> UiError(R.string.error_incompatible, ErrorAction.None)
+    DataSourceError.StorageFull -> UiError(R.string.error_storage_full, ErrorAction.None)
+    DataSourceError.StorageUnavailable -> UiError(R.string.error_storage, ErrorAction.Retry)
+    DataSourceError.Unexpected -> UiError(R.string.error_unexpected, ErrorAction.Retry)
 }
 
 // One flat line per code, exhaustive on purpose: the count is the contract's size, not branching logic.

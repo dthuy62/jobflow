@@ -9,26 +9,26 @@ import org.junit.Test
 class AuthErrorsTest {
     @Test
     fun `no connection says so`() {
-        assertEquals(AuthError.Network, DataSourceError.Remote.Unreachable.toAuthError())
+        assertEquals(AuthError.Network, DataSourceError.NetworkUnavailable.toAuthError())
     }
 
     @Test
     fun `too many requests says so`() {
         assertEquals(
             AuthError.TooManyAttempts,
-            DataSourceError.Remote.Rejected(ApiErrorCode.RATE_LIMITED).toAuthError(),
+            DataSourceError.ApiRejected(ApiErrorCode.RATE_LIMITED).toAuthError(),
         )
     }
 
     @Test
     fun `anything else is a sign-in to try again`() {
         listOf(
-            DataSourceError.Remote.Rejected(ApiErrorCode.AUTH_UNAVAILABLE),
-            DataSourceError.Remote.Unauthorized,
-            DataSourceError.Remote.ServerFailure(500),
-            DataSourceError.Remote.InvalidResponse,
-            DataSourceError.Local.StorageFailure,
-            DataSourceError.Unknown,
+            DataSourceError.ApiRejected(ApiErrorCode.AUTH_UNAVAILABLE),
+            DataSourceError.SessionExpired,
+            DataSourceError.ServerUnavailable,
+            DataSourceError.Incompatible,
+            DataSourceError.StorageUnavailable,
+            DataSourceError.Unexpected,
         ).forEach { assertEquals(it.toString(), AuthError.SignInFailed, it.toAuthError()) }
     }
 }

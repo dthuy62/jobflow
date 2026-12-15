@@ -13,10 +13,10 @@ done with `mobile-app-config`.
 | `domain/repository`         | interfaces (ports): `HealthRepository`                                  | implementations                        |
 | `domain/auth`               | `AuthenticationService`, `Session`, `SignInMethod`, `AuthError`, `SessionObserver` | Firebase or Android types              |
 | `data/auth`                 | Session source and store, sign-in strategies, token refresh, bearer token; Firebase only in `firebase/` | anything outside auth and `core/common` |
-| `core/network`              | `ApiJson`, the API error body, `toRemoteError` | UI or feature types        |
+| `core/network`              | `ApiJson`, the API error body, `ApiErrorMapper` | UI or feature types        |
 | `data/remote`               | `JobFlowApi`, `healthOrThrow`, `normalizeBaseUrl` | UI types              |
 | `data/remote/dto`           | `@Serializable` API DTOs and their `toDomain()` mappers             | domain rules                           |
-| `data/local`                | Room 3: `JobFlowDatabase`, `toLocalError`, `StringListConverter`         | UI types and domain rules |
+| `data/local`                | Room 3: `JobFlowDatabase`, `StringListConverter`         | UI types and domain rules |
 | `data/local/dao`            | `FeedDao`                                                                | UI types and domain rules |
 | `data/local/entity`         | `JobEntity`, `FeedItemEntity` and their `toEntity()`/`toDomain()` mappers | UI types and domain rules |
 | `data/repository/impl`      | port implementations (`HealthRepositoryImpl`)                           | UI types                               |

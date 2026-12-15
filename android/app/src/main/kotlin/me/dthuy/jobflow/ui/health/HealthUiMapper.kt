@@ -26,14 +26,14 @@ private fun Health.toHealthUiState(checkedAtLabel: String): HealthUiState = Heal
 )
 
 private fun DataSourceError.toHealthUiKind(): HealthUiKind = when (this) {
-    DataSourceError.Remote.Unauthorized -> HealthUiKind.SIGN_IN_REQUIRED
-    DataSourceError.Remote.Unreachable,
-    is DataSourceError.Remote.Rejected,
-    is DataSourceError.Remote.ServerFailure,
+    DataSourceError.SessionExpired -> HealthUiKind.SIGN_IN_REQUIRED
+    DataSourceError.NetworkUnavailable,
+    is DataSourceError.ApiRejected,
+    DataSourceError.ServerUnavailable,
     -> HealthUiKind.UNREACHABLE
-    DataSourceError.Remote.InvalidResponse,
-    DataSourceError.Local.StorageFull,
-    DataSourceError.Local.StorageFailure,
-    DataSourceError.Unknown,
+    DataSourceError.Incompatible,
+    DataSourceError.StorageFull,
+    DataSourceError.StorageUnavailable,
+    DataSourceError.Unexpected,
     -> HealthUiKind.INVALID_RESPONSE
 }

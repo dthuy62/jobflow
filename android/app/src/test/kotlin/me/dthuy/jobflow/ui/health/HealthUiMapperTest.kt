@@ -51,23 +51,23 @@ class HealthUiMapperTest {
 
     @Test
     fun `unreachable maps to unreachable`() {
-        assertEquals(HealthUiKind.UNREACHABLE, failure(DataSourceError.Remote.Unreachable).toHealthUiState(zone).kind)
+        assertEquals(HealthUiKind.UNREACHABLE, failure(DataSourceError.NetworkUnavailable).toHealthUiState(zone).kind)
     }
 
     @Test
     fun `unauthorized asks the user to sign in`() {
         assertEquals(
             HealthUiKind.SIGN_IN_REQUIRED,
-            failure(DataSourceError.Remote.Unauthorized).toHealthUiState(zone).kind,
+            failure(DataSourceError.SessionExpired).toHealthUiState(zone).kind,
         )
     }
 
     @Test
     fun `a refusal or a server failure reads as unreachable, which can be retried`() {
         listOf(
-            DataSourceError.Remote.Rejected(ApiErrorCode.RATE_LIMITED),
-            DataSourceError.Remote.Rejected(ApiErrorCode.AUTH_UNAVAILABLE),
-            DataSourceError.Remote.ServerFailure(500),
+            DataSourceError.ApiRejected(ApiErrorCode.RATE_LIMITED),
+            DataSourceError.ApiRejected(ApiErrorCode.AUTH_UNAVAILABLE),
+            DataSourceError.ServerUnavailable,
         ).forEach { error ->
             assertEquals(error.toString(), HealthUiKind.UNREACHABLE, failure(error).toHealthUiState(zone).kind)
         }
@@ -75,7 +75,7 @@ class HealthUiMapperTest {
 
     @Test
     fun `invalid and unknown map to invalid response`() {
-        listOf(DataSourceError.Remote.InvalidResponse, DataSourceError.Unknown).forEach { error ->
+        listOf(DataSourceError.Incompatible, DataSourceError.Unexpected).forEach { error ->
             val state = failure(error).toHealthUiState(zone)
             assertEquals(error.toString(), HealthUiKind.INVALID_RESPONSE, state.kind)
             assertNull(state.databaseStatus)
@@ -84,7 +84,7 @@ class HealthUiMapperTest {
 
     @Test
     fun `checked at is formatted in local time`() {
-        assertEquals("09:05", failure(DataSourceError.Remote.Unreachable).toHealthUiState(zone).checkedAtLabel)
+        assertEquals("09:05", failure(DataSourceError.NetworkUnavailable).toHealthUiState(zone).checkedAtLabel)
     }
 
     private fun snapshotOf(fixture: String) = HealthSnapshot(

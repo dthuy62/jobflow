@@ -16,96 +16,96 @@ import org.junit.Test
 import retrofit2.HttpException
 import retrofit2.Response
 
-class RemoteErrorsTest {
+class ApiErrorMapperTest {
     @Test
     fun `io exception maps to Unreachable`() {
-        assertEquals(DataSourceError.Remote.Unreachable, IOException().toRemoteError())
+        assertEquals(DataSourceError.NetworkUnavailable, ApiErrorMapper.map(IOException()))
     }
 
     @Test
     fun `http 401 maps to Unauthorized`() {
-        assertEquals(DataSourceError.Remote.Unauthorized, httpError(401, errorBody("UNAUTHORIZED")).toRemoteError())
+        assertEquals(DataSourceError.SessionExpired, ApiErrorMapper.map(httpError(401, errorBody("UNAUTHORIZED"))))
     }
 
     @Test
     fun `http 401 means sign in again, whatever its body says`() {
-        assertEquals(DataSourceError.Remote.Unauthorized, httpError(401, "oops").toRemoteError())
+        assertEquals(DataSourceError.SessionExpired, ApiErrorMapper.map(httpError(401, "oops")))
     }
 
     @Test
     fun `http 4xx carries the API error code`() {
         assertEquals(
-            DataSourceError.Remote.Rejected(ApiErrorCode.CONFLICT),
-            httpError(409, errorBody("CONFLICT")).toRemoteError(),
+            DataSourceError.ApiRejected(ApiErrorCode.CONFLICT),
+            ApiErrorMapper.map(httpError(409, errorBody("CONFLICT"))),
         )
         assertEquals(
-            DataSourceError.Remote.Rejected(ApiErrorCode.SIGN_IN_REQUIRED),
-            httpError(403, contractFixture("errors/sign-in-required.json")).toRemoteError(),
+            DataSourceError.ApiRejected(ApiErrorCode.SIGN_IN_REQUIRED),
+            ApiErrorMapper.map(httpError(403, contractFixture("errors/sign-in-required.json"))),
         )
     }
 
     @Test
     fun `http 4xx with an unparseable body is rejected with UNKNOWN`() {
-        assertEquals(DataSourceError.Remote.Rejected(ApiErrorCode.UNKNOWN), httpError(400, "oops").toRemoteError())
+        assertEquals(DataSourceError.ApiRejected(ApiErrorCode.UNKNOWN), ApiErrorMapper.map(httpError(400, "oops")))
     }
 
     @Test
     fun `a 429 from in front of the API still means rate limited`() {
         assertEquals(
-            DataSourceError.Remote.Rejected(ApiErrorCode.RATE_LIMITED),
-            httpError(429, "Rate exceeded").toRemoteError(),
+            DataSourceError.ApiRejected(ApiErrorCode.RATE_LIMITED),
+            ApiErrorMapper.map(httpError(429, "Rate exceeded")),
         )
     }
 
     @Test
     fun `a 429 with the API's own code keeps that code`() {
         assertEquals(
-            DataSourceError.Remote.Rejected(ApiErrorCode.QUOTA_EXCEEDED),
-            httpError(429, contractFixture("errors/quota-exceeded.json")).toRemoteError(),
+            DataSourceError.ApiRejected(ApiErrorCode.QUOTA_EXCEEDED),
+            ApiErrorMapper.map(httpError(429, contractFixture("errors/quota-exceeded.json"))),
         )
     }
 
     @Test
     fun `unknown API code maps to the UNKNOWN entry`() {
         assertEquals(
-            DataSourceError.Remote.Rejected(ApiErrorCode.UNKNOWN),
-            httpError(422, errorBody("FUTURE_CODE")).toRemoteError(),
+            DataSourceError.ApiRejected(ApiErrorCode.UNKNOWN),
+            ApiErrorMapper.map(httpError(422, errorBody("FUTURE_CODE"))),
         )
     }
 
     @Test
     fun `http 5xx without an API code maps to ServerFailure`() {
-        assertEquals(DataSourceError.Remote.ServerFailure(503), httpError(503, "oops").toRemoteError())
+        assertEquals(DataSourceError.ServerUnavailable, ApiErrorMapper.map(httpError(503, "oops")))
     }
 
     @Test
     fun `http 5xx with an API code is rejected with that code`() {
         assertEquals(
-            DataSourceError.Remote.Rejected(ApiErrorCode.AUTH_UNAVAILABLE),
-            httpError(503, contractFixture("errors/auth-unavailable.json")).toRemoteError(),
+            DataSourceError.ApiRejected(ApiErrorCode.AUTH_UNAVAILABLE),
+            ApiErrorMapper.map(httpError(503, contractFixture("errors/auth-unavailable.json"))),
         )
     }
 
     @Test
-    fun `a timestamp the contract did not promise maps to InvalidResponse`() {
+    fun `a timestamp the contract did not promise maps to Incompatible`() {
         val malformed = assertThrows(DateTimeParseException::class.java) { Instant.parse("yesterday") }
 
-        assertEquals(DataSourceError.Remote.InvalidResponse, malformed.toRemoteError())
+        assertEquals(DataSourceError.Incompatible, ApiErrorMapper.map(malformed))
     }
 
     @Test
-    fun `serialization exception maps to InvalidResponse`() {
-        assertEquals(DataSourceError.Remote.InvalidResponse, SerializationException("bad json").toRemoteError())
+    fun `serialization exception maps to Incompatible`() {
+        assertEquals(DataSourceError.Incompatible, ApiErrorMapper.map(SerializationException("bad json")))
     }
 
     @Test
     fun `cancellation is rethrown`() {
-        assertThrows(CancellationException::class.java) { CancellationException().toRemoteError() }
+        assertThrows(CancellationException::class.java) { ApiErrorMapper.map(CancellationException()) }
     }
 
     @Test
     fun `unexpected exception is rethrown in debug`() {
-        assertThrows(IllegalStateException::class.java) { IllegalStateException().toRemoteError() }
+        assertThrows(IllegalStateException::class.java) { ApiErrorMapper.map(IllegalStateException()) }
     }
 
     private fun errorBody(code: String) = """{"error":{"code":"$code","message":"x"}}"""
