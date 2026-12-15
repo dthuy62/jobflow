@@ -1,6 +1,6 @@
 /**
- * The companies the index scans, on Greenhouse, Lever and Ashby. Taken from the vendored Career
- * Ops example portals list (MIT, vendor/career-ops/templates/portals.example.yml) and curated
+ * The companies the index scans, on Greenhouse, Lever and Ashby. Taken from the Career Ops
+ * example portals list (MIT licence, in the vendored templates) and curated
  * here: boards that answered 404 on 2026-12-15 are left out. The worker adds new entries at start;
  * removing one here does not remove it from the index.
  */
