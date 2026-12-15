@@ -1,8 +1,10 @@
 package me.dthuy.jobflow.data.remote.dto
 
 import kotlinx.serialization.Serializable
+import me.dthuy.jobflow.domain.model.MinimumSalary
+import me.dthuy.jobflow.domain.model.Preferences
 
-// Mirrors of the hosted contract that no screen reads yet. Enums stay strings until a mapper needs them.
+// Mirrors of the hosted contract; most are not read by a screen yet. Enums stay strings until a mapper needs them.
 
 @Serializable
 data class PreferencesDto(
@@ -19,6 +21,16 @@ data class PreferencesDto(
 
 @Serializable
 data class MinimumSalaryDto(val amount: Double, val currency: String, val period: String)
+
+fun PreferencesDto.toDomain() = Preferences(
+    roles, keywordsInclude, keywordsExclude, locations, remotePolicies, countries,
+    minimumSalary?.let { MinimumSalary(it.amount, it.currency, it.period) }, seniority, aim,
+)
+
+fun Preferences.toDto() = PreferencesDto(
+    roles, keywordsInclude, keywordsExclude, locations, remotePolicies, countries,
+    minimumSalary?.let { MinimumSalaryDto(it.amount, it.currency, it.period) }, seniority, aim,
+)
 
 @Serializable
 data class CvDto(val markdown: String, val updatedAt: String)

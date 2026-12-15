@@ -17,6 +17,7 @@ import me.dthuy.jobflow.core.common.getOrNull
 import me.dthuy.jobflow.core.network.ApiJson
 import me.dthuy.jobflow.data.remote.JobFlowApi
 import me.dthuy.jobflow.data.remote.dto.HealthDto
+import me.dthuy.jobflow.data.remote.dto.PreferencesDto
 import me.dthuy.jobflow.domain.model.HealthStatus
 import me.dthuy.jobflow.testing.contractFixture
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -190,6 +191,10 @@ class HealthRepositoryImplTest {
             calls++
             return respond()
         }
+
+        override suspend fun getPreferences(): PreferencesDto = error("not used")
+
+        override suspend fun putPreferences(preferences: PreferencesDto): PreferencesDto = error("not used")
     }
 
     private fun httpError(status: Int, body: String): Response<HealthDto> =

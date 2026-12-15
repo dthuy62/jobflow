@@ -7,14 +7,19 @@ import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import me.dthuy.jobflow.data.local.DatabaseUserData
 import me.dthuy.jobflow.data.repository.impl.HealthRepositoryImpl
+import me.dthuy.jobflow.data.repository.impl.PreferencesRepositoryImpl
 import me.dthuy.jobflow.domain.auth.UserDataStore
 import me.dthuy.jobflow.domain.repository.HealthRepository
+import me.dthuy.jobflow.domain.repository.PreferencesRepository
 
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class RepositoryModule {
     @Binds
     abstract fun bindHealthRepository(impl: HealthRepositoryImpl): HealthRepository
+
+    @Binds
+    abstract fun bindPreferencesRepository(impl: PreferencesRepositoryImpl): PreferencesRepository
 
     @Binds
     @IntoSet
