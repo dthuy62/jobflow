@@ -79,7 +79,8 @@ within about a minute and a lost job is found again. Until then the feed says
 one leaves to job matching the jobs whose last change its read did not see: each job
 keeps the id of the transaction that last made it new, edited or reopened
 (`jobs.changed_xid`), checked against the full match's database snapshot, so a scan
-that started earlier but committed later still counts as after.
+that started earlier but committed later still counts as after. A transaction id
+ahead of the database's own (carried over by a restore from a dump) counts as seen.
 For marked jobs against all users: a cron every minute matches them in batches,
 writes each job's matches (a still-matching job keeps its `matched_at`, one that no
 longer matches goes), and only then clears each mark it read. A run that fails, is

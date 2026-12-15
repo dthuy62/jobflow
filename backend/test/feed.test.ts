@@ -517,6 +517,15 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     await matchDue();
   });
 
+  it("still matches jobs whose change marker is ahead of the database, as after a restore from a dump", async () => {
+    // A logical restore keeps each job's transaction id while the new cluster's counter starts lower.
+    await pool.query("UPDATE jobs SET changed_xid = (pg_current_xact_id()::text::bigint + 1000000)::text::xid8");
+    const guest = await newGuest();
+    await savePreferences(guest.tokens.accessToken, { roles: ["Staff Nurse"] });
+    await matchAllPending();
+    expect((await feed(guest.tokens.accessToken)).items.map(({ job }) => job.title).sort()).toEqual(["Staff Nurse 1", "Staff Nurse 3"]);
+  });
+
   it("breaks score ties by the newest job, in the feed order and at the cap", async () => {
     const guest = await newGuest();
     await savePreferences(guest.tokens.accessToken, { roles: ["Staff Nurse"] });

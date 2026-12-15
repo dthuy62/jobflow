@@ -28,6 +28,13 @@ const CURRENT_USERS = `current_users AS (
   JOIN users a ON a.id = u.user_id AND a.deleted_at IS NULL
   JOIN preferences p ON p.user_id = u.user_id AND p.updated_at::text = u.version)`;
 
+/**
+ * True when the snapshot in $snapshot saw the job's last change. A transaction id at or past the database's next one cannot
+ * be a real change: it is one a logical restore carried over from the old cluster, so it counts as seen.
+ */
+const SAW_CHANGE = (snapshot: string) =>
+  `(pg_visible_in_snapshot(j.changed_xid, ${snapshot}::pg_snapshot) OR j.changed_xid >= pg_snapshot_xmax(pg_current_snapshot()))`;
+
 export function createPgMatchStore(pool: Pick<Pool, "query" | "connect">): MatchStore {
   return {
     async pendingUsers(limit) {
@@ -72,7 +79,7 @@ export function createPgMatchStore(pool: Pick<Pool, "query" | "connect">): Match
         // owns it, so it is neither deleted nor written here.
         await client.query(
           `DELETE FROM feed_matches f USING jobs j
-           WHERE f.user_id = $1 AND j.id = f.job_id AND pg_visible_in_snapshot(j.changed_xid, $4::pg_snapshot)
+           WHERE f.user_id = $1 AND j.id = f.job_id AND ${SAW_CHANGE("$4")}
              AND f.matched_at < $3::timestamptz AND NOT (f.job_id = ANY($2::uuid[]))`,
           [userId, matches.map(({ jobId }) => jobId), readAt, snapshot]
         );
@@ -80,7 +87,7 @@ export function createPgMatchStore(pool: Pick<Pool, "query" | "connect">): Match
         await client.query(
           `INSERT INTO feed_matches (user_id, job_id, score, reasons)
            SELECT $1, m.job_id, m.score, m.reasons FROM jsonb_to_recordset($2) AS m(job_id uuid, score smallint, reasons jsonb)
-           JOIN jobs j ON j.id = m.job_id AND pg_visible_in_snapshot(j.changed_xid, $3::pg_snapshot)
+           JOIN jobs j ON j.id = m.job_id AND ${SAW_CHANGE("$3")}
            ON CONFLICT (user_id, job_id) DO UPDATE SET score = EXCLUDED.score, reasons = EXCLUDED.reasons`,
           [userId, matchesJson(matches), snapshot]
         );
