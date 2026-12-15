@@ -162,6 +162,19 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     unreadable = 1;
     expect(await scan()).toMatchObject({ seen: 3, skipped: 1 });
     unreadable = 0;
+
+    // A cut inside an emoji, or a lone surrogate from the board, must not fail the scan.
+    board = [posting("1"), posting("3", { location: "Da Nang" }), posting("e1", { title: "N".repeat(199) + "\u{1F600}" }), posting("e2", { descriptionText: "Care \ud83d for patients." })];
+    expect(await scan()).toMatchObject({ newJobs: 2, skipped: 0 });
+
+    // A job that closes and comes back counts as new, so it gets matched again.
+    board = [posting("1"), posting("3", { location: "Da Nang" })];
+    await scan();
+    board = [posting("1"), posting("3", { location: "Da Nang" }), posting("e1")];
+    expect(await scan()).toMatchObject({ newJobs: 1 });
+    // Later tests start from the two jobs above.
+    board = [posting("1"), posting("3", { location: "Da Nang" })];
+    await scan();
   });
 
   it("says matching until the saved preferences are matched, then serves the matches", async () => {

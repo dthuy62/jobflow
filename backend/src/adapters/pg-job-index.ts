@@ -9,7 +9,9 @@ const UPSERT_CHUNK = 200;
 const NAME_MAX = 200;
 const DESCRIPTION_MAX = 100_000;
 
-const clip = (text: string, max: number) => text.replace(/\u0000/g, "").trim().slice(0, max);
+// PostgreSQL rejects NUL and lone surrogates (sent by a board, or left by a cut inside a pair): drop both.
+const clip = (text: string, max: number) =>
+  text.replace(/\u0000|[\ud800-\udfff]/gu, "").trim().slice(0, max).replace(/[\ud800-\udbff]$/u, "");
 
 /** Cleans what can be cleaned, then validates; undefined when the job still does not fit the contract. */
 export function toStorableJob(job: SourcedJob) {
@@ -85,7 +87,12 @@ export function createPgJobIndex(pool: Pick<Pool, "query" | "connect">): JobInde
       const all = [...storable.values()];
       if (jobs.length > 0 && all.length === 0) throw new Error(`None of the ${jobs.length} jobs fit the contract.`);
       return inTransaction(pool, async (client) => {
-        const newJobIds: string[] = [];
+        // A closed job the board lists again counts as new, so it is matched again.
+        const reopened = await client.query<{ id: string }>(
+          "SELECT id FROM jobs WHERE company_id = $1 AND closed AND external_id = ANY($2::text[])",
+          [companyId, [...storable.keys()]]
+        );
+        const newJobIds = reopened.rows.map(({ id }) => id);
         for (let start = 0; start < all.length; start += UPSERT_CHUNK) {
           const chunk = all.slice(start, start + UPSERT_CHUNK).map((job) => ({
             external_id: job.externalId,
