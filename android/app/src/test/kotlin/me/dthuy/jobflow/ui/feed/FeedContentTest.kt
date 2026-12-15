@@ -1,0 +1,145 @@
+package me.dthuy.jobflow.ui.feed
+
+import android.content.Context
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.test.core.app.ApplicationProvider
+import me.dthuy.jobflow.R
+import me.dthuy.jobflow.core.common.ErrorAction
+import me.dthuy.jobflow.core.common.UiError
+import me.dthuy.jobflow.ui.theme.JobFlowTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** What each feed state shows, and that taps reach the right callback or intent (ADR 18). */
+@RunWith(RobolectricTestRunner::class)
+class FeedContentTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val intents = mutableListOf<FeedIntent>()
+    private val opened = mutableListOf<String>()
+    private var editedPreferences = 0
+
+    // The evaluating orb turns forever and would keep the test clock busy; it has its own screenshot.
+    private val feed = sampleFeed.copy(jobs = sampleFeedJobs.filter { it.score != JobScore.Evaluating })
+    private val offline = UiError(R.string.error_unreachable, ErrorAction.Retry)
+
+    private fun show(state: FeedState) = compose.setContent {
+        JobFlowTheme {
+            FeedContent(
+                state = state,
+                contentPadding = PaddingValues(),
+                onIntent = { intents += it },
+                onOpenJob = { opened += it },
+                onEditPreferences = { editedPreferences++ },
+                now = sampleNow,
+            )
+        }
+    }
+
+    private fun text(id: Int, vararg args: Any) = context.getString(id, *args)
+
+    private fun scrollTo(text: String) =
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text, substring = true))
+
+    @Test
+    fun `tapping the hero card opens its job`() {
+        show(feed)
+
+        compose.onNodeWithText("Senior Android Engineer").performClick()
+
+        assertEquals(listOf("lumen"), opened)
+        assertEquals(emptyList<FeedIntent>(), intents)
+    }
+
+    @Test
+    fun `tapping a row opens its job`() {
+        show(feed)
+        scrollTo("Tidewater")
+
+        compose.onNodeWithText("Senior Mobile Engineer").performClick()
+
+        assertEquals(listOf("tidewater"), opened)
+    }
+
+    @Test
+    fun `tapping score evaluates the job without opening it`() {
+        show(feed)
+        scrollTo("Kestrel Studio")
+
+        compose.onNodeWithContentDescription(
+            text(R.string.feed_evaluate_description, "Lead Android Engineer, Payments and Platform"),
+        )
+            .performClick()
+
+        assertEquals(listOf<FeedIntent>(FeedIntent.Evaluate("kestrel")), intents)
+        assertEquals(emptyList<String>(), opened)
+    }
+
+    @Test
+    fun `a scored row reads its score out of five`() {
+        show(feed)
+
+        scrollTo("Northwind")
+
+        compose.onNodeWithContentDescription(text(R.string.feed_score_description, "4.1")).assertExists()
+    }
+
+    @Test
+    fun `the headline falls back to the total when nothing is new`() {
+        show(feed.copy(newCount = 0, totalCount = 24))
+
+        compose.onNodeWithText("24 jobs fit you").assertExists()
+        compose.onNodeWithText(text(R.string.feed_updated, "2 hours ago")).assertExists()
+    }
+
+    @Test
+    fun `matching shows that jobs are being found, never no matches`() {
+        show(FeedState(phase = FeedPhase.Matching))
+
+        compose.onNodeWithText(text(R.string.feed_matching_title)).assertExists()
+        compose.onNodeWithText(text(R.string.feed_empty_title)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `no matches offers to edit preferences`() {
+        show(FeedState(phase = FeedPhase.Ready))
+        scrollTo(text(R.string.feed_edit_preferences))
+
+        compose.onNodeWithText(text(R.string.feed_edit_preferences)).performClick()
+
+        assertEquals(1, editedPreferences)
+    }
+
+    @Test
+    fun `an error without jobs retries`() {
+        show(FeedState(phase = FeedPhase.Loading, error = offline))
+        scrollTo(text(R.string.feed_retry))
+
+        compose.onNodeWithText(text(R.string.feed_retry)).performClick()
+
+        assertEquals(listOf<FeedIntent>(FeedIntent.Retry), intents)
+    }
+
+    @Test
+    fun `an error with jobs keeps the jobs and offers a retry`() {
+        show(feed.copy(error = offline))
+
+        compose.onNodeWithText(text(R.string.error_unreachable)).assertExists()
+        compose.onNodeWithText("Senior Android Engineer").assertExists()
+        compose.onNodeWithText(text(R.string.feed_retry)).performClick()
+
+        assertEquals(listOf<FeedIntent>(FeedIntent.Retry), intents)
+    }
+}
