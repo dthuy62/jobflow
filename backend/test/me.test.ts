@@ -1,3 +1,4 @@
+import { createPgPreferencesRepository } from "../src/adapters/pg-preferences-repository.js";
 import { GuestResponseDtoSchema, MeDtoSchema, SsoResponseDtoSchema } from "@jobflow/contract";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -16,7 +17,7 @@ describe("GET /api/v1/me, with real PostgreSQL and the app role", () => {
     database = await withTestDatabase();
     await migrateUp(database.ownerUrl);
     pool = createPool(database.appUrl, () => undefined);
-    server = await createServer({ config: testConfig, pool, auth: createRealAuth(pool) });
+    server = await createServer({ config: testConfig, pool, auth: createRealAuth(pool), preferences: createPgPreferencesRepository(pool) });
   });
   afterAll(async () => {
     await server.close();

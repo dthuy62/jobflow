@@ -1,6 +1,7 @@
 import { createJwtAccessTokens } from "./adapters/jwt-access-tokens.js";
 import { createFirebaseIdentityVerifier } from "./adapters/oidc-auth-verifier.js";
 import { createPgDeviceRepository } from "./adapters/pg-device-repository.js";
+import { createPgPreferencesRepository } from "./adapters/pg-preferences-repository.js";
 import { createPgSessionRepository } from "./adapters/pg-session-repository.js";
 import { createPgUserRepository } from "./adapters/pg-user-repository.js";
 import { loadConfig } from "./config.js";
@@ -21,7 +22,8 @@ async function main(): Promise<void> {
       sessions: createPgSessionRepository(pool),
       users: createPgUserRepository(pool),
       devices: createPgDeviceRepository(pool)
-    })
+    }),
+    preferences: createPgPreferencesRepository(pool)
   });
 
   for (const signal of ["SIGINT", "SIGTERM"] as const) {

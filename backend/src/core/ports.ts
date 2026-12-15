@@ -42,3 +42,10 @@ export interface DeviceRepository {
   /** Removes this user's row only. Another user's row with the same installation id stays. */
   remove(userId: UserId, installationId: string): Promise<void>;
 }
+
+/** Stores each user's preferences as one document. The HTTP layer validates it with the contract. */
+export interface PreferencesRepository {
+  /** Undefined until the user first saves. */
+  find(userId: UserId): Promise<unknown>;
+  replace(userId: UserId, preferences: object): Promise<void>;
+}
