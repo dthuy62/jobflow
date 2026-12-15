@@ -149,6 +149,11 @@ export function createPgJobIndex(pool: Pick<Pool, "query" | "connect">): JobInde
       return rows.map(toIndexed);
     },
 
+    async forgetRestoredChanges() {
+      // A real change's id is always below the next one; an id at or past it came from another cluster.
+      await pool.query("UPDATE jobs SET changed_xid = '0' WHERE changed_xid >= pg_snapshot_xmax(pg_current_snapshot())");
+    },
+
     async dueJobs(limit) {
       // Closing clears the mark, so every marked job is open. The mark goes out as text, to come back exact.
       const { rows } = await pool.query<JobRow & { due_at: string }>(

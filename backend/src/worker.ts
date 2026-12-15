@@ -37,6 +37,8 @@ async function main(): Promise<void> {
 
   try {
     await index.addCompanies(SEED_COMPANIES);
+    // Before any matching: change markers a restore from a dump carried over would otherwise hide jobs from full matches.
+    await index.forgetRestoredChanges();
     await queue.register(systemHeartbeat, async () => {
       logger.info({ job: systemHeartbeat.name }, "heartbeat");
     });

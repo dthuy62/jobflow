@@ -116,6 +116,11 @@ export interface JobIndex {
   recordScan(companyId: string, jobs: readonly SourcedJob[]): Promise<{ readonly toMatch: number; readonly skipped: number }>;
   /** Open jobs in id order, after `afterId`. */
   openJobs(afterId: string | null, limit: number): Promise<IndexedJob[]>;
+  /**
+   * Counts as seen by every full match the change markers a logical restore (pg_dump) carried over from another
+   * cluster, whose transaction ids run ahead of this one's. Run before any matching, as the worker does at start.
+   */
+  forgetRestoredChanges(): Promise<void>;
   /** Open jobs marked to be matched, oldest mark first. */
   dueJobs(limit: number): Promise<DueJob[]>;
   /** Clears these marks, unless a scan has marked the job again since. */

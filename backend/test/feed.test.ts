@@ -517,13 +517,49 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     await matchDue();
   });
 
-  it("still matches jobs whose change marker is ahead of the database, as after a restore from a dump", async () => {
+  it("still matches jobs whose change marker a restore carried over, even once the counter passes it mid-match", async () => {
     // A logical restore keeps each job's transaction id while the new cluster's counter starts lower.
-    await pool.query("UPDATE jobs SET changed_xid = (pg_current_xact_id()::text::bigint + 1000000)::text::xid8");
+    await pool.query("UPDATE jobs SET changed_xid = (pg_snapshot_xmax(pg_current_snapshot())::text::bigint + 5)::text::xid8");
+    // The worker clears such markers when it starts, before any matching.
+    await index.forgetRestoredChanges();
     const guest = await newGuest();
     await savePreferences(guest.tokens.accessToken, { roles: ["Staff Nurse"] });
-    await matchAllPending();
+    let raced = false;
+    const racing = {
+      ...index,
+      async openJobs(afterId: string | null, limit: number) {
+        if (!raced) {
+          raced = true;
+          // The counter passes the restored ids while the full match runs.
+          for (let i = 0; i < 10; i++) await pool.query("SELECT pg_current_xact_id()");
+        }
+        return index.openJobs(afterId, limit);
+      }
+    };
+    await matchUser({ index: racing, store }, userIdOf(guest));
     expect((await feed(guest.tokens.accessToken)).items.map(({ job }) => job.title).sort()).toEqual(["Staff Nurse 1", "Staff Nurse 3"]);
+  });
+
+  it("does not let job matching write from preferences a save is replacing", async () => {
+    const guest = await newGuest();
+    await savePreferences(guest.tokens.accessToken, { roles: ["Staff Nurse"] });
+    const user = { userId: userIdOf(guest), version: (await store.preferences(userIdOf(guest)))?.version as string };
+    const [job] = await index.openJobs(null, 1);
+    const row = { ...user, jobId: job?.id as string, score: 100, reasons: [{ code: "role" as const, values: ["Staff Nurse"] }] };
+    // A save is under way: its transaction has changed the preferences but not committed.
+    const saving = await pool.connect();
+    try {
+      await saving.query("BEGIN");
+      await saving.query("UPDATE preferences SET data = data || '{\"keywordsExclude\":[\"nurse\"]}', updated_at = now() WHERE user_id = $1", [user.userId]);
+      const writing = store.writeJobMatches([row.jobId], [user], [row], 500);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await saving.query("COMMIT");
+      await writing;
+    } finally {
+      saving.release();
+    }
+    const { rows } = await pool.query("SELECT 1 FROM feed_matches WHERE user_id = $1", [user.userId]);
+    expect(rows).toHaveLength(0);
   });
 
   it("breaks score ties by the newest job, in the feed order and at the cap", async () => {
