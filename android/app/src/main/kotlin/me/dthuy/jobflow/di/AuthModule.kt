@@ -30,9 +30,6 @@ import retrofit2.Retrofit
 @InstallIn(SingletonComponent::class)
 abstract class AuthModule {
     @Binds
-    abstract fun bindAuthenticationService(impl: AuthenticationServiceImpl): AuthenticationService
-
-    @Binds
     abstract fun bindSessionStore(impl: DataStoreSessionStore): SessionStore
 
     @Binds
@@ -57,4 +54,12 @@ abstract class AuthModule {
                 produceFile = { context.preferencesDataStoreFile("auth") },
             )
     }
+}
+
+/** On its own so an instrumented test can swap in a signed-in session without the rest of the auth graph. */
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class AuthServiceModule {
+    @Binds
+    abstract fun bindAuthenticationService(impl: AuthenticationServiceImpl): AuthenticationService
 }

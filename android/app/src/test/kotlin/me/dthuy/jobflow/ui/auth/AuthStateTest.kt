@@ -20,8 +20,12 @@ class AuthStateTest {
     }
 
     @Test
-    fun `running offers nothing, so a command cannot start twice`() {
-        assertEquals(AuthState(), authState(Session.SignedOut(canStartGuest = true), running = true, error = failure))
+    fun `running keeps the kind and the actions, and hides the last error`() {
+        val state = authState(Session.SignedOut(canStartGuest = true), running = true, error = failure)
+
+        assertEquals(AuthKind.SIGNED_OUT, state.kind)
+        assertTrue(state.isBusy && state.canSignIn && state.canContinueAsGuest)
+        assertNull(state.error)
     }
 
     @Test

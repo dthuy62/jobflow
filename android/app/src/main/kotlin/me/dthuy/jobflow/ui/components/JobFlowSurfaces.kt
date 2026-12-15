@@ -51,6 +51,30 @@ fun JobFlowPanel(
     }
 }
 
+/** One row-sized card: radius 20, padding 12, the panel's shadow. Inside it, nested shapes use 20 − 12 = 8. */
+@Composable
+fun JobFlowRowCard(
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val shape = MaterialTheme.shapes.large
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .dropShadow(shape, PanelContactShadow)
+            .dropShadow(shape, PanelAmbientShadow),
+        shape = shape,
+        color = containerColor,
+    ) {
+        Column(
+            modifier = Modifier.padding(Spacing.ms),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+            content = content,
+        )
+    }
+}
+
 @Composable
 fun JobFlowSectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(text = text, modifier = modifier, style = MaterialTheme.typography.titleMedium)

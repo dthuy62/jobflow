@@ -1,10 +1,17 @@
 package me.dthuy.jobflow.navigation
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
@@ -12,19 +19,49 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import me.dthuy.jobflow.ui.auth.AuthKind
+import me.dthuy.jobflow.ui.auth.AuthState
+import me.dthuy.jobflow.ui.auth.AuthViewModel
 import me.dthuy.jobflow.ui.home.HomeRoute
 import me.dthuy.jobflow.ui.home.HomeScreen
 import me.dthuy.jobflow.ui.inputs.InputsRoute
 import me.dthuy.jobflow.ui.inputs.InputsScreen
 import me.dthuy.jobflow.ui.settings.SettingsRoute
 import me.dthuy.jobflow.ui.settings.SettingsScreen
+import me.dthuy.jobflow.ui.welcome.WelcomeScreen
+
+private enum class Root { LOADING, WELCOME, MAIN }
+
+/**
+ * The session picks the root, so signing in lands on the tabs and signing out returns to Welcome with no back stack to
+ * clear and no navigation event (ADR 18). [AuthState.kind] keeps its value while a sign-in runs, so this never
+ * flickers.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun AppNavigation(authViewModel: AuthViewModel = hiltViewModel()) {
+    val auth by authViewModel.state.collectAsStateWithLifecycle()
+    val root = when (auth.kind) {
+        AuthKind.LOADING -> Root.LOADING
+        AuthKind.SIGNED_OUT -> Root.WELCOME
+        AuthKind.GUEST, AuthKind.MEMBER -> Root.MAIN
+    }
+    Crossfade(root, animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(), label = "root") { shown ->
+        when (shown) {
+            // Reading the session takes a moment; a plain background is calmer than a flash of Welcome.
+            Root.LOADING -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+            Root.WELCOME -> WelcomeScreen(viewModel = authViewModel)
+            Root.MAIN -> MainTabs()
+        }
+    }
+}
 
 /**
  * The only place that knows about every feature. Features expose a Route and a Screen;
  * they never reference each other, they only receive callbacks like `onOpenSettings`.
  */
 @Composable
-fun AppNavigation() {
+private fun MainTabs() {
     val backStack = rememberNavBackStack(HomeRoute)
     val selectTab: (TopLevelTab) -> Unit = { tab ->
         backStack.clear()
