@@ -11,7 +11,7 @@ done with `mobile-app-config`.
 | `core/mvi`                  | `MviViewModel`                                                          | feature logic                          |
 | `domain/model`              | plain data classes and enums (`Health`, `HealthSnapshot`, `Job`, `FeedItem`)               | annotations from Room or serialization |
 | `domain/repository`         | interfaces (ports): `HealthRepository`                                  | implementations                        |
-| `domain/auth`               | `AuthenticationService`, `Session`, `SignInMethod`, `AuthError`, `SessionObserver` | Firebase or Android types              |
+| `domain/auth`               | `AuthenticationService`, `Session`, `SignInMethod`, `AuthError`, `UserDataStore` | Firebase or Android types              |
 | `data/auth`                 | Session source and store, sign-in strategies, token refresh, bearer token; Firebase only in `firebase/` | anything outside auth and `core/common` |
 | `core/network`              | `ApiJson`, the API error body, `ApiErrorMapper` | UI or feature types        |
 | `data/remote`               | `JobFlowApi`, `healthOrThrow`, `normalizeBaseUrl` | UI types              |

@@ -12,9 +12,8 @@ import me.dthuy.jobflow.core.common.Either
 import me.dthuy.jobflow.domain.auth.AuthError
 import me.dthuy.jobflow.domain.auth.IdToken
 import me.dthuy.jobflow.domain.auth.Session
-import me.dthuy.jobflow.domain.auth.SessionObserver
 import me.dthuy.jobflow.domain.auth.SignInMethod
-import me.dthuy.jobflow.domain.auth.UserId
+import me.dthuy.jobflow.domain.auth.UserDataStore
 import me.dthuy.jobflow.testing.FIXED_CLOCK
 import me.dthuy.jobflow.testing.FakeAuthApi
 import me.dthuy.jobflow.testing.FakeIdentityProvider
@@ -39,18 +38,60 @@ class AuthenticationServiceImplTest {
     private val identity = FakeIdentityProvider()
     private val api = FakeAuthApi()
     private val tokens = SessionTokens(store, { api }, FIXED_CLOCK)
-    private val seen = mutableListOf<UserId?>()
-    private var observer = SessionObserver { seen += it }
+    private var clears = 0
     private var installationId: String? = "install_1"
 
     // The session
 
     @Test
-    fun `nothing stored is signed out, and observers hear it`() = test {
+    fun `nothing stored is signed out, and nothing is cleared`() = test {
         val service = service()
 
         assertEquals(signedOutFresh, service.session.value)
-        assertEquals(listOf<UserId?>(null), seen)
+        assertEquals(0, clears)
+    }
+
+    // Local data belongs to one user
+
+    @Test
+    fun `the owner's data is kept from one launch to the next`() = test {
+        store.session = storedSession(MEMBER_ID, isGuest = false)
+        store.dataOwner = MEMBER_ID
+
+        service()
+
+        assertEquals(0, clears)
+    }
+
+    @Test
+    fun `data left by someone else is cleared before the session shows, and the new owner recorded`() = test {
+        store.dataOwner = MEMBER_ID
+        var sessionDuringClear: Session? = null
+        lateinit var service: AuthenticationServiceImpl
+        service = service(UserDataStore { sessionDuringClear = service.session.value })
+
+        service.signIn(SignInMethod.Guest)
+
+        assertEquals(signedOutFresh, sessionDuringClear)
+        assertEquals(Session.Guest(GUEST_ID), service.session.value)
+        assertEquals(GUEST_ID, store.dataOwner)
+    }
+
+    @Test
+    fun `a failing store blocks neither the session nor the others, and the clean-up stays owed`() = test {
+        store.session = storedSession(MEMBER_ID, isGuest = false)
+        store.dataOwner = GUEST_ID
+        val service = service(UserDataStore { error("broken") }, UserDataStore { clears++ })
+
+        assertEquals(Session.Member(MEMBER_ID), service.session.value)
+        assertEquals(1, clears)
+        assertEquals(GUEST_ID, store.dataOwner)
+
+        // The next launch clears again.
+        service()
+
+        assertEquals(2, clears)
+        assertEquals(MEMBER_ID, store.dataOwner)
     }
 
     @Test
@@ -71,36 +112,17 @@ class AuthenticationServiceImplTest {
     }
 
     @Test
-    fun `observers finish before anyone sees the new session`() = test {
-        var sessionDuringObserver: Session? = null
-        lateinit var service: AuthenticationServiceImpl
-        service = service(SessionObserver { if (it != null) sessionDuringObserver = service.session.value })
-
-        service.signIn(SignInMethod.Guest)
-
-        assertEquals(signedOutFresh, sessionDuringObserver)
-    }
-
-    @Test
-    fun `a failing observer blocks neither the session nor other observers`() = test {
-        val service = service(SessionObserver { error("broken") }, SessionObserver { seen += it })
-
-        service.signIn(SignInMethod.Guest)
-
-        assertEquals(Session.Guest(GUEST_ID), service.session.value)
-        assertEquals(GUEST_ID, seen.last())
-    }
-
-    @Test
-    fun `a session the backend ends is signed out, and observers hear it`() = test {
+    fun `a session the backend ends is signed out as expired, and its data cleared`() = test {
         store.session = storedSession(MEMBER_ID, isGuest = false, expiresAt = 0)
+        store.dataOwner = MEMBER_ID
         api.refreshAnswer = { Response.error(401, "".toResponseBody(null)) }
         val service = service()
 
         tokens.accessToken()
 
-        assertEquals(signedOutFresh, service.session.value)
-        assertNull(seen.last())
+        assertEquals(Session.SignedOut(canStartGuest = true, expired = true), service.session.value)
+        assertEquals(1, clears)
+        assertNull(store.dataOwner)
     }
 
     // A guest
@@ -156,6 +178,7 @@ class AuthenticationServiceImplTest {
     fun `a guest that cannot be read is not replaced by a new one`() = test {
         val guest = storedSession(GUEST_ID, isGuest = true)
         store.session = guest
+        store.dataOwner = GUEST_ID
         val service = service()
         store.canRead = false
 
@@ -165,13 +188,14 @@ class AuthenticationServiceImplTest {
         assertEquals(0, api.guestCalls)
         assertEquals(guest, store.session)
         assertEquals(Session.Guest(GUEST_ID), service.session.value)
-        assertEquals(listOf<UserId?>(GUEST_ID), seen)
+        assertEquals(0, clears)
     }
 
     @Test
     fun `a guest that cannot be read is not signed in over without their data`() = test {
         val guest = storedSession(GUEST_ID, isGuest = true)
         store.session = guest
+        store.dataOwner = GUEST_ID
         val service = service()
         store.canRead = false
 
@@ -181,7 +205,7 @@ class AuthenticationServiceImplTest {
         assertTrue(api.ssoRequests.isEmpty())
         assertEquals(guest, store.session)
         assertEquals(Session.Guest(GUEST_ID), service.session.value)
-        assertEquals(listOf<UserId?>(GUEST_ID), seen)
+        assertEquals(0, clears)
     }
 
     @Test
@@ -222,13 +246,16 @@ class AuthenticationServiceImplTest {
     @Test
     fun `a guest signing in sends their refresh token, so the backend moves their data`() = test {
         store.session = storedSession(GUEST_ID, isGuest = true)
+        store.dataOwner = GUEST_ID
         val service = service()
 
         service.signIn(google)
 
         assertEquals("refresh_${GUEST_ID.value}", api.ssoRequests.single().guestRefreshToken)
         assertEquals(Session.Member(MEMBER_ID), service.session.value)
-        assertEquals(listOf(GUEST_ID, MEMBER_ID), seen)
+        // The guest's copy is cleared: their data now lives in the account, on the backend.
+        assertEquals(1, clears)
+        assertEquals(MEMBER_ID, store.dataOwner)
     }
 
     @Test
@@ -333,6 +360,7 @@ class AuthenticationServiceImplTest {
     @Test
     fun `signing out tells the backend first, then forgets the session, and starts no guest`() = test {
         store.session = storedSession(MEMBER_ID, isGuest = false)
+        store.dataOwner = MEMBER_ID
         val service = service()
         var storedAtLogout: StoredSession? = null
         api.onLogout = { storedAtLogout = store.session }
@@ -346,6 +374,23 @@ class AuthenticationServiceImplTest {
         assertEquals(1, identity.signOuts)
         assertEquals(signedOutFresh, service.session.value)
         assertEquals(0, api.guestCalls)
+        assertEquals(1, clears)
+        assertNull(store.dataOwner)
+    }
+
+    @Test
+    fun `a sign-out that cannot remove the session fails, and the member stays as they were`() = test {
+        store.session = storedSession(MEMBER_ID, isGuest = false)
+        store.dataOwner = MEMBER_ID
+        val service = service()
+        store.canWrite = false
+
+        val result = service.signOut()
+
+        assertEquals(Either.Left(AuthError.SignOutFailed), result)
+        assertEquals(Session.Member(MEMBER_ID), service.session.value)
+        assertEquals(0, identity.signOuts)
+        assertEquals(0, clears)
     }
 
     @Test
@@ -373,15 +418,14 @@ class AuthenticationServiceImplTest {
 
     private fun test(block: suspend TestScope.() -> Unit) = runTest(UnconfinedTestDispatcher(), testBody = block)
 
-    private fun TestScope.service(vararg observers: SessionObserver): AuthenticationServiceImpl =
-        AuthenticationServiceImpl(
-            store,
-            tokens,
-            api,
-            identity,
-            { installationId },
-            FIXED_CLOCK,
-            if (observers.isEmpty()) setOf(SessionObserver { observer.onUserChanged(it) }) else observers.toSet(),
-            CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)),
-        )
+    private fun TestScope.service(vararg stores: UserDataStore): AuthenticationServiceImpl = AuthenticationServiceImpl(
+        store,
+        tokens,
+        api,
+        identity,
+        { installationId },
+        FIXED_CLOCK,
+        if (stores.isEmpty()) setOf(UserDataStore { clears++ }) else stores.toSet(),
+        CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)),
+    )
 }

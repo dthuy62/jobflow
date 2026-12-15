@@ -7,6 +7,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import me.dthuy.jobflow.R
+import me.dthuy.jobflow.core.common.ErrorAction
+import me.dthuy.jobflow.core.common.UiError
 import me.dthuy.jobflow.domain.auth.AuthError
 import me.dthuy.jobflow.ui.auth.AuthKind
 import me.dthuy.jobflow.ui.auth.AuthState
@@ -73,6 +75,17 @@ class WelcomeContentTest {
         compose.onNodeWithText(text(R.string.welcome_google)).assertExists()
         compose.onNodeWithText(text(R.string.welcome_guest)).assertDoesNotExist()
         compose.onNodeWithText(text(R.string.welcome_open)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a session that ended opens on the sheet and says why`() {
+        val expired = newInstall.copy(error = UiError(R.string.auth_session_expired, ErrorAction.SignIn))
+        compose.setContent {
+            JobFlowTheme { WelcomeContent(state = expired, onSignInWithGoogle = {}, onContinueAsGuest = {}) }
+        }
+
+        compose.onNodeWithText(text(R.string.welcome_google)).assertExists()
+        compose.onNodeWithText(text(R.string.auth_session_expired)).assertExists()
     }
 
     @Test

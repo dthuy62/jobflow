@@ -51,6 +51,18 @@ class ArchitectureTest {
             .assertFalse { file -> CATCHING.containsMatchIn(file.text) }
     }
 
+    // A store that is not in the set is never cleared, and one user's data would reach the next.
+    @Test
+    fun `every user data store is registered`() {
+        val stores = Konsist.scopeFromProduction().classes().filter { it.hasParentWithName("UserDataStore") }
+        assertTrue("No UserDataStore found; is the database still one?", stores.isNotEmpty())
+        val modules = filesIn("di").joinToString("\n") { it.text }
+        stores.forEach { store ->
+            val binding = Regex("""@IntoSet\s+abstract fun \w+\(impl: ${store.name}\)""")
+            assertTrue("${store.name} is not bound with @Binds @IntoSet", binding.containsMatchIn(modules))
+        }
+    }
+
     @Test
     fun `app code reads time from an injected Clock`() {
         Konsist.scopeFromProduction().files.assertFalse { file -> "System.currentTimeMillis()" in file.text }

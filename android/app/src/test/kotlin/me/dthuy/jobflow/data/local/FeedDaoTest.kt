@@ -126,30 +126,6 @@ class FeedDaoTest {
         assertEquals("New", dao.observeFeed("user_a").first().single().job.title)
     }
 
-    @Test
-    fun `ending the session removes every feed and their jobs`() = runTest {
-        dao.replaceFeed("user_a", listOf(entry("user_a", "job_1", 0)))
-        dao.replaceFeed("user_b", listOf(entry("user_b", "job_2", 0)))
-
-        dao.deleteAllFeeds()
-
-        assertTrue(dao.observeFeed("user_a").first().isEmpty())
-        assertTrue(dao.observeFeed("user_b").first().isEmpty())
-        assertTrue(jobIds().isEmpty())
-    }
-
-    @Test
-    fun `a change of account removes every other user's feed and the jobs nobody else needs`() = runTest {
-        dao.replaceFeed("user_a", listOf(entry("user_a", "job_1", 0), entry("user_a", "job_2", 1)))
-        dao.replaceFeed("user_b", listOf(entry("user_b", "job_2", 0)))
-
-        dao.deleteFeedsExcept("user_b")
-
-        assertTrue(dao.observeFeed("user_a").first().isEmpty())
-        assertEquals(listOf("job_2"), dao.observeFeed("user_b").first().map { it.item.jobId })
-        assertEquals(listOf("job_2"), jobIds())
-    }
-
     private suspend fun jobIds(): List<String> = database.useReaderConnection { connection ->
         connection.usePrepared("SELECT jobId FROM job ORDER BY jobId") { statement ->
             buildList { while (statement.step()) add(statement.getText(0)) }

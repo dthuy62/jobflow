@@ -211,12 +211,24 @@ class AuthViewModelTest {
         val service = FakeAuthenticationService(member, result = Either.Left(AuthError.Network))
         val vm = AuthViewModel(service)
         vm.signIn { Either.Right(token) }
+        service.result = Either.Right(Unit)
 
         vm.onIntent(AuthIntent.SignOut)
 
         assertEquals(1, service.signOuts)
         assertEquals(AuthKind.SIGNED_OUT, vm.state.value.kind)
         assertNull(vm.state.value.error)
+    }
+
+    @Test
+    fun `a sign-out that fails says so, and the member stays`() = runTest {
+        val service = FakeAuthenticationService(member, result = Either.Left(AuthError.SignOutFailed))
+        val vm = AuthViewModel(service)
+
+        vm.onIntent(AuthIntent.SignOut)
+
+        assertEquals(AuthKind.MEMBER, vm.state.value.kind)
+        assertEquals(AuthError.SignOutFailed.toUiError(), vm.state.value.error)
     }
 
     private fun CoroutineScope.launchCollect(vm: AuthViewModel, onState: (AuthState) -> Unit) =

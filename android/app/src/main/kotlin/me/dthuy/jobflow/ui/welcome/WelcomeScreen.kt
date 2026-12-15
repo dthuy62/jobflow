@@ -97,7 +97,8 @@ fun WelcomeContent(
     onSignInWithGoogle: () -> Unit,
     onContinueAsGuest: () -> Unit,
     modifier: Modifier = Modifier,
-    welcome: WelcomeState = rememberWelcomeState(),
+    // Opens on the sheet when there is something to say, such as why the session ended.
+    welcome: WelcomeState = rememberWelcomeState(expanded = state.error != null),
 ) {
     LaunchedEffect(welcome) { welcome.followSheet() }
     LaunchedEffect(welcome) { welcome.runSlides() }

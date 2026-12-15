@@ -25,20 +25,6 @@ interface FeedDao {
         deleteUnusedJobs()
     }
 
-    /** Must run when the session ends, so a user's feed does not outlive it. */
-    @Transaction
-    suspend fun deleteAllFeeds() {
-        deleteAllItems()
-        deleteUnusedJobs()
-    }
-
-    /** Must run when the signed-in user changes: an account deleted on the web leaves no sign-out to clean up after. */
-    @Transaction
-    suspend fun deleteFeedsExcept(currentUserId: String) {
-        deleteItemsExcept(currentUserId)
-        deleteUnusedJobs()
-    }
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertJobs(jobs: List<JobEntity>)
 
@@ -47,12 +33,6 @@ interface FeedDao {
 
     @Query("DELETE FROM feed_item WHERE ownerUserId = :ownerUserId")
     suspend fun deleteItems(ownerUserId: String)
-
-    @Query("DELETE FROM feed_item")
-    suspend fun deleteAllItems()
-
-    @Query("DELETE FROM feed_item WHERE ownerUserId != :currentUserId")
-    suspend fun deleteItemsExcept(currentUserId: String)
 
     @Query("DELETE FROM job WHERE jobId NOT IN (SELECT jobId FROM feed_item)")
     suspend fun deleteUnusedJobs()

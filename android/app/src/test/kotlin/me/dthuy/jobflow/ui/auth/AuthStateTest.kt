@@ -1,5 +1,6 @@
 package me.dthuy.jobflow.ui.auth
 
+import me.dthuy.jobflow.R
 import me.dthuy.jobflow.domain.auth.AuthError
 import me.dthuy.jobflow.domain.auth.Session
 import me.dthuy.jobflow.domain.auth.UserId
@@ -12,7 +13,7 @@ import org.junit.Test
 class AuthStateTest {
     private val guest = Session.Guest(UserId("uid"))
     private val member = Session.Member(UserId("uid"))
-    private val failure = AuthError.Network.toUiError()
+    private val failure = AuthError.Network
 
     @Test
     fun `an unknown session offers nothing yet`() {
@@ -68,7 +69,31 @@ class AuthStateTest {
     fun `a member's failed sign-in can be tried again`() {
         val state = authState(member, running = false, error = failure)
 
-        assertEquals(failure, state.error)
+        assertEquals(failure.toUiError(), state.error)
         assertTrue(state.canSignIn)
+    }
+
+    @Test
+    fun `a member whose sign-out failed sees why, and is not offered a sign-in`() {
+        val state = authState(member, running = false, error = AuthError.SignOutFailed)
+
+        assertEquals(AuthError.SignOutFailed.toUiError(), state.error)
+        assertFalse(state.canSignIn)
+        assertTrue(state.canSignOut)
+    }
+
+    @Test
+    fun `a session the backend ended says why, until the next try fails for its own reason`() {
+        val expired = Session.SignedOut(canStartGuest = false, expired = true)
+
+        assertEquals(R.string.auth_session_expired, authState(expired, running = false, error = null).error?.message)
+        assertEquals(failure.toUiError(), authState(expired, running = false, error = failure).error)
+    }
+
+    @Test
+    fun `the signed-in user is named, so screens can tell users apart`() {
+        assertEquals(UserId("uid"), authState(guest, running = false, error = null).userId)
+        assertEquals(UserId("uid"), authState(member, running = false, error = null).userId)
+        assertNull(authState(Session.SignedOut(canStartGuest = true), running = false, error = null).userId)
     }
 }

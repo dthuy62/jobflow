@@ -47,6 +47,7 @@ class FakeSessionStore(var session: StoredSession? = null) : SessionStore {
     var canWrite = true
     var canRead = true
     var guestUsed = false
+    var dataOwner: UserId? = null
 
     override suspend fun read() = session.takeIf { canRead }
 
@@ -66,8 +67,16 @@ class FakeSessionStore(var session: StoredSession? = null) : SessionStore {
                 ?: session
     }
 
-    override suspend fun clear(onlyIf: String?) {
+    override suspend fun clear(onlyIf: String?): Boolean {
+        if (!canWrite) return false
         if (onlyIf == null || session?.refreshToken == onlyIf) session = null
+        return true
+    }
+
+    override suspend fun dataOwner() = dataOwner
+
+    override suspend fun setDataOwner(userId: UserId?) {
+        if (canWrite) dataOwner = userId
     }
 
     override suspend fun isGuestUsed() = guestUsed
@@ -189,8 +198,9 @@ class FakeAuthenticationService(
         return result
     }
 
-    override suspend fun signOut() {
+    override suspend fun signOut(): Either<AuthError, Unit> {
         signOuts++
-        publish(Session.SignedOut(canStartGuest = false))
+        if (result is Either.Right) publish(Session.SignedOut(canStartGuest = false))
+        return result
     }
 }

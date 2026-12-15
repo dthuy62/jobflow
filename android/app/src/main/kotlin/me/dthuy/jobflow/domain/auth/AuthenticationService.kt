@@ -17,8 +17,11 @@ interface AuthenticationService {
     /** Carries on if the caller goes away. A guest starts once per install, and not at all if someone is signed in. */
     suspend fun signIn(method: SignInMethod): Either<AuthError, Unit>
 
-    /** A member only, and always on this device, even offline. A guest has no sign-out: it would lose their data. */
-    suspend fun signOut()
+    /**
+     * A member only, and on this device even offline. A guest has no sign-out: it would lose their data. Fails, and the
+     * member stays signed in, only when the session cannot be removed: the next launch would sign them back in.
+     */
+    suspend fun signOut(): Either<AuthError, Unit>
 }
 
 /** Who is using the app, known offline. */
@@ -28,8 +31,11 @@ sealed interface Session {
     /** Not read from the device yet. */
     data object Unknown : Session
 
-    /** A device install gets one guest, so after that only Google is left. */
-    data class SignedOut(val canStartGuest: Boolean) : Session
+    /**
+     * A device install gets one guest, so after that only Google is left. [expired] is true when the backend ended the
+     * session without the user asking, so the app can say why.
+     */
+    data class SignedOut(val canStartGuest: Boolean, val expired: Boolean = false) : Session
 
     data class Guest(val userId: UserId) : Session {
         override val isSignedIn: Boolean get() = true
@@ -68,6 +74,9 @@ sealed interface AuthError {
 
     /** This install already had its guest. */
     data object GuestAlreadyUsed : AuthError
+
+    /** The session could not be removed from the device, so the member is still signed in. */
+    data object SignOutFailed : AuthError
 }
 
 /** The backend's id for a user. Kept on the device with the session, so it is known offline. */
@@ -82,10 +91,12 @@ value class IdToken(val value: String) {
 }
 
 /**
- * Lets the app react to a change of user without the auth code knowing what it stores. Register one with `@IntoSet`. It
- * runs before anyone sees the new session; a failure is logged and blocks neither the session nor other observers.
+ * Anything on the device that holds a user's data: the database, files, caches, ids given to SDKs. Local data
+ * belongs to one user id; when the next session is someone else's, every store is cleared before anyone sees it.
+ * Register one with `@Binds @IntoSet` (a Konsist test checks it). Tables in the database need nothing: the whole
+ * database is one store.
  */
-fun interface SessionObserver {
-    /** Runs when the user changes, also when a guest signs in with Google and their data moves. Null means nobody. */
-    suspend fun onUserChanged(userId: UserId?)
+fun interface UserDataStore {
+    /** Throws if it could not clear: the clean-up is then still owed, and tried again at the next change. */
+    suspend fun clearUserData()
 }

@@ -5,9 +5,9 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
-import me.dthuy.jobflow.data.local.FeedSessionCleanup
+import me.dthuy.jobflow.data.local.DatabaseUserData
 import me.dthuy.jobflow.data.repository.impl.HealthRepositoryImpl
-import me.dthuy.jobflow.domain.auth.SessionObserver
+import me.dthuy.jobflow.domain.auth.UserDataStore
 import me.dthuy.jobflow.domain.repository.HealthRepository
 
 @Module
@@ -18,5 +18,5 @@ abstract class RepositoryModule {
 
     @Binds
     @IntoSet
-    abstract fun bindFeedSessionCleanup(impl: FeedSessionCleanup): SessionObserver
+    abstract fun bindDatabaseUserData(impl: DatabaseUserData): UserDataStore
 }
