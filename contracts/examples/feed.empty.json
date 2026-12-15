@@ -1,4 +1,11 @@
 {
   "items": [],
-  "nextCursor": null
+  "nextCursor": null,
+  "state": "ready",
+  "overview": {
+    "newCount": 0,
+    "totalCount": 0,
+    "jobsConsidered": 1240,
+    "lastScanAt": "2026-11-02T09:00:00.000Z"
+  }
 }

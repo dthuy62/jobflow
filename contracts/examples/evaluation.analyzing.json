@@ -5,5 +5,6 @@
   "updatedAt": "2026-11-02T09:30:00.000Z",
   "result": null,
   "failureMessage": null,
-  "stage": "analyzing"
+  "stage": "analyzing",
+  "failureCode": null
 }
