@@ -13,6 +13,13 @@ asks for. No AI: that is stage 3, in phase 3.
 - **Score:** feed rows carry a rule-based `matchScore` from 0 to 100, and the feed
   orders by it, then newest. `evaluation` is in the contract now and stays null until
   phase 3.
+- **A board where nothing can be read closes nothing** (deliberate deviation from
+  "skipped and counted" under Sources, kept by the owner on PR #76). When a board
+  lists postings but every one fails to parse or fails the contract, the scan throws
+  and changes nothing, as a failed fetch does. Why: that usually means the board
+  changed its format, and closing all its jobs would empty them from every feed at
+  once. The cost: a board whose only remaining posting is broken keeps its closed
+  jobs open until the board changes. Unlisted postings are not counted as unreadable.
 
 ## Contract (additive; the app ignores unknown keys)
 
@@ -40,7 +47,8 @@ still fails is skipped and counted in the log, never stored.
 **Scans.** A cron job every hour queues one scan per company, keyed by company and
 hour, so a slow hour cannot pile up. A scan upserts the jobs it sees, marks open jobs
 it did not see as closed, and matches the new jobs against every user. A failed fetch
-changes nothing.
+changes nothing, and so does a board where no posting can be read (see Owner
+decisions).
 
 **Matcher.** Pure functions in `core/matcher.ts`. A job must pass every hard filter
 the user set:
