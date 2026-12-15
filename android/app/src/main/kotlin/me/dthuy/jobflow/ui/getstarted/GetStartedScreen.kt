@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.util.lerp
 import me.dthuy.jobflow.R
+import me.dthuy.jobflow.domain.preferences.PartKind
+import me.dthuy.jobflow.domain.preferences.SentenceParser
 import me.dthuy.jobflow.ui.components.JobFlowOrb
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import me.dthuy.jobflow.ui.theme.Spacing

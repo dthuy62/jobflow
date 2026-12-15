@@ -12,6 +12,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import me.dthuy.jobflow.core.common.UiError
+import me.dthuy.jobflow.domain.preferences.PartKind
+import me.dthuy.jobflow.domain.preferences.SentenceParser
 
 /**
  * What the screen gets from outside: the send and its progress. A ViewModel fills it when the screen is wired;

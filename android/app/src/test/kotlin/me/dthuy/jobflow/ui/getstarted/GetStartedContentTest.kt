@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import me.dthuy.jobflow.R
+import me.dthuy.jobflow.domain.preferences.PartKind
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule

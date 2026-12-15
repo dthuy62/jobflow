@@ -52,6 +52,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.util.lerp
 import me.dthuy.jobflow.R
+import me.dthuy.jobflow.domain.preferences.ParsedSentence
+import me.dthuy.jobflow.domain.preferences.PartKind
 import me.dthuy.jobflow.ui.components.jobFlowGlass
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import me.dthuy.jobflow.ui.theme.JobFlowTokens
@@ -77,7 +79,8 @@ internal fun Understanding(parsed: ParsedSentence, state: GetStartedState, onAdd
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             PartKind.entries.forEach { kind ->
-                val value = parsed.valueOf(kind)
+                // The words as typed; a guessed role asks rather than asserts.
+                val value = parsed.textOf(kind)?.let { if (parsed.isGuessed(kind)) "$it?" else it }
                 // Keyed by what it shows, so a chip that fills in pops in again.
                 androidx.compose.runtime.key(kind, value != null) {
                     when {
