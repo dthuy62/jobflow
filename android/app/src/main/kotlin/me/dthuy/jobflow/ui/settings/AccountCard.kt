@@ -10,7 +10,6 @@ import androidx.compose.ui.res.stringResource
 import me.dthuy.jobflow.R
 import me.dthuy.jobflow.ui.auth.AuthKind
 import me.dthuy.jobflow.ui.auth.AuthState
-import me.dthuy.jobflow.ui.components.JobFlowButtonSize
 import me.dthuy.jobflow.ui.components.JobFlowPanel
 import me.dthuy.jobflow.ui.components.JobFlowPrimaryButton
 import me.dthuy.jobflow.ui.components.JobFlowSecondaryButton
@@ -67,14 +66,12 @@ fun MergeNoticeDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
             JobFlowPrimaryButton(
                 text = stringResource(R.string.account_merge_confirm),
                 onClick = onConfirm,
-                size = JobFlowButtonSize.Medium,
             )
         },
         dismissButton = {
             JobFlowSecondaryButton(
                 text = stringResource(R.string.account_merge_cancel),
                 onClick = onDismiss,
-                size = JobFlowButtonSize.Medium,
             )
         },
     )

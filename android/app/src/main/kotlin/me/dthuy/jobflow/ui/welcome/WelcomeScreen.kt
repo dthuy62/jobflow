@@ -64,6 +64,7 @@ import me.dthuy.jobflow.ui.auth.AuthKind
 import me.dthuy.jobflow.ui.auth.AuthState
 import me.dthuy.jobflow.ui.auth.AuthViewModel
 import me.dthuy.jobflow.ui.auth.requestGoogleIdToken
+import me.dthuy.jobflow.ui.components.JobFlowButtonSize
 import me.dthuy.jobflow.ui.components.JobFlowPrimaryButton
 import me.dthuy.jobflow.ui.components.JobFlowSecondaryButton
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
@@ -209,6 +210,7 @@ private fun Actions(
                     alpha = effects.value
                     translationY = if (guest) -rise * spatial.value else 0f
                 }.hiddenUnless(open),
+            size = JobFlowButtonSize.Medium,
             loading = state.isBusy && welcome.pending == WelcomeAction.GOOGLE,
         )
         JobFlowSecondaryButton(
@@ -228,6 +230,7 @@ private fun Actions(
                 .graphicsLayer { if (!guest) alpha = 1f - effects.value }
                 .hiddenUnless(!googleOnTop),
             loading = state.isBusy && welcome.pending == WelcomeAction.GUEST,
+            size = JobFlowButtonSize.Medium,
         )
     }
 }
@@ -252,7 +255,7 @@ private fun SheetHeader(state: AuthState, onCollapse: () -> Unit, modifier: Modi
             Text(
                 text = stringResource(R.string.welcome_sheet_title),
                 modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.displaySmall,
+                style = MaterialTheme.typography.headlineMedium,
             )
             FilledTonalIconButton(
                 onClick = onCollapse,
@@ -320,7 +323,7 @@ private const val TRACK_ALPHA = 0.18f
 private const val HERO_DIM = 0.55f
 
 /** One button and the gap above it: how far Google rises. */
-private val RISE = 48.dp + Spacing.ms
+private val RISE = JobFlowButtonSize.Medium.height + Spacing.ms
 
 /** The progress row (4 dp plus 16 above and below) gives way to the risen button, plus a gap. */
 private val HEADER_BOTTOM = RISE - (SEGMENT_HEIGHT + Spacing.md * 2) + Spacing.lg

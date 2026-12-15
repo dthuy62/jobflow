@@ -167,7 +167,7 @@ private fun Bottom(
 private fun Title() = Text(
     stringResource(R.string.get_started_title),
     Modifier.fillMaxWidth(),
-    style = MaterialTheme.typography.displaySmall,
+    style = MaterialTheme.typography.headlineMedium,
     textAlign = TextAlign.Center,
 )
 
@@ -212,9 +212,9 @@ private fun MovingOrb(transition: Transition<Stage>, idle: OrbSpot, sending: Orb
     )
 }
 
-private val ORB_IDLE = 168.dp
+private val ORB_IDLE = 120.dp
 internal val ORB_TYPING = 48.dp
-private val ORB_SENDING = 220.dp
+private val ORB_SENDING = 160.dp
 
 private const val IDLE_TOP = 0.12f
 private const val IDLE_SIZE = 0.24f
