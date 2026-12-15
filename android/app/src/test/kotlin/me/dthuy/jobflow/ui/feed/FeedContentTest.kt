@@ -116,6 +116,22 @@ class FeedContentTest {
     }
 
     @Test
+    fun `a scan time ahead of the device clock reads just now`() {
+        show(feed.copy(updatedAt = sampleNow.plusSeconds(120)))
+
+        compose.onNodeWithText(text(R.string.feed_updated, text(R.string.feed_just_now))).assertExists()
+    }
+
+    @Test
+    fun `a job whose id equals a fixed key still shows`() {
+        show(feed.copy(jobs = listOf(feed.jobs[0].copy(id = "headline"), feed.jobs[1].copy(id = "latest"))))
+
+        compose.onNodeWithText("Senior Android Engineer").performClick()
+
+        assertEquals(listOf("headline"), opened)
+    }
+
+    @Test
     fun `matching shows that jobs are being found, never no matches`() {
         show(FeedState(phase = FeedPhase.Matching))
 
@@ -156,7 +172,8 @@ class FeedContentTest {
 
     @Test
     fun `an error with jobs keeps the jobs and offers a retry`() {
-        show(feed.copy(error = offline))
+        // Without the failed evaluation, whose row has its own "Try again".
+        show(feed.copy(jobs = feed.jobs.filter { it.score !is JobScore.Failed }, error = offline))
 
         compose.onNodeWithText(text(R.string.error_unreachable)).assertExists()
         compose.onNodeWithText("Senior Android Engineer").assertExists()

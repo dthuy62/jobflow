@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import java.time.Duration
 import java.time.Instant
 import me.dthuy.jobflow.R
 import me.dthuy.jobflow.core.common.ErrorAction
@@ -107,7 +108,7 @@ private fun LazyListScope.jobs(
 ) {
     item(key = "headline", contentType = "headline") { Headline(state, now, Modifier.padding(top = Spacing.xs)) }
     val hero = state.jobs.first()
-    item(key = hero.id, contentType = "hero") {
+    item(key = jobKey(hero.id), contentType = "hero") {
         HeroCard(hero, onClick = { onOpenJob(hero.id) }, modifier = Modifier.padding(top = Spacing.ms))
     }
     if (state.jobs.size > 1) {
@@ -119,7 +120,7 @@ private fun LazyListScope.jobs(
                     .semantics { heading() },
             )
         }
-        items(state.jobs.subList(1, state.jobs.size), key = { it.id }, contentType = { "job" }) { job ->
+        items(state.jobs.subList(1, state.jobs.size), key = { jobKey(it.id) }, contentType = { "job" }) { job ->
             JobRow(
                 job = job,
                 onClick = { onOpenJob(job.id) },
@@ -142,11 +143,16 @@ private fun Headline(state: FeedState, now: Instant, modifier: Modifier = Modifi
             style = MaterialTheme.typography.titleLarge,
         )
         state.updatedAt?.let { updatedAt ->
-            val ago = DateUtils.getRelativeTimeSpanString(
-                updatedAt.toEpochMilli(),
-                now.toEpochMilli(),
-                DateUtils.MINUTE_IN_MILLIS,
-            )
+            // A server clock ahead of the device's must not read "in 2 minutes"; under a minute reads "just now".
+            val ago = if (Duration.between(updatedAt, now) < Duration.ofMinutes(1)) {
+                stringResource(R.string.feed_just_now)
+            } else {
+                DateUtils.getRelativeTimeSpanString(
+                    updatedAt.toEpochMilli(),
+                    now.toEpochMilli(),
+                    DateUtils.MINUTE_IN_MILLIS,
+                ).toString()
+            }
             Text(
                 text = stringResource(R.string.feed_updated, ago),
                 style = MaterialTheme.typography.bodyMedium,
@@ -167,6 +173,9 @@ private fun LazyListScope.skeleton() {
 }
 
 private const val SKELETON_ROWS = 5
+
+// Job ids are opaque and could equal a fixed key such as "headline"; the prefix keeps keys unique.
+private fun jobKey(id: String) = "job:$id"
 
 /** Sample jobs for previews and screenshots: every trailing state, a remote job without a place, a long title. */
 internal val sampleFeedJobs = listOf(
