@@ -41,7 +41,7 @@ export async function matchUser({ index, store }: FeedDeps, userId: UserId): Pro
       afterId = (batch.at(-1) as { id: string }).id;
     }
   }
-  await store.replaceMatches(userId, saved.version, saved.readAt, best.sort(byRank).slice(0, MAX_MATCHES_PER_USER));
+  await store.replaceMatches(userId, saved.version, saved, best.sort(byRank).slice(0, MAX_MATCHES_PER_USER));
 }
 
 /**

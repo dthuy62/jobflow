@@ -42,14 +42,17 @@ export function createPgMatchStore(pool: Pick<Pool, "query" | "connect">): Match
     },
 
     async preferences(userId) {
-      const { rows } = await pool.query<{ version: string; data: unknown; matched: boolean; read_at: string }>(
-        `SELECT p.updated_at::text AS version, p.data, f.matched_version IS NOT DISTINCT FROM p.updated_at AS matched, now()::text AS read_at
+      const { rows } = await pool.query<{ version: string; data: unknown; matched: boolean; read_at: string; snapshot: string }>(
+        `SELECT p.updated_at::text AS version, p.data, f.matched_version IS NOT DISTINCT FROM p.updated_at AS matched,
+                now()::text AS read_at, pg_current_snapshot()::text AS snapshot
          FROM preferences p JOIN users u ON u.id = p.user_id LEFT JOIN feed_state f ON f.user_id = p.user_id
          WHERE u.deleted_at IS NULL AND p.user_id = $1`,
         [userId]
       );
       const [row] = rows;
-      return row && { preferences: parsePreferences(row.data), version: row.version, matched: row.matched, readAt: row.read_at };
+      return (
+        row && { preferences: parsePreferences(row.data), version: row.version, matched: row.matched, readAt: row.read_at, snapshot: row.snapshot }
+      );
     },
 
     async allPreferences() {
@@ -60,26 +63,26 @@ export function createPgMatchStore(pool: Pick<Pool, "query" | "connect">): Match
       });
     },
 
-    async replaceMatches(userId, version, since, matches) {
+    async replaceMatches(userId, version, { readAt, snapshot }, matches) {
       await inTransaction(pool, async (client) => {
         // Preferences saved since this match read them have their own match coming; the lock holds a save off until commit.
         const current = await client.query("SELECT 1 FROM preferences WHERE user_id = $1 AND updated_at::text = $2 FOR SHARE", [userId, version]);
         if (current.rowCount === 0) return;
-        // A job new, edited or reopened since `since` was read after this match read the jobs: job matching owns it, so
-        // it is neither deleted nor written here.
+        // A job whose last change this match's snapshot does not see changed after this match read it: job matching
+        // owns it, so it is neither deleted nor written here.
         await client.query(
           `DELETE FROM feed_matches f USING jobs j
-           WHERE f.user_id = $1 AND j.id = f.job_id AND j.changed_at < $3::timestamptz
+           WHERE f.user_id = $1 AND j.id = f.job_id AND pg_visible_in_snapshot(j.changed_xid, $4::pg_snapshot)
              AND f.matched_at < $3::timestamptz AND NOT (f.job_id = ANY($2::uuid[]))`,
-          [userId, matches.map(({ jobId }) => jobId), since]
+          [userId, matches.map(({ jobId }) => jobId), readAt, snapshot]
         );
         // A job that still matches keeps its matched_at, so it does not count as new again.
         await client.query(
           `INSERT INTO feed_matches (user_id, job_id, score, reasons)
            SELECT $1, m.job_id, m.score, m.reasons FROM jsonb_to_recordset($2) AS m(job_id uuid, score smallint, reasons jsonb)
-           JOIN jobs j ON j.id = m.job_id AND j.changed_at < $3::timestamptz
+           JOIN jobs j ON j.id = m.job_id AND pg_visible_in_snapshot(j.changed_xid, $3::pg_snapshot)
            ON CONFLICT (user_id, job_id) DO UPDATE SET score = EXCLUDED.score, reasons = EXCLUDED.reasons`,
-          [userId, matchesJson(matches), since]
+          [userId, matchesJson(matches), snapshot]
         );
         await client.query(
           `INSERT INTO feed_state (user_id, matched_version) VALUES ($1, $2::timestamptz)

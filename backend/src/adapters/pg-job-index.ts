@@ -125,7 +125,7 @@ export function createPgJobIndex(pool: Pick<Pool, "query" | "connect">): JobInde
                accepted_countries = EXCLUDED.accepted_countries, accepted_timezones = EXCLUDED.accepted_timezones,
                description_text = EXCLUDED.description_text, last_seen_at = now(), closed = false,
                match_due_at = CASE WHEN ${CHANGED} THEN now() ELSE jobs.match_due_at END,
-               changed_at = CASE WHEN ${CHANGED} THEN now() ELSE jobs.changed_at END
+               changed_xid = CASE WHEN ${CHANGED} THEN pg_current_xact_id() ELSE jobs.changed_xid END
              RETURNING match_due_at = now() AS due`,
             [companyId, JSON.stringify(chunk)]
           );

@@ -129,6 +129,7 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     expect(response.statusCode, response.body).toBe(200);
     return FeedPageDtoSchema.parse(response.json());
   };
+  type Read = { readonly readAt: string; readonly snapshot: string };
   const userIdOf = (guest: Awaited<ReturnType<typeof newGuest>>) => guest.account.userId as UserId;
   const matchAllPending = async () => {
     for (const { userId } of await store.pendingUsers(100)) await matchUser({ index, store }, userId);
@@ -331,7 +332,7 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     const [job] = await index.openJobs(null, 1);
     const row = { userId: userIdOf(guest), version: saved?.version as string, jobId: job?.id as string, score: 100, reasons: [{ code: "role" as const, values: ["Staff Nurse"] }] };
     await store.writeJobMatches([row.jobId], [row], [row], 500);
-    await store.replaceMatches(userIdOf(guest), saved?.version as string, saved?.readAt as string, []);
+    await store.replaceMatches(userIdOf(guest), saved?.version as string, saved as Read, []);
     expect((await feed(guest.tokens.accessToken)).items.map(({ job: { jobId } }) => jobId)).toEqual([job?.id]);
   });
 
@@ -345,7 +346,7 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     const [job] = await index.openJobs(null, 1);
     const stale = { userId: userIdOf(guest), version: old?.version as string, jobId: job?.id as string, score: 100, reasons: [{ code: "role" as const, values: ["Staff Nurse"] }] };
     await store.writeJobMatches([stale.jobId], [stale], [stale], 500);
-    await store.replaceMatches(userIdOf(guest), saved?.version as string, saved?.readAt as string, []);
+    await store.replaceMatches(userIdOf(guest), saved?.version as string, saved as Read, []);
     expect((await feed(guest.tokens.accessToken)).items).toEqual([]);
   });
 
@@ -355,7 +356,7 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     const old = await store.preferences(userIdOf(guest));
     await savePreferences(guest.tokens.accessToken, { roles: ["Accountant"] });
     const [job] = await index.openJobs(null, 1);
-    await store.replaceMatches(userIdOf(guest), old?.version as string, old?.readAt as string, [
+    await store.replaceMatches(userIdOf(guest), old?.version as string, old as Read, [
       { jobId: job?.id as string, score: 100, reasons: [{ code: "role", values: ["Staff Nurse"] }] }
     ]);
     expect(await feed(guest.tokens.accessToken)).toMatchObject({ items: [], state: "matching" });
@@ -440,6 +441,76 @@ describe("the feed, with real PostgreSQL and the app role", () => {
       }
     };
     await matchUser({ index: racing, store }, userIdOf(guest));
+    expect(await titles()).toEqual(["Staff Nurse 3"]);
+    board = [posting("1"), posting("3", { location: "Da Nang" })];
+    await scan();
+    await matchDue();
+  });
+
+  it("leaves a job a full match read as not matching, and an edit made match, to job matching", async () => {
+    const guest = await newGuest();
+    await savePreferences(guest.tokens.accessToken, { roles: ["Staff Nurse"] });
+    await matchAllPending();
+    board = [posting("1", { descriptionText: "Night shifts." }), posting("3", { location: "Da Nang" })];
+    await scan();
+    await matchDue();
+    const titles = async () => (await feed(guest.tokens.accessToken)).items.map(({ job }) => job.title).sort();
+    expect(await titles()).toEqual(["Staff Nurse 1", "Staff Nurse 3"]);
+
+    await savePreferences(guest.tokens.accessToken, { roles: ["Staff Nurse"], keywordsExclude: ["night"] });
+    // The full match reads job 1 as "Night shifts."; a scan then edits it back, and job matching keeps the match.
+    let raced = false;
+    const racing = {
+      ...index,
+      async openJobs(afterId: string | null, limit: number) {
+        const jobs = await index.openJobs(afterId, limit);
+        if (!raced) {
+          raced = true;
+          board = [posting("1"), posting("3", { location: "Da Nang" })];
+          await scan();
+          await matchDue();
+        }
+        return jobs;
+      }
+    };
+    await matchUser({ index: racing, store }, userIdOf(guest));
+    expect(await titles()).toEqual(["Staff Nurse 1", "Staff Nurse 3"]);
+  });
+
+  it("leaves a job to job matching when the scan that edited it commits after a full match read it", async () => {
+    const guest = await newGuest();
+    await savePreferences(guest.tokens.accessToken, { roles: ["Staff Nurse"], keywordsExclude: ["night"] });
+    await matchAllPending();
+    await matchDue();
+    const titles = async () => (await feed(guest.tokens.accessToken)).items.map(({ job }) => job.title).sort();
+    expect(await titles()).toEqual(["Staff Nurse 1", "Staff Nurse 3"]);
+
+    // A long scan transaction edits job 1 before the full match reads anything, and commits after it read the jobs.
+    const scanning = await pool.connect();
+    try {
+      await scanning.query("BEGIN");
+      await scanning.query(
+        `UPDATE jobs SET description_text = 'Night shifts.', match_due_at = now(), changed_xid = pg_current_xact_id() WHERE external_id = '1'`
+      );
+      await savePreferences(guest.tokens.accessToken, { roles: ["Staff Nurse"], keywordsExclude: ["night", "nights"] });
+      let raced = false;
+      const racing = {
+        ...index,
+        async openJobs(afterId: string | null, limit: number) {
+          const jobs = await index.openJobs(afterId, limit);
+          if (!raced) {
+            raced = true;
+            await scanning.query("COMMIT");
+            expect(await matchDue()).toBe(1);
+            expect(await titles()).toEqual(["Staff Nurse 3"]);
+          }
+          return jobs;
+        }
+      };
+      await matchUser({ index: racing, store }, userIdOf(guest));
+    } finally {
+      scanning.release();
+    }
     expect(await titles()).toEqual(["Staff Nurse 3"]);
     board = [posting("1"), posting("3", { location: "Da Nang" })];
     await scan();

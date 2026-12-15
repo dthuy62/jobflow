@@ -128,25 +128,30 @@ export interface MatchRow {
   readonly reasons: readonly MatchReason[];
 }
 
+/** When a full match read the preferences: the database's time and snapshot, as text. */
+export interface MatchRead {
+  readonly readAt: string;
+  readonly snapshot: string;
+}
+
 /** Each user's matches. `version` is the preferences' updated_at, as text, so no precision is lost. */
 export interface MatchStore {
   /** Active users whose last full match used other preferences than the ones saved. */
   pendingUsers(limit: number): Promise<{ readonly userId: UserId; readonly version: string }[]>;
   /**
    * Undefined when the user has none or is not active. `preferences` is undefined when the stored document is not valid.
-   * `matched` says this version's full match is already done. `readAt` is the database's time of this read, as text.
+   * `matched` says this version's full match is already done. `readAt` and `snapshot` are the database's time and
+   * snapshot of this read, as text: a full match hands them back to `replaceMatches`.
    */
-  preferences(userId: UserId): Promise<
-    { readonly preferences: MatchPreferences | undefined; readonly version: string; readonly matched: boolean; readonly readAt: string } | undefined
-  >;
+  preferences(userId: UserId): Promise<(MatchRead & { readonly preferences: MatchPreferences | undefined; readonly version: string; readonly matched: boolean }) | undefined>;
   /** Every active user with valid preferences. */
   allPreferences(): Promise<{ readonly userId: UserId; readonly version: string; readonly preferences: MatchPreferences }[]>;
   /**
-   * Replaces the user's matches from before `since`, keeping when each one was first matched, and records the version.
-   * Matches written after `since`, by job matching running meanwhile, stay, and jobs new, edited or reopened after `since`
-   * are left to job matching. Writes nothing when `version` is no longer saved.
+   * Replaces the user's matches from before `read`, keeping when each one was first matched, and records the version.
+   * Matches written after `read`, by job matching running meanwhile, stay, and jobs whose last change `read`'s snapshot
+   * does not see are left to job matching. Writes nothing when `version` is no longer saved.
    */
-  replaceMatches(userId: UserId, version: string, since: string, matches: readonly MatchRow[]): Promise<void>;
+  replaceMatches(userId: UserId, version: string, read: MatchRead, matches: readonly MatchRow[]): Promise<void>;
   /**
    * For these jobs and these users, as of their preferences `version`, makes `rows` the whole of their matches: a row
    * that still matches keeps when it was first matched, and one that no longer does goes. Users who have saved other
