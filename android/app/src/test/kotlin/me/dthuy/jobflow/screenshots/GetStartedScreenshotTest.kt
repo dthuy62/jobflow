@@ -4,9 +4,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
+import me.dthuy.jobflow.domain.preferences.PartKind
 import me.dthuy.jobflow.ui.getstarted.GetStartedContent
 import me.dthuy.jobflow.ui.getstarted.GetStartedState
-import me.dthuy.jobflow.ui.getstarted.PartKind
 import me.dthuy.jobflow.ui.getstarted.rememberSentenceState
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import org.junit.Rule
