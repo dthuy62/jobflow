@@ -24,6 +24,8 @@ import me.dthuy.jobflow.ui.auth.AuthState
 import me.dthuy.jobflow.ui.auth.AuthViewModel
 import me.dthuy.jobflow.ui.feed.FeedRoute
 import me.dthuy.jobflow.ui.feed.FeedScreen
+import me.dthuy.jobflow.ui.getstarted.EditPreferencesRoute
+import me.dthuy.jobflow.ui.getstarted.EditPreferencesScreen
 import me.dthuy.jobflow.ui.getstarted.OnboardingGate
 import me.dthuy.jobflow.ui.home.HomeRoute
 import me.dthuy.jobflow.ui.home.HomeScreen
@@ -111,9 +113,9 @@ private fun MainTabs() {
                 entry<FeedRoute> {
                     FeedScreen(
                         contentPadding = innerPadding,
-                        // shortcut: no job detail or preferences editor yet; rows and the empty state go nowhere.
+                        // shortcut: no job detail yet; rows go nowhere.
                         onOpenJob = {},
-                        onEditPreferences = {},
+                        onEditPreferences = { backStack.add(EditPreferencesRoute) },
                     )
                 }
                 entry<HomeRoute> {
@@ -124,7 +126,13 @@ private fun MainTabs() {
                     )
                 }
                 entry<InputsRoute> { InputsScreen(contentPadding = innerPadding) }
-                entry<SettingsRoute> { SettingsScreen(contentPadding = innerPadding) }
+                entry<SettingsRoute> {
+                    SettingsScreen(
+                        contentPadding = innerPadding,
+                        onEditPreferences = { backStack.add(EditPreferencesRoute) },
+                    )
+                }
+                entry<EditPreferencesRoute> { EditPreferencesScreen(onClose = { backStack.removeLastOrNull() }) }
             },
         )
     }

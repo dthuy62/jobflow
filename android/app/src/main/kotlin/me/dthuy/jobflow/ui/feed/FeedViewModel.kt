@@ -41,6 +41,9 @@ class FeedViewModel @Inject constructor(private val repository: FeedRepository, 
                             // A cache update keeps a failed sync's banner; only a sync clears it.
                             snapshot = page.toSnapshot(newWhileOpen = page.overview?.newCount ?: 0)
                                 .copy(error = snapshot.error)
+                            // New preferences saved elsewhere start matching again: poll as on open. The first sync
+                            // of the visit has to finish first, so opening the tab does not start two.
+                            if (page.isMatching && markedSeen && loadJob?.isActive != true) load()
                         }
                     },
                 )
