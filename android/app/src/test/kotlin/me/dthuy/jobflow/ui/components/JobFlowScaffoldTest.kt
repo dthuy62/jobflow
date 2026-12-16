@@ -25,13 +25,13 @@ import org.robolectric.RobolectricTestRunner
  * long one scrolls title and all.
  */
 @RunWith(RobolectricTestRunner::class)
-class JobFlowPageTest {
+class JobFlowScaffoldTest {
     @get:Rule
     val compose = createComposeRule()
 
     private fun page(contentHeight: Int) = compose.setContent {
         JobFlowTheme {
-            JobFlowPage(title = "Title", contentPadding = PaddingValues(0.dp), modifier = Modifier.testTag(PAGE)) {
+            JobFlowScaffold(title = "Title", contentPadding = PaddingValues(0.dp), modifier = Modifier.testTag(PAGE)) {
                 Text("First", Modifier.testTag(FIRST))
                 Text("Body", Modifier.height(contentHeight.dp))
             }
@@ -42,7 +42,7 @@ class JobFlowPageTest {
 
     private fun listPage(rows: Int) = compose.setContent {
         JobFlowTheme {
-            JobFlowListPage(
+            JobFlowLazyScaffold(
                 title = "Title",
                 contentPadding = PaddingValues(0.dp),
                 modifier = Modifier.testTag(PAGE),

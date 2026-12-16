@@ -186,6 +186,7 @@
         <item quantity="other">%1$d jobs fit you</item>
     </plurals>
     <string name="feed_updated">Updated %1$s</string>
+    <string name="feed_subtitle">%1$s · %2$s</string>
     <string name="feed_just_now">just now</string>
     <string name="feed_latest">Latest</string>
     <string name="feed_company_place">%1$s · %2$s</string>

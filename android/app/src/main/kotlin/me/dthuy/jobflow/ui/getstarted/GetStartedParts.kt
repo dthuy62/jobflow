@@ -65,7 +65,7 @@ internal fun Understanding(parsed: ParsedSentence, state: GetStartedState, onAdd
             .padding(horizontal = Spacing.md),
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
-        Text(tinted(parsed, tokens), style = MaterialTheme.typography.titleLarge)
+        Text(tinted(parsed, tokens), style = MaterialTheme.typography.headlineSmall)
         // Every chip sits in a touch-target-tall slot, as clickable Material chips do, so rows are evenly spaced.
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),

@@ -3,7 +3,6 @@ package me.dthuy.jobflow.ui.welcome
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,14 +30,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.dthuy.jobflow.R
+import me.dthuy.jobflow.ui.components.JobFlowCompactCard
+import me.dthuy.jobflow.ui.components.JobFlowLogoTile
 import me.dthuy.jobflow.ui.components.JobFlowOrb
-import me.dthuy.jobflow.ui.components.JobFlowRowCard
+import me.dthuy.jobflow.ui.components.JobFlowScoreBadge
 import me.dthuy.jobflow.ui.components.JobFlowStatusTag
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import me.dthuy.jobflow.ui.theme.Spacing
@@ -138,8 +137,7 @@ private fun Brand() {
         }
         Text(
             stringResource(R.string.brand_name),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.titleLarge,
         )
     }
 }
@@ -150,17 +148,12 @@ private fun PreviewStack(modifier: Modifier = Modifier) {
     // Capped: wide tilted cards would overlap on a tablet.
     ScaleToFit(modifier) {
         Column(Modifier.widthIn(max = STACK_MAX_WIDTH), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            JobFlowRowCard(Modifier.tilted(start = 4.dp, end = 20.dp, degrees = -5f)) {
+            JobFlowCompactCard(Modifier.tilted(start = 4.dp, end = 20.dp, degrees = -5f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Spacing.ms),
                 ) {
-                    Box(
-                        Modifier.size(40.dp).background(tokens.role.container, MaterialTheme.shapes.small),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("L", color = tokens.role.content, style = MaterialTheme.typography.titleMedium)
-                    }
+                    JobFlowLogoTile(stringResource(R.string.welcome_preview_company))
                     Column(Modifier.weight(1f)) {
                         OneLine(stringResource(R.string.welcome_preview_role), MaterialTheme.typography.titleMedium)
                         OneLine(
@@ -169,17 +162,11 @@ private fun PreviewStack(modifier: Modifier = Modifier) {
                             MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Text(
-                        text = stringResource(R.string.welcome_preview_score),
-                        modifier = Modifier
-                            .background(tokens.score, CircleShape)
-                            .padding(horizontal = Spacing.ms, vertical = Spacing.xs),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    val score = stringResource(R.string.welcome_preview_score)
+                    JobFlowScoreBadge(text = score, description = score, highlighted = true)
                 }
             }
-            JobFlowRowCard(Modifier.tilted(start = 32.dp, end = 0.dp, degrees = 4f)) {
+            JobFlowCompactCard(Modifier.tilted(start = 32.dp, end = 0.dp, degrees = 4f)) {
                 OneLine(
                     stringResource(R.string.welcome_preview_reasons),
                     MaterialTheme.typography.bodySmall,
@@ -192,7 +179,7 @@ private fun PreviewStack(modifier: Modifier = Modifier) {
                     JobFlowStatusTag(stringResource(R.string.welcome_preview_reason_salary), tokens.salary)
                 }
             }
-            JobFlowRowCard(Modifier.tilted(start = 12.dp, end = 48.dp, degrees = -2f)) {
+            JobFlowCompactCard(Modifier.tilted(start = 12.dp, end = 48.dp, degrees = -2f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Spacing.ms),

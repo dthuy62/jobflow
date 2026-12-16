@@ -20,8 +20,14 @@ Where it lives in `android/app`:
   `JobFlowTheme` wraps `MaterialExpressiveTheme`; what Material has no slot for (the
   gradient, chip and status tones, orb colors) is read through `JobFlowTheme.tokens`.
 - Components in `ui/components`, one file per group from the canvas
-  (`JobFlowButtons.kt`, `JobFlowChips.kt`, `JobFlowRows.kt`, `JobFlowSurfaces.kt`…),
-  each named with the `JobFlow` prefix.
+  (`JobFlowButtons.kt`, `JobFlowBadges.kt`, `JobFlowChips.kt`, `JobFlowScaffold.kt`,
+  `JobFlowSurfaces.kt`…), each named with the `JobFlow` prefix and Material's word for
+  the thing: `JobFlowScaffold` / `JobFlowLazyScaffold`, `JobFlowButton` (filled),
+  `JobFlowTonalButton`, `JobFlowCard`, `JobFlowCompactCard`, `JobFlowListItem`,
+  `JobFlowSectionHeader`. Text stays Material's `Text` with a typography role; no wrapper.
+- Screens style only through the theme and these components: `ArchitectureTest` fails
+  on `TextStyle(`, `fontSize`/`fontWeight`, `Color(0x…)` or `RoundedCornerShape(` in a
+  feature package.
 - A debug-only catalog in `src/debug` (`CatalogActivity`, its own launcher icon in
   debug builds) shows them in the order of the canvas's "Design system" page.
 
@@ -35,15 +41,22 @@ Rules:
 - Font: Google Sans Flex, weights 400 to 700, on the Material 3 type scale.
 - Spacing: 4, 8, 12, 16, 20, 24, 32 only. Screen margin 16, between cards 12,
   inside a card padding 16.
-- Size: compact Vivid, from the canvas's scale note. Buttons 40 (Small) in cards
-  and rows, 48 (Medium) only for a screen's main call to action; icon buttons 40;
-  composer 44; chips 32; feed rows 56, logo tiles 40; touch targets 48.
-- Shape: Material 3's scale. Controls full, sheets 28, cards and hero 20
-  (`largeIncreased`), rows 16, chips 8; inner radius = outer radius − padding.
-- Type: no display styles; titles are `headlineMedium` (28): the medium top app
-  bar, the Welcome slide, the Get Started question and sheet titles. The Get
-  Started sentence is `titleLarge`, card titles `titleMedium`, buttons `labelLarge`.
-- Scroll: iOS-style tab titles (`JobFlowPage`). The large title is the first line
+- Size: compact Vivid, from the canvas's scale note. Buttons 40 (Small) in cards,
+  48 (Medium) only for a screen's main call to action; icon buttons 40; composer
+  44; chips 32; list rows 64 with logo tiles 40; touch targets 48.
+- Lists: inset grouped (`JobFlowListItem`). Rows of a group touch, share one
+  radius-20 outline and are split by a hairline under the title, not a card per
+  row. A row's own action is a 28 tonal pill, never a filled ink button.
+- Shape: Material 3's scale. Controls full, sheets 28, cards, hero and groups 20
+  (`largeIncreased`), chips 8; inner radius = outer radius − padding.
+- Type: dense, quiet scale. Weight carries the hierarchy, not size: Regular by
+  default, Medium for names and labels, SemiBold for titles, no Bold. Negative
+  tracking only from 22 sp. Page titles `headlineMedium` (28), the Get Started
+  sentence `headlineSmall` (22), card titles `titleLarge` (18), row titles
+  `titleMedium` (15), secondary lines `bodySmall` (13). A page's count or status
+  is one quiet `bodyMedium` line under its title, never a second heading. Section
+  labels (`JobFlowSectionHeader`) are small upper case in the secondary ink.
+- Scroll: iOS-style tab titles (`JobFlowScaffold`). The large title is the first line
   of the content and scrolls with it one-to-one; as it reaches the pinned bar it
   blurs out and a small centred title fades in. The bar has no solid container:
   its edge fades the content under it. All of it is read in the draw phase.

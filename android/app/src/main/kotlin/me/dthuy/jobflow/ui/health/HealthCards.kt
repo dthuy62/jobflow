@@ -13,25 +13,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import me.dthuy.jobflow.R
+import me.dthuy.jobflow.ui.components.JobFlowButton
+import me.dthuy.jobflow.ui.components.JobFlowCard
 import me.dthuy.jobflow.ui.components.JobFlowDetailRow
-import me.dthuy.jobflow.ui.components.JobFlowPanel
-import me.dthuy.jobflow.ui.components.JobFlowPrimaryButton
-import me.dthuy.jobflow.ui.components.JobFlowSecondaryButton
-import me.dthuy.jobflow.ui.components.JobFlowSectionTitle
+import me.dthuy.jobflow.ui.components.JobFlowSectionHeader
 import me.dthuy.jobflow.ui.components.JobFlowStatusTag
+import me.dthuy.jobflow.ui.components.JobFlowTonalButton
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import me.dthuy.jobflow.ui.theme.JobFlowTone
 import me.dthuy.jobflow.ui.theme.Spacing
 
 @Composable
 fun HealthSummaryCard(health: HealthUiState) {
-    JobFlowPanel(containerColor = health.kind.tone().container) {
+    JobFlowCard(containerColor = health.kind.tone().container) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            JobFlowSectionTitle(stringResource(R.string.health_section_system))
+            JobFlowSectionHeader(stringResource(R.string.health_section_system))
             JobFlowStatusTag(
                 text = health.kind.title(),
                 tone = JobFlowTone(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.onSurface),
@@ -43,8 +43,8 @@ fun HealthSummaryCard(health: HealthUiState) {
 
 @Composable
 fun ReadinessCard(health: HealthUiState) {
-    JobFlowPanel {
-        JobFlowSectionTitle(stringResource(R.string.health_section_readiness))
+    JobFlowCard {
+        JobFlowSectionHeader(stringResource(R.string.health_section_readiness))
         JobFlowDetailRow(stringResource(R.string.health_server), health.kind.serverLabel())
         JobFlowDetailRow(stringResource(R.string.health_database), health.databaseStatus.orUnknown())
     }
@@ -52,8 +52,8 @@ fun ReadinessCard(health: HealthUiState) {
 
 @Composable
 fun HealthDetailsCard(health: HealthUiState, onCheckAgain: () -> Unit) {
-    JobFlowPanel {
-        JobFlowSectionTitle(stringResource(R.string.health_section_details))
+    JobFlowCard {
+        JobFlowSectionHeader(stringResource(R.string.health_section_details))
         JobFlowDetailRow(stringResource(R.string.health_server), health.kind.serverLabel())
         JobFlowDetailRow(stringResource(R.string.health_database), health.databaseStatus.orUnknown())
         Text(
@@ -64,7 +64,7 @@ fun HealthDetailsCard(health: HealthUiState, onCheckAgain: () -> Unit) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        JobFlowPrimaryButton(
+        JobFlowButton(
             text = stringResource(R.string.health_check_again),
             onClick = onCheckAgain,
             loading = health.kind == HealthUiKind.LOADING,
@@ -79,13 +79,13 @@ fun UnhealthyDialog(health: HealthUiState, onDismiss: () -> Unit, onOpenDetails:
         title = { Text(stringResource(R.string.health_dialog_title)) },
         text = { Text(health.kind.message()) },
         confirmButton = {
-            JobFlowPrimaryButton(
+            JobFlowButton(
                 text = stringResource(R.string.health_dialog_details),
                 onClick = onOpenDetails,
             )
         },
         dismissButton = {
-            JobFlowSecondaryButton(
+            JobFlowTonalButton(
                 text = stringResource(R.string.health_dialog_dismiss),
                 onClick = onDismiss,
             )

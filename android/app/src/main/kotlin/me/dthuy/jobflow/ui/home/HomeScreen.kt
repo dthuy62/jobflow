@@ -11,10 +11,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.dthuy.jobflow.R
-import me.dthuy.jobflow.ui.components.JobFlowPage
-import me.dthuy.jobflow.ui.components.JobFlowPanel
-import me.dthuy.jobflow.ui.components.JobFlowPrimaryButton
-import me.dthuy.jobflow.ui.components.JobFlowSectionTitle
+import me.dthuy.jobflow.ui.components.JobFlowButton
+import me.dthuy.jobflow.ui.components.JobFlowCard
+import me.dthuy.jobflow.ui.components.JobFlowScaffold
+import me.dthuy.jobflow.ui.components.JobFlowSectionHeader
 import me.dthuy.jobflow.ui.health.HealthSummaryCard
 import me.dthuy.jobflow.ui.health.HealthUiKind
 import me.dthuy.jobflow.ui.health.HealthUiState
@@ -48,13 +48,13 @@ fun HomeContent(
     onOpenInputs: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    JobFlowPage(title = stringResource(R.string.home_title), contentPadding = contentPadding, modifier = modifier) {
+    JobFlowScaffold(title = stringResource(R.string.home_title), contentPadding = contentPadding, modifier = modifier) {
         HealthSummaryCard(state.health)
-        JobFlowPanel {
-            JobFlowSectionTitle(stringResource(R.string.home_next_action))
+        JobFlowCard {
+            JobFlowSectionHeader(stringResource(R.string.home_next_action))
             Text(text = stringResource(R.string.home_next_action_title), style = MaterialTheme.typography.titleLarge)
             Text(text = stringResource(R.string.home_next_action_body), style = MaterialTheme.typography.bodyMedium)
-            JobFlowPrimaryButton(
+            JobFlowButton(
                 text = stringResource(R.string.home_open_inputs),
                 onClick = onOpenInputs,
             )

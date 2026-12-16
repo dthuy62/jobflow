@@ -21,7 +21,7 @@ import me.dthuy.jobflow.ui.auth.AuthKind
 import me.dthuy.jobflow.ui.auth.AuthState
 import me.dthuy.jobflow.ui.auth.AuthViewModel
 import me.dthuy.jobflow.ui.auth.requestGoogleIdToken
-import me.dthuy.jobflow.ui.components.JobFlowPage
+import me.dthuy.jobflow.ui.components.JobFlowScaffold
 import me.dthuy.jobflow.ui.health.HealthDetailsCard
 import me.dthuy.jobflow.ui.health.HealthSummaryCard
 
@@ -66,7 +66,11 @@ fun SettingsContent(
             onDismiss = { confirmingMerge = false },
         )
     }
-    JobFlowPage(title = stringResource(R.string.settings_title), contentPadding = contentPadding, modifier = modifier) {
+    JobFlowScaffold(
+        title = stringResource(R.string.settings_title),
+        contentPadding = contentPadding,
+        modifier = modifier,
+    ) {
         AccountCard(
             state = auth,
             // A guest is told first that their data moves to the account they pick.

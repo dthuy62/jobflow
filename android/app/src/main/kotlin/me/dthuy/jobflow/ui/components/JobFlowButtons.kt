@@ -53,21 +53,23 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.dthuy.jobflow.R
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
+import me.dthuy.jobflow.ui.theme.JobFlowTone
 import me.dthuy.jobflow.ui.theme.Spacing
 
 /**
- * Vivid button sizes. Small (40, Material 3 Expressive small) is the default for actions in cards and rows; Medium
- * (48, one step under M3E medium to keep Vivid compact) is for a screen's one main call to action. Small keeps a 48 dp
- * touch target.
+ * Vivid button sizes. ExtraSmall (28) is a row's own action, so a 64 row keeps its height; Small (40, Material 3
+ * Expressive small) is the default for actions in cards; Medium (48, one step under M3E medium to keep Vivid
+ * compact) is for a screen's one main call to action. Every size keeps a 48 dp touch target.
  */
-enum class JobFlowButtonSize(val height: Dp, val horizontalPadding: Dp) {
-    Small(40.dp, Spacing.md),
-    Medium(48.dp, Spacing.lg),
+enum class JobFlowButtonSize(val height: Dp, val horizontalPadding: Dp, val iconSize: Dp) {
+    ExtraSmall(28.dp, 10.dp, 14.dp),
+    Small(40.dp, Spacing.md, 20.dp),
+    Medium(48.dp, Spacing.lg, 20.dp),
 }
 
-/** The main action on a screen: an ink pill. */
+/** Material's filled button: the main action on a screen, an ink pill. */
 @Composable
-fun JobFlowPrimaryButton(
+fun JobFlowButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -76,13 +78,13 @@ fun JobFlowPrimaryButton(
     enabled: Boolean = true,
     loading: Boolean = false,
 ) {
-    JobFlowButton(
+    ButtonBase(
         onClick = onClick,
         modifier = modifier,
         size = size,
         enabled = enabled,
         loading = loading,
-        label = { ButtonLabel(text, icon) },
+        label = { ButtonLabel(text, icon, size) },
         colors =
         ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.primary,
@@ -93,28 +95,34 @@ fun JobFlowPrimaryButton(
     )
 }
 
-/** A second action next to a primary one: a field-colored pill. */
+/**
+ * Material's filled tonal button: a second action next to a filled one, or a row's own action. Field-colored by
+ * default; a [tone] colors it, like the AI's violet on "Score".
+ */
+// Material's own buttons take as many; splitting them into a holder would only hide the call's shape.
+@Suppress("LongParameterList")
 @Composable
-fun JobFlowSecondaryButton(
+fun JobFlowTonalButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     size: JobFlowButtonSize = JobFlowButtonSize.Small,
     icon: ImageVector? = null,
+    tone: JobFlowTone? = null,
     enabled: Boolean = true,
     loading: Boolean = false,
 ) {
-    JobFlowButton(
+    ButtonBase(
         onClick = onClick,
         modifier = modifier,
         size = size,
         enabled = enabled,
         loading = loading,
-        label = { ButtonLabel(text, icon) },
+        label = { ButtonLabel(text, icon, size) },
         colors =
         ButtonDefaults.buttonColors(
-            containerColor = JobFlowTheme.tokens.field,
-            contentColor = MaterialTheme.colorScheme.onSurface,
+            containerColor = tone?.container ?: JobFlowTheme.tokens.field,
+            contentColor = tone?.content ?: MaterialTheme.colorScheme.onSurface,
             disabledContainerColor = JobFlowTheme.tokens.field,
             disabledContentColor = JobFlowTheme.tokens.disabled,
         ),
@@ -123,7 +131,7 @@ fun JobFlowSecondaryButton(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun JobFlowButton(
+private fun ButtonBase(
     onClick: () -> Unit,
     modifier: Modifier,
     size: JobFlowButtonSize,
@@ -163,7 +171,7 @@ private fun JobFlowButton(
             Box(modifier = Modifier.alpha(if (loading) 0f else 1f)) { label() }
             if (loading) {
                 LoadingIndicator(
-                    modifier = Modifier.size(ICON_SIZE + Spacing.xs),
+                    modifier = Modifier.size(size.iconSize + Spacing.xs),
                     color = LocalContentColor.current,
                 )
             }
@@ -173,9 +181,13 @@ private fun JobFlowButton(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ButtonLabel(text: String, icon: ImageVector?) {
-    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
-        if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(ICON_SIZE))
+private fun ButtonLabel(text: String, icon: ImageVector?, size: JobFlowButtonSize) {
+    val small = size == JobFlowButtonSize.ExtraSmall
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(if (small) Spacing.xs else Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(size.iconSize))
         // A new label cross-fades in, so a button that changes its action does not snap.
         val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
         AnimatedContent(
@@ -183,7 +195,10 @@ private fun ButtonLabel(text: String, icon: ImageVector?) {
             transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
             label = "label",
         ) { label ->
-            Text(text = label, style = MaterialTheme.typography.labelLarge)
+            Text(
+                text = label,
+                style = if (small) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+            )
         }
     }
 }
@@ -202,19 +217,18 @@ private fun Modifier.focusRing(focused: Boolean, color: Color): Modifier = drawB
 }
 
 private const val PRESSED_SCALE = 0.97f
-private val ICON_SIZE = 20.dp
 
 @Preview(showBackground = true)
 @Composable
 private fun JobFlowButtonsPreview() {
     JobFlowTheme {
         Column(modifier = Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            JobFlowPrimaryButton(text = "Tiếp tục", onClick = {}, size = JobFlowButtonSize.Medium)
-            JobFlowPrimaryButton(text = "Đánh giá", onClick = {
+            JobFlowButton(text = "Tiếp tục", onClick = {}, size = JobFlowButtonSize.Medium)
+            JobFlowButton(text = "Đánh giá", onClick = {
             }, icon = Icons.Default.Add)
-            JobFlowPrimaryButton(text = "Tiếp tục", onClick = {}, loading = true)
-            JobFlowPrimaryButton(text = "Tiếp tục", onClick = {}, enabled = false)
-            JobFlowSecondaryButton(text = "Để sau", onClick = {})
+            JobFlowButton(text = "Tiếp tục", onClick = {}, loading = true)
+            JobFlowButton(text = "Tiếp tục", onClick = {}, enabled = false)
+            JobFlowTonalButton(text = "Để sau", onClick = {})
         }
     }
 }

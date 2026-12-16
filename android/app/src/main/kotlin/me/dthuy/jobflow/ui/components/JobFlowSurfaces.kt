@@ -6,19 +6,30 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import me.dthuy.jobflow.ui.theme.PanelShadow
 import me.dthuy.jobflow.ui.theme.Spacing
@@ -44,7 +55,7 @@ private const val GLASS_EDGE = 0.85f
  * default translucent panel, lifted by a faint violet shadow.
  */
 @Composable
-fun JobFlowPanel(
+fun JobFlowCard(
     modifier: Modifier = Modifier,
     containerColor: Color = JobFlowTheme.tokens.panel,
     content: @Composable ColumnScope.() -> Unit,
@@ -71,7 +82,7 @@ fun JobFlowPanel(
  * [onClick] the whole card is one button and its ripple keeps the card's shape.
  */
 @Composable
-fun JobFlowRowCard(
+fun JobFlowCompactCard(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surface,
     contentPadding: PaddingValues = PaddingValues(Spacing.ms),
@@ -97,7 +108,80 @@ fun JobFlowRowCard(
     }
 }
 
+/** A quiet section label: small, Medium, upper case, in the secondary ink, so it orders the page without shouting. */
 @Composable
-fun JobFlowSectionTitle(text: String, modifier: Modifier = Modifier) {
-    Text(text = text, modifier = modifier, style = MaterialTheme.typography.titleMedium)
+fun JobFlowSectionHeader(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text.uppercase(),
+        modifier = modifier,
+        style = MaterialTheme.typography.labelLarge.copy(letterSpacing = SECTION_TRACKING),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
+
+/** Where a row sits in its group, which decides its rounded corners and whether a divider runs above it. */
+enum class JobFlowListPosition {
+    Only,
+    First,
+    Middle,
+    Last,
+    ;
+
+    companion object {
+        fun of(index: Int, count: Int): JobFlowListPosition = when {
+            count == 1 -> Only
+            index == 0 -> First
+            index == count - 1 -> Last
+            else -> Middle
+        }
+    }
+}
+
+/**
+ * One row of an inset grouped list: rows of a group touch, share one radius-20 outline and are split by a hairline
+ * that starts at [dividerInset], so a list reads as one block instead of a stack of cards. Each row is its own item,
+ * so a lazy list keeps recycling them. Flat by design: a shadow per row would draw seams between them.
+ */
+@Composable
+fun JobFlowListItem(
+    position: JobFlowListPosition,
+    modifier: Modifier = Modifier,
+    dividerInset: Dp = 0.dp,
+    onClick: (() -> Unit)? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val radius = GROUP_RADIUS
+    val top = if (position == JobFlowListPosition.Only || position == JobFlowListPosition.First) radius else 0.dp
+    val bottom = if (position == JobFlowListPosition.Only || position == JobFlowListPosition.Last) radius else 0.dp
+    val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+    val divider = JobFlowTheme.tokens.hairline
+    val hasDivider = position == JobFlowListPosition.Middle || position == JobFlowListPosition.Last
+    val body = @Composable {
+        Row(
+            modifier = Modifier
+                .drawBehind {
+                    if (hasDivider) {
+                        val start = if (layoutDirection == LayoutDirection.Ltr) dividerInset.toPx() else 0f
+                        val end = size.width - if (layoutDirection == LayoutDirection.Ltr) 0f else dividerInset.toPx()
+                        drawRect(divider, Offset(start, 0f), Size(end - start, HAIRLINE.toPx()))
+                    }
+                }
+                .heightIn(min = GROUP_ROW_HEIGHT)
+                .padding(horizontal = Spacing.md, vertical = Spacing.ms),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.ms),
+            content = content,
+        )
+    }
+    val color = MaterialTheme.colorScheme.surface
+    if (onClick == null) {
+        Surface(modifier = modifier.fillMaxWidth(), shape = shape, color = color, content = body)
+    } else {
+        Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = shape, color = color, content = body)
+    }
+}
+
+private val SECTION_TRACKING = 0.04.em
+private val GROUP_RADIUS = 20.dp
+private val GROUP_ROW_HEIGHT = 64.dp
+private val HAIRLINE = 1.dp

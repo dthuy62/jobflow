@@ -64,9 +64,9 @@ import me.dthuy.jobflow.ui.auth.AuthKind
 import me.dthuy.jobflow.ui.auth.AuthState
 import me.dthuy.jobflow.ui.auth.AuthViewModel
 import me.dthuy.jobflow.ui.auth.requestGoogleIdToken
+import me.dthuy.jobflow.ui.components.JobFlowButton
 import me.dthuy.jobflow.ui.components.JobFlowButtonSize
-import me.dthuy.jobflow.ui.components.JobFlowPrimaryButton
-import me.dthuy.jobflow.ui.components.JobFlowSecondaryButton
+import me.dthuy.jobflow.ui.components.JobFlowTonalButton
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import me.dthuy.jobflow.ui.theme.Spacing
 import me.dthuy.jobflow.ui.theme.adaptiveContentWidth
@@ -195,7 +195,7 @@ private fun Actions(
     val guest = state.canContinueAsGuest
     val googleOnTop = open && !guest
     Box(Modifier.fillMaxWidth()) {
-        JobFlowPrimaryButton(
+        JobFlowButton(
             text = stringResource(R.string.welcome_google),
             onClick = {
                 if (open) {
@@ -213,7 +213,7 @@ private fun Actions(
             size = JobFlowButtonSize.Medium,
             loading = state.isBusy && welcome.pending == WelcomeAction.GOOGLE,
         )
-        JobFlowSecondaryButton(
+        JobFlowTonalButton(
             text = stringResource(if (open && guest) R.string.welcome_guest else R.string.welcome_open),
             onClick = {
                 when {

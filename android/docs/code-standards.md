@@ -17,7 +17,7 @@
 - **UI events:** state only, no effect channel. A tap that only navigates calls the navigation callback in the UI;
   something the ViewModel must show once is a state field cleared by a "shown" intent
   ([ADR 18](decisions/0018-model-ui-events-as-state.md)).
-- **Layout:** a screen's content goes through `Modifier.adaptiveContentWidth()` (`JobFlowPage` does it), so it stays
+- **Layout:** a screen's content goes through `Modifier.adaptiveContentWidth()` (`JobFlowScaffold` does it), so it stays
   at most 720 dp wide and centred on tablets and foldables.
 - **Coroutines:** inject `DispatcherProvider`, never reference `Dispatchers.IO` directly; never swallow
   `CancellationException`.

@@ -31,6 +31,8 @@ data class JobFlowTokens(
     val score: Brush,
     val panel: Color,
     val field: Color,
+    /** The divider between rows of a grouped list: ink at 7%. */
+    val hairline: Color,
     val quiet: Color,
     val disabled: Color,
     val orbColors: List<Color>,
@@ -81,6 +83,7 @@ internal val VividTokens =
         score = Brush.horizontalGradient(listOf(Color(0xFFFFD978), Color(0xFFFFA8CB))),
         panel = Panel,
         field = Field,
+        hairline = Color(0x1215161A),
         quiet = Quiet,
         disabled = Disabled,
         orbColors = OrbColors,
