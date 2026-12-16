@@ -17,31 +17,26 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
-import java.time.Duration
 import java.time.Instant
 import me.dthuy.jobflow.R
-import me.dthuy.jobflow.core.common.ErrorAction
-import me.dthuy.jobflow.core.common.UiError
-import me.dthuy.jobflow.domain.model.JobRemotePolicy
 import me.dthuy.jobflow.ui.components.JobFlowListPage
 import me.dthuy.jobflow.ui.components.JobFlowSectionTitle
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import me.dthuy.jobflow.ui.theme.Spacing
 
 /**
- * The Job tab, stateless: what shows is decided by [FeedState] alone (see its rules). Opening a job and editing
- * preferences leave the screen, so they are callbacks; retrying, evaluating and signing in are the ViewModel's, so
- * they are intents. [now] only formats "Updated … ago".
+ * The Job tab, stateless: it renders [FeedUiState] and decides nothing (the rules live in [toUiState]). Opening a job
+ * and editing preferences leave the screen, so they are callbacks; retrying, evaluating and signing in are the
+ * ViewModel's, so they are intents.
  */
 @Composable
 fun FeedContent(
-    state: FeedState,
+    state: FeedUiState,
     contentPadding: PaddingValues,
     onIntent: (FeedIntent) -> Unit,
     onOpenJob: (jobId: String) -> Unit,
     onEditPreferences: () -> Unit,
     modifier: Modifier = Modifier,
-    now: Instant = Instant.now(),
 ) {
     // Rows sit 8 apart (spec); the headline, hero and section title add their own space above.
     JobFlowListPage(
@@ -50,29 +45,19 @@ fun FeedContent(
         modifier = modifier,
         itemSpacing = Spacing.sm,
     ) {
-        val error = state.error
-        when {
-            state.jobs.isNotEmpty() -> {
-                if (error != null) {
-                    item(key = "retry", contentType = "retry") {
-                        val way = wayOut(error, onIntent)
-                        RetryRow(stringResource(error.message), action = way?.first, onAction = way?.second ?: {})
-                    }
-                }
-                jobs(state, now, onIntent, onOpenJob)
-            }
-            error != null -> item(key = "error", contentType = "message") {
-                val way = wayOut(error, onIntent)
+        when (state) {
+            is FeedUiState.Content -> content(state, onIntent, onOpenJob)
+            is FeedUiState.Failed -> item(key = FeedItemType.Message, contentType = FeedItemType.Message) {
                 FeedMessage(
                     title = stringResource(R.string.feed_error_title),
-                    body = stringResource(error.message),
-                    action = way?.first,
-                    onAction = way?.second ?: {},
+                    body = stringResource(state.error.message),
+                    action = state.error.wayOut?.let { stringResource(it.label) },
+                    onAction = { state.error.wayOut?.let { onIntent(it.intent) } },
                 )
             }
-            state.phase == FeedPhase.Loading -> skeleton()
-            state.phase == FeedPhase.Matching -> {
-                item(key = "matching", contentType = "message") {
+            FeedUiState.Loading -> skeleton()
+            FeedUiState.Matching -> {
+                item(key = FeedItemType.Message, contentType = FeedItemType.Message) {
                     FeedMessage(
                         title = stringResource(R.string.feed_matching_title),
                         body = stringResource(R.string.feed_matching_body),
@@ -80,7 +65,7 @@ fun FeedContent(
                 }
                 skeleton()
             }
-            else -> item(key = "empty", contentType = "message") {
+            FeedUiState.Empty -> item(key = FeedItemType.Message, contentType = FeedItemType.Message) {
                 FeedMessage(
                     title = stringResource(R.string.feed_empty_title),
                     body = stringResource(R.string.feed_empty_body),
@@ -92,27 +77,32 @@ fun FeedContent(
     }
 }
 
-/** The button an error offers, by its [ErrorAction]: retry, sign in, or none. */
-@Composable
-private fun wayOut(error: UiError, onIntent: (FeedIntent) -> Unit): Pair<String, () -> Unit>? = when (error.action) {
-    ErrorAction.Retry -> stringResource(R.string.feed_retry) to { onIntent(FeedIntent.Retry) }
-    ErrorAction.SignIn -> stringResource(R.string.feed_sign_in) to { onIntent(FeedIntent.SignIn) }
-    ErrorAction.None -> null
-}
+/** Every kind of item in the feed's list: its key where there is one of it, and its content type. */
+private enum class FeedItemType { Banner, Message, Headline, Hero, Section, Job, Skeleton }
 
-private fun LazyListScope.jobs(
-    state: FeedState,
-    now: Instant,
+private fun LazyListScope.content(
+    state: FeedUiState.Content,
     onIntent: (FeedIntent) -> Unit,
     onOpenJob: (String) -> Unit,
 ) {
-    item(key = "headline", contentType = "headline") { Headline(state, now, Modifier.padding(top = Spacing.xs)) }
-    val hero = state.jobs.first()
-    item(key = jobKey(hero.id), contentType = "hero") {
+    state.banner?.let { banner ->
+        item(key = FeedItemType.Banner, contentType = FeedItemType.Banner) {
+            RetryRow(
+                message = stringResource(banner.message),
+                action = banner.wayOut?.let { stringResource(it.label) },
+                onAction = { banner.wayOut?.let { onIntent(it.intent) } },
+            )
+        }
+    }
+    item(key = FeedItemType.Headline, contentType = FeedItemType.Headline) {
+        Headline(state.headline, state.updated, Modifier.padding(top = Spacing.xs))
+    }
+    val hero = state.hero
+    item(key = jobKey(hero.id), contentType = FeedItemType.Hero) {
         HeroCard(hero, onClick = { onOpenJob(hero.id) }, modifier = Modifier.padding(top = Spacing.ms))
     }
-    if (state.jobs.size > 1) {
-        item(key = "latest", contentType = "section") {
+    if (state.rest.isNotEmpty()) {
+        item(key = FeedItemType.Section, contentType = FeedItemType.Section) {
             JobFlowSectionTitle(
                 text = stringResource(R.string.feed_latest),
                 modifier = Modifier
@@ -120,7 +110,7 @@ private fun LazyListScope.jobs(
                     .semantics { heading() },
             )
         }
-        items(state.jobs.subList(1, state.jobs.size), key = { jobKey(it.id) }, contentType = { "job" }) { job ->
+        items(state.rest, key = { jobKey(it.id) }, contentType = { FeedItemType.Job }) { job ->
             JobRow(
                 job = job,
                 onClick = { onOpenJob(job.id) },
@@ -132,24 +122,22 @@ private fun LazyListScope.jobs(
 
 /** "12 new jobs fit you" (or the total when nothing is new) over "Updated 2 hours ago". */
 @Composable
-private fun Headline(state: FeedState, now: Instant, modifier: Modifier = Modifier) {
+private fun Headline(headline: Headline, updated: Updated?, modifier: Modifier = Modifier) {
     Column(modifier) {
         Text(
-            text = if (state.newCount > 0) {
-                pluralStringResource(R.plurals.feed_headline_new, state.newCount, state.newCount)
-            } else {
-                pluralStringResource(R.plurals.feed_headline_total, state.totalCount, state.totalCount)
+            text = when (headline) {
+                is Headline.New -> pluralStringResource(R.plurals.feed_headline_new, headline.count, headline.count)
+                is Headline.Total ->
+                    pluralStringResource(R.plurals.feed_headline_total, headline.count, headline.count)
             },
             style = MaterialTheme.typography.titleLarge,
         )
-        state.updatedAt?.let { updatedAt ->
-            // A server clock ahead of the device's must not read "in 2 minutes"; under a minute reads "just now".
-            val ago = if (Duration.between(updatedAt, now) < Duration.ofMinutes(1)) {
-                stringResource(R.string.feed_just_now)
-            } else {
-                DateUtils.getRelativeTimeSpanString(
-                    updatedAt.toEpochMilli(),
-                    now.toEpochMilli(),
+        if (updated != null) {
+            val ago = when (updated) {
+                Updated.JustNow -> stringResource(R.string.feed_just_now)
+                is Updated.Ago -> DateUtils.getRelativeTimeSpanString(
+                    updated.at.toEpochMilli(),
+                    updated.now.toEpochMilli(),
                     DateUtils.MINUTE_IN_MILLIS,
                 ).toString()
             }
@@ -164,7 +152,7 @@ private fun Headline(state: FeedState, now: Instant, modifier: Modifier = Modifi
 
 /** Skeleton rows, never a blocking spinner; one label speaks for all of them. */
 private fun LazyListScope.skeleton() {
-    items(SKELETON_ROWS, key = { "skeleton-$it" }, contentType = { "skeleton" }) { index ->
+    items(SKELETON_ROWS, key = { "${FeedItemType.Skeleton}:$it" }, contentType = { FeedItemType.Skeleton }) { index ->
         val label = stringResource(R.string.feed_loading)
         SkeletonRow(
             Modifier.clearAndSetSemantics { if (index == 0) contentDescription = label },
@@ -174,61 +162,56 @@ private fun LazyListScope.skeleton() {
 
 private const val SKELETON_ROWS = 5
 
-// Job ids are opaque and could equal a fixed key such as "headline"; the prefix keeps keys unique.
+// Job ids are opaque and could equal another item's key; the prefix keeps keys unique.
 private fun jobKey(id: String) = "job:$id"
 
 /** Sample jobs for previews and screenshots: every trailing state, a remote job without a place, a long title. */
 internal val sampleFeedJobs = listOf(
     FeedJob(
-        "lumen",
-        "Senior Android Engineer",
-        "Lumen Labs",
-        "Ho Chi Minh City",
-        JobRemotePolicy.REMOTE,
-        "The Android role you asked for, remote as you want.",
-        JobScore.Scored(92),
+        id = "lumen",
+        title = "Senior Android Engineer",
+        company = "Lumen Labs",
+        place = JobPlace.Named("Ho Chi Minh City"),
+        reason = "The Android role you asked for, remote as you want.",
+        score = JobScore.Scored(92),
     ),
     FeedJob(
-        "northwind",
-        "Mobile Engineer, Kotlin",
-        "Northwind",
-        "Hanoi",
-        JobRemotePolicy.ONSITE,
-        "Kotlin, as you asked.",
-        JobScore.Scored(82),
+        id = "northwind",
+        title = "Mobile Engineer, Kotlin",
+        company = "Northwind",
+        place = JobPlace.Named("Hanoi"),
+        reason = "Kotlin, as you asked.",
+        score = JobScore.Scored(82),
     ),
     FeedJob(
-        "orchid",
-        "Android Developer",
-        "Orchid Pay",
-        null,
-        JobRemotePolicy.REMOTE,
-        "Remote, as you want.",
-        JobScore.Evaluating,
+        id = "orchid",
+        title = "Android Developer",
+        company = "Orchid Pay",
+        place = JobPlace.Remote,
+        reason = "Remote, as you want.",
+        score = JobScore.Evaluating,
     ),
     FeedJob(
-        "kestrel",
-        "Lead Android Engineer, Payments and Platform",
-        "Kestrel Studio",
-        "Ho Chi Minh City",
-        JobRemotePolicy.HYBRID,
-        "Lead level, as you asked.",
-        JobScore.NotScored,
+        id = "kestrel",
+        title = "Lead Android Engineer, Payments and Platform",
+        company = "Kestrel Studio",
+        place = JobPlace.Named("Ho Chi Minh City"),
+        reason = "Lead level, as you asked.",
+        score = JobScore.NotScored,
     ),
     FeedJob(
-        "tidewater",
-        "Senior Mobile Engineer",
-        "Tidewater",
-        "Da Nang",
-        JobRemotePolicy.ONSITE,
-        "Senior mobile, as you asked.",
-        JobScore.Failed("Could not read the posting."),
+        id = "tidewater",
+        title = "Senior Mobile Engineer",
+        company = "Tidewater",
+        place = JobPlace.Named("Da Nang"),
+        reason = "Senior mobile, as you asked.",
+        score = JobScore.Failed("Could not read the posting."),
     ),
 )
 
 internal val sampleNow: Instant = Instant.parse("2026-12-15T10:00:00Z")
 
-internal val sampleFeed = FeedState(
+internal val sampleSnapshot = FeedSnapshot(
     phase = FeedPhase.Ready,
     jobs = sampleFeedJobs,
     newCount = 12,
@@ -236,11 +219,13 @@ internal val sampleFeed = FeedState(
     updatedAt = sampleNow.minusSeconds(2 * 60 * 60),
 )
 
+internal val sampleFeed: FeedUiState = sampleSnapshot.toUiState(sampleNow)
+
 @Preview
 @Composable
 private fun FeedContentPreview() {
     JobFlowTheme {
-        FeedContent(sampleFeed, PaddingValues(), {}, {}, {}, now = sampleNow)
+        FeedContent(sampleFeed, PaddingValues(), {}, {}, {})
     }
 }
 
@@ -248,7 +233,7 @@ private fun FeedContentPreview() {
 @Composable
 private fun FeedMatchingPreview() {
     JobFlowTheme {
-        FeedContent(FeedState(phase = FeedPhase.Matching), PaddingValues(), {}, {}, {})
+        FeedContent(FeedUiState.Matching, PaddingValues(), {}, {}, {})
     }
 }
 
@@ -256,6 +241,6 @@ private fun FeedMatchingPreview() {
 @Composable
 private fun FeedEmptyPreview() {
     JobFlowTheme {
-        FeedContent(FeedState(phase = FeedPhase.Ready), PaddingValues(), {}, {}, {})
+        FeedContent(FeedUiState.Empty, PaddingValues(), {}, {}, {})
     }
 }

@@ -40,7 +40,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.dthuy.jobflow.R
-import me.dthuy.jobflow.domain.model.JobRemotePolicy
 import me.dthuy.jobflow.ui.components.JobFlowOrb
 import me.dthuy.jobflow.ui.components.JobFlowPrimaryButton
 import me.dthuy.jobflow.ui.components.JobFlowRowCard
@@ -75,9 +74,9 @@ internal fun HeroCard(job: FeedJob, onClick: () -> Unit, modifier: Modifier = Mo
                 if (job.score is JobScore.Scored) HeroScore(job.score)
             }
             Text(text = job.title, style = MaterialTheme.typography.titleLarge)
-            if (job.reason.isNotBlank()) {
+            job.reason?.let { reason ->
                 Text(
-                    text = job.reason,
+                    text = reason,
                     style = MaterialTheme.typography.bodyMedium,
                     color = LocalContentColor.current.copy(alpha = HERO_REASON_ALPHA),
                 )
@@ -289,13 +288,14 @@ internal fun RetryRow(message: String, action: String?, onAction: () -> Unit, mo
 
 @Composable
 private fun companyAndPlace(job: FeedJob): String {
-    val place = job.location ?: when (job.remotePolicy) {
-        JobRemotePolicy.REMOTE -> stringResource(R.string.feed_remote)
-        JobRemotePolicy.HYBRID -> stringResource(R.string.feed_hybrid)
-        JobRemotePolicy.ONSITE -> stringResource(R.string.feed_onsite)
-        JobRemotePolicy.UNKNOWN -> null
+    val place = when (val place = job.place) {
+        is JobPlace.Named -> place.name
+        JobPlace.Remote -> stringResource(R.string.feed_remote)
+        JobPlace.Hybrid -> stringResource(R.string.feed_hybrid)
+        JobPlace.OnSite -> stringResource(R.string.feed_onsite)
+        null -> return job.company
     }
-    return if (place == null) job.company else stringResource(R.string.feed_company_place, job.company, place)
+    return stringResource(R.string.feed_company_place, job.company, place)
 }
 
 // The design's row: 56 tall, 8 above and below the 40 logo, 8 before it and 12 at the end.

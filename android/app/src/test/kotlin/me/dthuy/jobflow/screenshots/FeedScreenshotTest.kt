@@ -14,10 +14,12 @@ import me.dthuy.jobflow.R
 import me.dthuy.jobflow.core.common.ErrorAction
 import me.dthuy.jobflow.core.common.UiError
 import me.dthuy.jobflow.ui.feed.FeedContent
-import me.dthuy.jobflow.ui.feed.FeedPhase
-import me.dthuy.jobflow.ui.feed.FeedState
+import me.dthuy.jobflow.ui.feed.FeedUiState
 import me.dthuy.jobflow.ui.feed.sampleFeed
 import me.dthuy.jobflow.ui.feed.sampleNow
+import me.dthuy.jobflow.ui.feed.sampleSnapshot
+import me.dthuy.jobflow.ui.feed.toFeedError
+import me.dthuy.jobflow.ui.feed.toUiState
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import org.junit.Rule
 import org.junit.Test
@@ -50,29 +52,29 @@ class FeedScreenshotTest {
     fun feed_small_large_font() = snap("feed_small_large_font", sampleFeed)
 
     @Test
-    fun feed_offline() = snap("feed_offline", sampleFeed.copy(error = offline))
+    fun feed_offline() = snap("feed_offline", sampleSnapshot.copy(error = offline).toUiState(sampleNow))
 
     @Test
-    fun feed_loading() = snap("feed_loading", FeedState())
+    fun feed_loading() = snap("feed_loading", FeedUiState.Loading)
 
     @Test
-    fun feed_matching() = snap("feed_matching", FeedState(phase = FeedPhase.Matching))
+    fun feed_matching() = snap("feed_matching", FeedUiState.Matching)
 
     @Test
-    fun feed_empty() = snap("feed_empty", FeedState(phase = FeedPhase.Ready))
+    fun feed_empty() = snap("feed_empty", FeedUiState.Empty)
 
     @Test
-    fun feed_error() = snap("feed_error", FeedState(error = offline))
+    fun feed_error() = snap("feed_error", FeedUiState.Failed(offline.toFeedError()))
 
     private val offline = UiError(R.string.error_unreachable, ErrorAction.Retry)
 
-    private fun snap(name: String, state: FeedState) {
+    private fun snap(name: String, state: FeedUiState) {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             JobFlowTheme {
                 // Screens draw on the app's background, which the scaffold provides in the app.
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                    FeedContent(state, PaddingValues(), {}, {}, {}, now = sampleNow)
+                    FeedContent(state, PaddingValues(), {}, {}, {})
                 }
             }
         }

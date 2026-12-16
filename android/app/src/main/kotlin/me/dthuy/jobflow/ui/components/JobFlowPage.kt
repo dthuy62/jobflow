@@ -127,7 +127,7 @@ fun JobFlowListPage(
             ),
             verticalArrangement = Arrangement.spacedBy(itemSpacing),
         ) {
-            item(key = TITLE_KEY, contentType = TITLE_KEY) { LargeTitle(title, progress) }
+            item(key = PageItem.Title, contentType = PageItem.Title) { LargeTitle(title, progress) }
             content()
         }
         PinnedBar(title = title, statusBar = statusBar, progress = progress)
@@ -200,7 +200,8 @@ private fun PinnedBar(title: String, statusBar: Dp, progress: () -> Float) {
 /** 0 while the large title is clear of the bar, 1 once it has scrolled [scrolled] px under it. */
 private fun handOffProgress(scrolled: Float, range: Float): Float = ((scrolled - range) / range).coerceIn(0f, 1f)
 
-private const val TITLE_KEY = "page-title"
+/** The list page's own item, ahead of the caller's; an enum key cannot clash with a caller's string key. */
+private enum class PageItem { Title, }
 
 private val BAR_HEIGHT = 48.dp
 private val EDGE_FADE = 24.dp

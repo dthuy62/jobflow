@@ -32,10 +32,12 @@ class FeedContentTest {
     private var editedPreferences = 0
 
     // The evaluating orb turns forever and would keep the test clock busy; it has its own screenshot.
-    private val feed = sampleFeed.copy(jobs = sampleFeedJobs.filter { it.score != JobScore.Evaluating })
+    private val feed = sampleSnapshot.copy(jobs = sampleFeedJobs.filter { it.score != JobScore.Evaluating })
     private val offline = UiError(R.string.error_unreachable, ErrorAction.Retry)
 
-    private fun show(state: FeedState) = compose.setContent {
+    private fun show(snapshot: FeedSnapshot) = show(snapshot.toUiState(sampleNow))
+
+    private fun show(state: FeedUiState) = compose.setContent {
         JobFlowTheme {
             FeedContent(
                 state = state,
@@ -43,7 +45,6 @@ class FeedContentTest {
                 onIntent = { intents += it },
                 onOpenJob = { opened += it },
                 onEditPreferences = { editedPreferences++ },
-                now = sampleNow,
             )
         }
     }
@@ -133,7 +134,7 @@ class FeedContentTest {
 
     @Test
     fun `matching shows that jobs are being found, never no matches`() {
-        show(FeedState(phase = FeedPhase.Matching))
+        show(FeedUiState.Matching)
 
         compose.onNodeWithText(text(R.string.feed_matching_title)).assertExists()
         compose.onNodeWithText(text(R.string.feed_empty_title)).assertDoesNotExist()
@@ -141,7 +142,7 @@ class FeedContentTest {
 
     @Test
     fun `no matches offers to edit preferences`() {
-        show(FeedState(phase = FeedPhase.Ready))
+        show(FeedUiState.Empty)
         scrollTo(text(R.string.feed_edit_preferences))
 
         compose.onNodeWithText(text(R.string.feed_edit_preferences)).performClick()
@@ -151,7 +152,7 @@ class FeedContentTest {
 
     @Test
     fun `an error without jobs retries`() {
-        show(FeedState(phase = FeedPhase.Loading, error = offline))
+        show(FeedSnapshot(error = offline))
         scrollTo(text(R.string.feed_retry))
 
         compose.onNodeWithText(text(R.string.feed_retry)).performClick()
@@ -161,7 +162,7 @@ class FeedContentTest {
 
     @Test
     fun `a sign-in error offers sign-in instead of a retry`() {
-        show(FeedState(error = UiError(R.string.error_sign_in_required, ErrorAction.SignIn)))
+        show(FeedSnapshot(error = UiError(R.string.error_sign_in_required, ErrorAction.SignIn)))
         scrollTo(text(R.string.feed_sign_in))
 
         compose.onNodeWithText(text(R.string.feed_sign_in)).performClick()
