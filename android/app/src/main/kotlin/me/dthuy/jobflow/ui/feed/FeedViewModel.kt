@@ -16,8 +16,9 @@ import me.dthuy.jobflow.domain.repository.FeedRepository
 import me.dthuy.jobflow.ui.components.toUiError
 
 /**
- * MVI: loading, the matching poll, retries and the clock all change what the Job tab shows. The ViewModel keeps a
- * [FeedSnapshot] and publishes `snapshot.toUiState(now)`, so the screen only renders.
+ * MVI: the cache, the sync, the matching poll, retries and the clock all change what the Job tab shows. The ViewModel
+ * keeps a [FeedSnapshot] and publishes `snapshot.toUiState(now)`, so the screen only renders. It shows the cached feed
+ * at once and syncs on open; the background sync (`FeedSyncWorker`) keeps that cache recent between visits.
  */
 @HiltViewModel
 class FeedViewModel @Inject constructor(private val repository: FeedRepository, private val clock: Clock) :
@@ -25,7 +26,27 @@ class FeedViewModel @Inject constructor(private val repository: FeedRepository, 
     private var snapshot = FeedSnapshot()
     private var loadJob: Job? = null
 
+    // "New" means new since the user's previous visit. The first successful sync of this visit marks the feed seen and
+    // reports that count; after it the server (and so the cache) counts only what arrived during this visit.
+    private var markedSeen = false
+    private var newSinceLastSeen = 0
+
     init {
+        viewModelScope.launch {
+            repository.observeFeed().collect { cached ->
+                cached.fold(
+                    onLeft = { error -> snapshot = snapshot.copy(error = error.toUiError()) },
+                    onRight = { page ->
+                        if (page != null) {
+                            // A cache update keeps a failed sync's banner; only a sync clears it.
+                            snapshot = page.toSnapshot(newWhileOpen = page.overview?.newCount ?: 0)
+                                .copy(error = snapshot.error)
+                        }
+                    },
+                )
+                publish()
+            }
+        }
         load()
     }
 
@@ -48,9 +69,18 @@ class FeedViewModel @Inject constructor(private val repository: FeedRepository, 
         loadJob = viewModelScope.launch {
             // The server matches new preferences within a minute; ask again until it says the feed is ready.
             repeat(MATCHING_POLLS) {
-                repository.firstPage().fold(
+                val markSeen = !markedSeen
+                val result = if (markSeen) repository.syncAndMarkSeen() else repository.sync()
+                result.fold(
                     onLeft = { error -> snapshot = snapshot.copy(error = error.toUiError()) },
-                    onRight = { page -> snapshot = page.toSnapshot() },
+                    onRight = { page ->
+                        val count = page.overview?.newCount ?: 0
+                        if (markSeen) {
+                            markedSeen = true
+                            newSinceLastSeen = count
+                        }
+                        snapshot = page.toSnapshot(newWhileOpen = if (markSeen) 0 else count)
+                    },
                 )
                 publish()
                 if (snapshot.phase != FeedPhase.Matching || snapshot.error != null) return@launch
@@ -61,10 +91,10 @@ class FeedViewModel @Inject constructor(private val repository: FeedRepository, 
 
     private fun publish() = setState { snapshot.toUiState(clock.instant()) }
 
-    private fun FeedPage.toSnapshot() = FeedSnapshot(
-        phase = if (matching) FeedPhase.Matching else FeedPhase.Ready,
+    private fun FeedPage.toSnapshot(newWhileOpen: Int) = FeedSnapshot(
+        phase = if (isMatching) FeedPhase.Matching else FeedPhase.Ready,
         jobs = items.map { it.toFeedJob(it.score()) },
-        newCount = overview?.newCount ?: 0,
+        newCount = newSinceLastSeen + newWhileOpen,
         totalCount = overview?.totalCount ?: items.size,
         updatedAt = overview?.lastScanAt,
     )

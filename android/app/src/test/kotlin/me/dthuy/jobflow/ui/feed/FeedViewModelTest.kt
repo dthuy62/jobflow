@@ -54,8 +54,57 @@ class FeedViewModelTest {
     }
 
     @Test
+    fun `the cached feed shows before the sync answers, with the matches background syncs found`() =
+        runTest(dispatcher) {
+            val cached = page(
+                item("old"),
+            ).copy(overview = FeedOverview(newCount = 5, totalCount = 1, lastScanAt = null))
+            val repository = FakeFeedRepository(DataSourceError.NetworkUnavailable.left(), cached = cached)
+            val vm = FeedViewModel(repository, clock)
+            runCurrent()
+
+            val state = vm.state.value as FeedUiState.Content
+            assertEquals("old", state.hero.id)
+            assertEquals(Headline.New(5), state.headline)
+            assertTrue(state.banner != null)
+            assertEquals(listOf(FakeFeedRepository.MARK_SEEN), repository.calls)
+        }
+
+    @Test
+    fun `matches found while the feed was matching add to those new at open`() = runTest(dispatcher) {
+        val repository = FakeFeedRepository(
+            page(isMatching = true).withNew(5).right(),
+            page(item("a")).withNew(12).right(),
+        )
+        val vm = FeedViewModel(repository, clock)
+        runCurrent()
+        advanceTimeBy(POLL)
+        runCurrent()
+
+        assertEquals(Headline.New(17), (vm.state.value as FeedUiState.Content).headline)
+        assertEquals(listOf(FakeFeedRepository.MARK_SEEN, FakeFeedRepository.SYNC), repository.calls)
+    }
+
+    @Test
+    fun `a retry after a failed poll keeps the count new at open`() = runTest(dispatcher) {
+        val repository = FakeFeedRepository(
+            page(item("a"), isMatching = true).withNew(5).right(),
+            DataSourceError.NetworkUnavailable.left(),
+            page(item("a")).withNew(0).right(),
+        )
+        val vm = FeedViewModel(repository, clock)
+        runCurrent()
+        advanceTimeBy(POLL)
+        runCurrent()
+        vm.onIntent(FeedIntent.Retry)
+        runCurrent()
+
+        assertEquals(Headline.New(5), (vm.state.value as FeedUiState.Content).headline)
+    }
+
+    @Test
     fun `a matching page polls until the feed is ready`() = runTest(dispatcher) {
-        val repository = FakeFeedRepository(page(matching = true).right(), page(item("a")).right())
+        val repository = FakeFeedRepository(page(isMatching = true).right(), page(item("a")).right())
         val vm = FeedViewModel(repository, clock)
         runCurrent()
         assertEquals(FeedUiState.Matching, vm.state.value)
@@ -64,10 +113,10 @@ class FeedViewModelTest {
         runCurrent()
 
         assertTrue(vm.state.value is FeedUiState.Content)
-        assertEquals(2, repository.calls)
+        assertEquals(2, repository.calls.size)
         advanceTimeBy(POLL * 3)
         runCurrent()
-        assertEquals(2, repository.calls)
+        assertEquals(2, repository.calls.size)
     }
 
     @Test
@@ -106,10 +155,10 @@ class FeedViewModelTest {
         assertEquals(JobScore.Unavailable, item("a", FeedEvaluation(EvaluationStage.FAILED, null)).score())
     }
 
-    private fun page(vararg items: FeedItem, matching: Boolean = false) = FeedPage(
+    private fun page(vararg items: FeedItem, isMatching: Boolean = false) = FeedPage(
         items = items.toList(),
         nextCursor = null,
-        matching = matching,
+        isMatching = isMatching,
         overview = FeedOverview(newCount = items.size, totalCount = items.size, lastScanAt = now.minusSeconds(HOUR)),
     )
 
@@ -130,6 +179,8 @@ class FeedViewModelTest {
         matchedAt = now,
         evaluation = evaluation,
     )
+
+    private fun FeedPage.withNew(count: Int) = copy(overview = overview?.copy(newCount = count))
 
     private companion object {
         const val HOUR = 3_600L

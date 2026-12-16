@@ -19,7 +19,7 @@ class FeedPageMappingTest {
     fun `the contract's feed page maps jobs, evaluations and the overview`() {
         val page = page("feed.valid.json")
 
-        assertFalse(page.matching)
+        assertFalse(page.isMatching)
         assertEquals("7b2273223a36377d", page.nextCursor)
         val first = page.items.first()
         assertEquals("Staff Nurse, Pediatrics", first.job.title)
@@ -34,6 +34,6 @@ class FeedPageMappingTest {
     fun `a matching page says so`() {
         val dto = ApiJson.decodeFromString<FeedPageDto>(contractFixture("feed.empty.json")).copy(state = "matching")
 
-        assert(dto.toDomain().matching)
+        assert(dto.toDomain().isMatching)
     }
 }

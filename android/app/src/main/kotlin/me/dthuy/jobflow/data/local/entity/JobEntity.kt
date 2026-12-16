@@ -22,7 +22,7 @@ data class JobEntity(
     val remotePolicy: String,
     @Embedded(prefix = "salary_") val salary: SalaryEntity?,
     val url: String,
-    val firstSeenAtEpochMillis: Long,
+    val firstSeenAt: Instant,
     val closed: Boolean,
 )
 
@@ -37,7 +37,7 @@ fun JobSummaryDto.toEntity(): JobEntity = JobEntity(
     remotePolicy = remotePolicy,
     salary = salary?.toEntity(),
     url = url,
-    firstSeenAtEpochMillis = Instant.parse(firstSeenAt).toEpochMilli(),
+    firstSeenAt = Instant.parse(firstSeenAt),
     closed = closed,
 )
 
@@ -52,7 +52,7 @@ fun JobEntity.toDomain(): Job = Job(
     remotePolicy = remotePolicy.toWireEnum(JobRemotePolicy::wireValue),
     salary = salary?.toDomain(),
     url = url,
-    firstSeenAt = Instant.ofEpochMilli(firstSeenAtEpochMillis),
+    firstSeenAt = firstSeenAt,
     closed = closed,
 )
 

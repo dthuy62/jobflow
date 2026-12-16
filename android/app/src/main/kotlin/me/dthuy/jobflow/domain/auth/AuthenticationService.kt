@@ -28,6 +28,9 @@ interface AuthenticationService {
 sealed interface Session {
     val isSignedIn: Boolean get() = false
 
+    /** Whose data the app shows; null until someone is signed in. */
+    val userId: UserId? get() = null
+
     /** Not read from the device yet. */
     data object Unknown : Session
 
@@ -37,11 +40,11 @@ sealed interface Session {
      */
     data class SignedOut(val canStartGuest: Boolean, val expired: Boolean = false) : Session
 
-    data class Guest(val userId: UserId) : Session {
+    data class Guest(override val userId: UserId) : Session {
         override val isSignedIn: Boolean get() = true
     }
 
-    data class Member(val userId: UserId) : Session {
+    data class Member(override val userId: UserId) : Session {
         override val isSignedIn: Boolean get() = true
     }
 }

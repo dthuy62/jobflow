@@ -6,12 +6,14 @@ import androidx.room3.Room
 import androidx.room3.useReaderConnection
 import androidx.room3.useWriterConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import java.time.Instant
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import me.dthuy.jobflow.core.network.ApiJson
 import me.dthuy.jobflow.data.local.dao.FeedDao
 import me.dthuy.jobflow.data.local.entity.FeedItemEntity
 import me.dthuy.jobflow.data.local.entity.FeedItemWithJob
+import me.dthuy.jobflow.data.local.entity.FeedOverviewEntity
 import me.dthuy.jobflow.data.local.entity.JobEntity
 import me.dthuy.jobflow.data.local.entity.toDomain
 import me.dthuy.jobflow.data.local.entity.toEntity
@@ -126,6 +128,22 @@ class FeedDaoTest {
         assertEquals("New", dao.observeFeed("user_a").first().single().job.title)
     }
 
+    @Test
+    fun `a saved feed reads back with its overview`() = runTest {
+        dao.saveFeed("user_a", listOf(entry("user_a", "job_1", 0)), overview("user_a", 3))
+
+        assertEquals(listOf("job_1"), dao.observeFeed("user_a").first().map { it.item.jobId })
+        assertEquals(3, dao.observeOverview("user_a").first()?.newCount)
+    }
+
+    private fun overview(user: String, newCount: Int) = FeedOverviewEntity(
+        ownerUserId = user,
+        newCount = newCount,
+        totalCount = 1,
+        lastScanAt = null,
+        isMatching = false,
+    )
+
     private suspend fun jobIds(): List<String> = database.useReaderConnection { connection ->
         connection.usePrepared("SELECT jobId FROM job ORDER BY jobId") { statement ->
             buildList { while (statement.step()) add(statement.getText(0)) }
@@ -139,7 +157,7 @@ class FeedDaoTest {
             position = position,
             reasons = listOf("Matches your role"),
             trackerStatus = null,
-            matchedAtEpochMillis = 1L,
+            matchedAt = Instant.ofEpochMilli(1),
         ),
         job = JobEntity(
             jobId = jobId,
@@ -149,7 +167,7 @@ class FeedDaoTest {
             remotePolicy = "onsite",
             salary = null,
             url = "https://jobs.example.com/$jobId",
-            firstSeenAtEpochMillis = 1L,
+            firstSeenAt = Instant.ofEpochMilli(1),
             closed = false,
         ),
     )

@@ -22,6 +22,8 @@ googleServices = "4.5.0"
 credentials = "1.6.0"
 googleid = "1.2.1"
 room3 = "3.0.3"
+work = "2.12.0"
+androidxHilt = "1.4.0"
 datastore = "1.3.0"
 sqlite = "2.7.1"
 timber = "5.0.1"
@@ -73,6 +75,10 @@ googleid = { module = "com.google.android.libraries.identity.googleid:googleid",
 androidx-datastore-preferences = { module = "androidx.datastore:datastore-preferences", version.ref = "datastore" }
 
 # --- Room
+androidx-work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
+androidx-work-testing = { module = "androidx.work:work-testing", version.ref = "work" }
+androidx-hilt-work = { module = "androidx.hilt:hilt-work", version.ref = "androidxHilt" }
+androidx-hilt-compiler = { module = "androidx.hilt:hilt-compiler", version.ref = "androidxHilt" }
 androidx-room3-runtime = { module = "androidx.room3:room3-runtime", version.ref = "room3" }
 androidx-room3-compiler = { module = "androidx.room3:room3-compiler", version.ref = "room3" }
 androidx-sqlite-bundled-jvm = { module = "androidx.sqlite:sqlite-bundled-jvm", version.ref = "sqlite" }

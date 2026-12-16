@@ -12,11 +12,13 @@ import me.dthuy.jobflow.domain.model.FeedOverview
 import me.dthuy.jobflow.domain.model.FeedPage
 import me.dthuy.jobflow.domain.model.TrackerStatus
 
+/** An unknown state from a newer server reads as ready: the items are what it has. */
+val FeedPageDto.isMatching: Boolean get() = state == "matching"
+
 fun FeedPageDto.toDomain(): FeedPage = FeedPage(
     items = items.map { it.toDomain() },
     nextCursor = nextCursor,
-    // An unknown state from a newer server reads as ready: the items are what it has.
-    matching = state == "matching",
+    isMatching = isMatching,
     overview = overview?.let {
         FeedOverview(
             newCount = it.newCount.toInt(),
