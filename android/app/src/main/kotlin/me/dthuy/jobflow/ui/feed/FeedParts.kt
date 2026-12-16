@@ -135,6 +135,7 @@ internal fun JobRow(
             JobScore.Evaluating -> Evaluating()
             JobScore.NotScored -> EvaluateButton(job.title, onEvaluate, retry = false)
             is JobScore.Failed -> EvaluateButton(job.title, onEvaluate, retry = true)
+            JobScore.Unavailable -> Unit
         }
     }
 }

@@ -22,6 +22,8 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import me.dthuy.jobflow.ui.auth.AuthKind
 import me.dthuy.jobflow.ui.auth.AuthState
 import me.dthuy.jobflow.ui.auth.AuthViewModel
+import me.dthuy.jobflow.ui.feed.FeedRoute
+import me.dthuy.jobflow.ui.feed.FeedScreen
 import me.dthuy.jobflow.ui.getstarted.OnboardingGate
 import me.dthuy.jobflow.ui.home.HomeRoute
 import me.dthuy.jobflow.ui.home.HomeScreen
@@ -71,7 +73,7 @@ fun AppNavigation(authViewModel: AuthViewModel = hiltViewModel()) {
  */
 @Composable
 private fun MainTabs() {
-    val backStack = rememberNavBackStack(HomeRoute)
+    val backStack = rememberNavBackStack(FeedRoute)
     val selectTab: (TopLevelTab) -> Unit = { tab ->
         backStack.clear()
         backStack.addAll(topLevelStack(tab.route))
@@ -106,6 +108,14 @@ private fun MainTabs() {
             ),
             entryProvider =
             entryProvider {
+                entry<FeedRoute> {
+                    FeedScreen(
+                        contentPadding = innerPadding,
+                        // shortcut: no job detail or preferences editor yet; rows and the empty state go nowhere.
+                        onOpenJob = {},
+                        onEditPreferences = {},
+                    )
+                }
                 entry<HomeRoute> {
                     HomeScreen(
                         contentPadding = innerPadding,

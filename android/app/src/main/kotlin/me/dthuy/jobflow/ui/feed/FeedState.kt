@@ -96,6 +96,9 @@ sealed interface JobScore {
 
     /** The last evaluation failed; [message] is the API's `failureMessage`, shown on the row with a retry. */
     data class Failed(val message: String) : JobScore
+
+    /** No evaluation and none can be asked for yet: the row shows no score and no button. */
+    data object Unavailable : JobScore
 }
 
 /** The score as the owner thinks of it: out of 5, one decimal, rounded half up ("82" is "4.1"). */
@@ -108,6 +111,9 @@ private const val TENTHS = 10
 
 sealed interface FeedIntent : UiIntent {
     data object Retry : FeedIntent
+
+    /** A minute passed while the screen is visible, so "Updated 2 hours ago" moves on. */
+    data object Tick : FeedIntent
 
     /** Open the sign-in sheet, which the ViewModel shows as state (spec: "Sign-in needed"). */
     data object SignIn : FeedIntent

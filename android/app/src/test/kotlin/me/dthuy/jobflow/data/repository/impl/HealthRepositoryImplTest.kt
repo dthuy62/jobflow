@@ -16,6 +16,7 @@ import me.dthuy.jobflow.core.common.Either
 import me.dthuy.jobflow.core.common.getOrNull
 import me.dthuy.jobflow.core.network.ApiJson
 import me.dthuy.jobflow.data.remote.JobFlowApi
+import me.dthuy.jobflow.data.remote.dto.FeedPageDto
 import me.dthuy.jobflow.data.remote.dto.HealthDto
 import me.dthuy.jobflow.data.remote.dto.PreferencesDto
 import me.dthuy.jobflow.domain.model.HealthStatus
@@ -195,6 +196,8 @@ class HealthRepositoryImplTest {
         override suspend fun getPreferences(): PreferencesDto = error("not used")
 
         override suspend fun putPreferences(preferences: PreferencesDto): PreferencesDto = error("not used")
+
+        override suspend fun getFeed(cursor: String?): FeedPageDto = error("not used")
     }
 
     private fun httpError(status: Int, body: String): Response<HealthDto> =
