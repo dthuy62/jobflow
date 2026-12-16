@@ -1,9 +1,9 @@
 package me.dthuy.jobflow.ui.components
 
 import android.os.Build
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,11 +17,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -36,6 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import me.dthuy.jobflow.ui.theme.MaxContentWidth
 import me.dthuy.jobflow.ui.theme.Spacing
 import me.dthuy.jobflow.ui.theme.adaptiveContentWidth
 
@@ -57,7 +63,7 @@ fun JobFlowPage(
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val handOff = with(LocalDensity.current) { HAND_OFF.toPx() }
     val scroll = rememberScrollState()
-    val progress = { scroll.handOffProgress(handOff) }
+    val progress = { handOffProgress(scroll.value.toFloat(), handOff) }
     Box(modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -71,28 +77,83 @@ fun JobFlowPage(
                 ),
             verticalArrangement = Arrangement.spacedBy(Spacing.ms),
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .semantics { heading() }
-                    .graphicsLayer {
-                        val p = progress()
-                        alpha = 1f - p
-                        renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && p > 0f) {
-                            BlurEffect((MAX_BLUR * p).toPx(), (MAX_BLUR * p).toPx())
-                        } else {
-                            null
-                        }
-                    },
-            )
+            LargeTitle(title, progress)
             content()
             Spacer(Modifier.height(contentPadding.calculateBottomPadding() + Spacing.md))
         }
         PinnedBar(title = title, statusBar = statusBar, progress = progress)
     }
+}
+
+/**
+ * [JobFlowPage] over a [LazyColumn], for long or unbounded lists: the same large title, hand-off and scroll edge.
+ * The large title is the list's first item, so progress comes from [state] and is still read only in the draw phase.
+ * [itemSpacing] is the gap between items; a list of rows uses 8 and pads its headers. On wide windows the side
+ * padding grows instead of the list narrowing, so the whole width still scrolls.
+ */
+@Composable
+fun JobFlowListPage(
+    title: String,
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+    state: LazyListState = rememberLazyListState(),
+    itemSpacing: Dp = Spacing.ms,
+    content: LazyListScope.() -> Unit,
+) {
+    val layoutDirection = LocalLayoutDirection.current
+    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val handOff = with(LocalDensity.current) { HAND_OFF.toPx() }
+    // Once the title item has left, the hand-off is done. Called only from draw lambdas, so scrolling never recomposes.
+    val progress = remember(state, handOff) {
+        {
+            if (state.firstVisibleItemIndex > 0) {
+                1f
+            } else {
+                handOffProgress(state.firstVisibleItemScrollOffset.toFloat(), handOff)
+            }
+        }
+    }
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        // The same insets as JobFlowPage: the capped content width centred, then the scaffold's and page padding.
+        val centring = ((maxWidth - MaxContentWidth) / 2).coerceAtLeast(0.dp)
+        LazyColumn(
+            state = state,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = centring + contentPadding.calculateStartPadding(layoutDirection) + Spacing.md,
+                top = statusBar + BAR_HEIGHT,
+                end = centring + contentPadding.calculateEndPadding(layoutDirection) + Spacing.md,
+                bottom = contentPadding.calculateBottomPadding() + Spacing.md,
+            ),
+            verticalArrangement = Arrangement.spacedBy(itemSpacing),
+        ) {
+            item(key = PageItem.Title, contentType = PageItem.Title) { LargeTitle(title, progress) }
+            content()
+        }
+        PinnedBar(title = title, statusBar = statusBar, progress = progress)
+    }
+}
+
+/** The page's heading: it blurs out and fades as [progress] goes to 1. Read in the draw phase only. */
+@Composable
+private fun LargeTitle(title: String, progress: () -> Float) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.headlineMedium,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .semantics { heading() }
+            .graphicsLayer {
+                val p = progress()
+                alpha = 1f - p
+                renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && p > 0f) {
+                    BlurEffect((MAX_BLUR * p).toPx(), (MAX_BLUR * p).toPx())
+                } else {
+                    null
+                }
+            },
+    )
 }
 
 @Composable
@@ -136,8 +197,11 @@ private fun PinnedBar(title: String, statusBar: Dp, progress: () -> Float) {
     }
 }
 
-/** 0 while the large title is clear of the bar, 1 once it has scrolled under it. */
-private fun ScrollState.handOffProgress(range: Float): Float = ((value - range) / range).coerceIn(0f, 1f)
+/** 0 while the large title is clear of the bar, 1 once it has scrolled [scrolled] px under it. */
+private fun handOffProgress(scrolled: Float, range: Float): Float = ((scrolled - range) / range).coerceIn(0f, 1f)
+
+/** The list page's own item, ahead of the caller's; an enum key cannot clash with a caller's string key. */
+private enum class PageItem { Title, }
 
 private val BAR_HEIGHT = 48.dp
 private val EDGE_FADE = 24.dp

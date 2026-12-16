@@ -175,4 +175,35 @@
         <item quantity="one">%1$d job fits you</item>
         <item quantity="other">%1$d jobs fit you</item>
     </plurals>
+    <!-- Job feed -->
+    <string name="feed_title">Jobs</string>
+    <plurals name="feed_headline_new">
+        <item quantity="one">%1$d new job fits you</item>
+        <item quantity="other">%1$d new jobs fit you</item>
+    </plurals>
+    <plurals name="feed_headline_total">
+        <item quantity="one">%1$d job fits you</item>
+        <item quantity="other">%1$d jobs fit you</item>
+    </plurals>
+    <string name="feed_updated">Updated %1$s</string>
+    <string name="feed_just_now">just now</string>
+    <string name="feed_latest">Latest</string>
+    <string name="feed_company_place">%1$s · %2$s</string>
+    <string name="feed_remote">Remote</string>
+    <string name="feed_hybrid">Hybrid</string>
+    <string name="feed_onsite">On site</string>
+    <string name="feed_score">%1$s / 5</string>
+    <string name="feed_score_description">Score %1$s out of 5</string>
+    <string name="feed_evaluate">Score</string>
+    <string name="feed_evaluate_description">Score %1$s with AI</string>
+    <string name="feed_evaluating">Scoring with AI</string>
+    <string name="feed_loading">Loading jobs</string>
+    <string name="feed_matching_title">Finding jobs for you</string>
+    <string name="feed_matching_body">Matching jobs to what you want. This can take a minute, and the feed fills in on its own.</string>
+    <string name="feed_empty_title">No matching jobs yet</string>
+    <string name="feed_empty_body">Nothing fits what you asked for right now. Loosen a filter, such as place or salary, to see more.</string>
+    <string name="feed_edit_preferences">Edit what you want</string>
+    <string name="feed_retry">Try again</string>
+    <string name="feed_sign_in">Sign in</string>
+    <string name="feed_error_title">Could not load jobs</string>
 </resources>

@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -65,27 +66,34 @@ fun JobFlowPanel(
     }
 }
 
-/** One row-sized card: radius 16, padding 12, the panel's shadow. Inside it, nested shapes use 16 − 12 = 4. */
+/**
+ * One row-sized card: radius 16, padding 12, the panel's shadow. Inside it, nested shapes use 16 − 12 = 4. With
+ * [onClick] the whole card is one button and its ripple keeps the card's shape.
+ */
 @Composable
 fun JobFlowRowCard(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surface,
+    contentPadding: PaddingValues = PaddingValues(Spacing.ms),
+    onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = MaterialTheme.shapes.large
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .dropShadow(shape, PanelContactShadow)
-            .dropShadow(shape, PanelAmbientShadow),
-        shape = shape,
-        color = containerColor,
-    ) {
+    val cardModifier = modifier
+        .fillMaxWidth()
+        .dropShadow(shape, PanelContactShadow)
+        .dropShadow(shape, PanelAmbientShadow)
+    val body = @Composable {
         Column(
-            modifier = Modifier.padding(Spacing.ms),
+            modifier = Modifier.padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             content = content,
         )
+    }
+    if (onClick == null) {
+        Surface(modifier = cardModifier, shape = shape, color = containerColor, content = body)
+    } else {
+        Surface(onClick = onClick, modifier = cardModifier, shape = shape, color = containerColor, content = body)
     }
 }
 
