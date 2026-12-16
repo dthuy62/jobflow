@@ -54,6 +54,23 @@ class FeedViewModelTest {
     }
 
     @Test
+    fun `the cached feed shows before the sync answers, with the matches background syncs found`() =
+        runTest(dispatcher) {
+            val cached = page(
+                item("old"),
+            ).copy(overview = FeedOverview(newCount = 5, totalCount = 1, lastScanAt = null))
+            val repository = FakeFeedRepository(DataSourceError.NetworkUnavailable.left(), cached = cached)
+            val vm = FeedViewModel(repository, clock)
+            runCurrent()
+
+            val state = vm.state.value as FeedUiState.Content
+            assertEquals("old", state.hero.id)
+            assertEquals(Headline.New(5), state.headline)
+            assertTrue(state.banner != null)
+            assertEquals(true, repository.lastSeen)
+        }
+
+    @Test
     fun `a matching page polls until the feed is ready`() = runTest(dispatcher) {
         val repository = FakeFeedRepository(page(matching = true).right(), page(item("a")).right())
         val vm = FeedViewModel(repository, clock)

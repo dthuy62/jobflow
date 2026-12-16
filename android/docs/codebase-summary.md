@@ -18,14 +18,15 @@ done with `mobile-app-config`.
 | `data/remote/dto`           | `@Serializable` API DTOs and their `toDomain()` mappers             | domain rules                           |
 | `data/local`                | Room 3: `JobFlowDatabase`, `StringListConverter`         | UI types and domain rules |
 | `data/local/dao`            | `FeedDao`                                                                | UI types and domain rules |
-| `data/local/entity`         | `JobEntity`, `FeedItemEntity` and their `toEntity()`/`toDomain()` mappers | UI types and domain rules |
-| `data/repository/impl`      | port implementations (`HealthRepositoryImpl`)                           | UI types                               |
+| `data/local/entity`         | `JobEntity`, `FeedItemEntity`, `FeedOverviewEntity` and their `toEntity()`/`toDomain()` mappers | UI types and domain rules |
+| `data/repository/impl`      | port implementations (`HealthRepositoryImpl`, `FeedRepositoryImpl`: cached feed, sync) | UI types                               |
+| `data/sync`                 | `FeedSyncWorker`: WorkManager syncs the feed cache at most every 3 hours | UI types                               |
 | `di`                        | Hilt modules: `NetworkModule`, `DatabaseModule`, `RepositoryModule`, `AuthModule`, `AuthFirebaseModule`, `CoroutinesModule`, `TimeModule` | business logic             |
 | `navigation`                | `NavGraph.kt` (the only file that knows every feature), `TopLevelTab`, bottom bar | feature logic            |
 | `ui/<feature>`              | Screen, ViewModel, Route, Contract                                      | imports from `data/` or other features |
 | `ui/theme`, `ui/components`, `ui/health`, `ui/auth` | shared UI: `AppTheme`, `Spacing`, soft components, `toUiError`, health cards, `AuthViewModel`, Google's sheet | feature-specific state  |
 
-Root files: `MainApplication` (Hilt entry) and `MainActivity` (applies the light `AppTheme`, hosts `AppNavigation`).
+Root files: `MainApplication` (Hilt entry, WorkManager's Hilt worker factory, schedules the feed sync) and `MainActivity` (applies the light `AppTheme`, hosts `AppNavigation`).
 There is no theme choice yet: the soft palette is light-only until a dark palette exists.
 
 ## Features

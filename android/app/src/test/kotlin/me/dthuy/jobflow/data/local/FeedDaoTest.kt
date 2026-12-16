@@ -12,6 +12,7 @@ import me.dthuy.jobflow.core.network.ApiJson
 import me.dthuy.jobflow.data.local.dao.FeedDao
 import me.dthuy.jobflow.data.local.entity.FeedItemEntity
 import me.dthuy.jobflow.data.local.entity.FeedItemWithJob
+import me.dthuy.jobflow.data.local.entity.FeedOverviewEntity
 import me.dthuy.jobflow.data.local.entity.JobEntity
 import me.dthuy.jobflow.data.local.entity.toDomain
 import me.dthuy.jobflow.data.local.entity.toEntity
@@ -125,6 +126,30 @@ class FeedDaoTest {
 
         assertEquals("New", dao.observeFeed("user_a").first().single().job.title)
     }
+
+    @Test
+    fun `background syncs add up unseen matches and a seen sync returns them all and starts again`() = runTest {
+        assertEquals(
+            2,
+            dao.saveFeed("user_a", listOf(entry("user_a", "job_1", 0)), overview("user_a", 2), seen = false),
+        )
+        assertEquals(
+            5,
+            dao.saveFeed("user_a", listOf(entry("user_a", "job_1", 0)), overview("user_a", 3), seen = false),
+        )
+        assertEquals(5, dao.observeOverview("user_a").first()?.newCount)
+
+        assertEquals(6, dao.saveFeed("user_a", listOf(entry("user_a", "job_1", 0)), overview("user_a", 1), seen = true))
+        assertEquals(0, dao.observeOverview("user_a").first()?.newCount)
+    }
+
+    private fun overview(user: String, newCount: Int) = FeedOverviewEntity(
+        ownerUserId = user,
+        newCount = newCount,
+        totalCount = 1,
+        lastScanAtEpochMillis = null,
+        matching = false,
+    )
 
     private suspend fun jobIds(): List<String> = database.useReaderConnection { connection ->
         connection.usePrepared("SELECT jobId FROM job ORDER BY jobId") { statement ->
