@@ -13,14 +13,17 @@ import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import java.util.concurrent.TimeUnit
+import me.dthuy.jobflow.BuildConfig
 import me.dthuy.jobflow.core.common.DataSourceError
 import me.dthuy.jobflow.core.common.fold
 import me.dthuy.jobflow.domain.repository.FeedRepository
+import timber.log.Timber
 
 /**
  * Refreshes the cached feed in the background, so the Job tab opens on recent matches. The server scans and matches;
  * this only downloads what it found. WorkManager picks the moment (Doze and standby buckets can delay a run), so
- * [SYNC_HOURS] is a minimum gap, not a clock time.
+ * the interval is a minimum gap, not a clock time. Watch runs in logcat (tag `FeedSync`) or in Android Studio's
+ * App Inspection, Background Task Inspector.
  */
 @HiltWorker
 class FeedSyncWorker @AssistedInject constructor(
@@ -30,6 +33,7 @@ class FeedSyncWorker @AssistedInject constructor(
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = feed.sync(seen = false).fold(
         onLeft = { error ->
+            Timber.tag(TAG).i("Sync failed (attempt %d): %s", runAttemptCount, error)
             when (error) {
                 // Passing failures: WorkManager retries with backoff inside this period.
                 DataSourceError.NetworkUnavailable, DataSourceError.ServerUnavailable,
@@ -39,17 +43,23 @@ class FeedSyncWorker @AssistedInject constructor(
                 else -> Result.failure()
             }
         },
-        onRight = { Result.success() },
+        onRight = { page ->
+            Timber.tag(TAG).i("Synced %d jobs, %d unseen", page.items.size, page.overview?.newCount ?: 0)
+            Result.success()
+        },
     )
 
     companion object {
         private const val NAME = "feed-sync"
-        private const val SYNC_HOURS = 3L
+        private const val TAG = "FeedSync"
+
+        // Debug builds use WorkManager's shortest period, 15 minutes, so a run can be watched while testing.
+        private val SYNC_MINUTES = if (BuildConfig.DEBUG) 15L else 3 * 60L
         private const val MAX_RETRIES = 3
 
-        /** Schedules the sync once per install; calling it again keeps the existing schedule. */
+        /** Schedules the sync once per install; calling it again keeps the schedule and its next run time. */
         fun schedule(workManager: WorkManager) {
-            val request = PeriodicWorkRequestBuilder<FeedSyncWorker>(SYNC_HOURS, TimeUnit.HOURS)
+            val request = PeriodicWorkRequestBuilder<FeedSyncWorker>(SYNC_MINUTES, TimeUnit.MINUTES)
                 .setConstraints(
                     Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -58,7 +68,8 @@ class FeedSyncWorker @AssistedInject constructor(
                 )
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_MINUTES, TimeUnit.MINUTES)
                 .build()
-            workManager.enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.KEEP, request)
+            // UPDATE keeps the next run time but applies a changed interval or constraints from a new app version.
+            workManager.enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
         }
 
         private const val BACKOFF_MINUTES = 10L

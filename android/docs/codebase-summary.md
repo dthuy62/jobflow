@@ -20,7 +20,7 @@ done with `mobile-app-config`.
 | `data/local/dao`            | `FeedDao`                                                                | UI types and domain rules |
 | `data/local/entity`         | `JobEntity`, `FeedItemEntity`, `FeedOverviewEntity` and their `toEntity()`/`toDomain()` mappers | UI types and domain rules |
 | `data/repository/impl`      | port implementations (`HealthRepositoryImpl`, `FeedRepositoryImpl`: cached feed, sync) | UI types                               |
-| `data/sync`                 | `FeedSyncWorker`: WorkManager syncs the feed cache at most every 3 hours | UI types                               |
+| `data/sync`                 | `FeedSyncWorker`: WorkManager syncs the feed cache at most every 3 hours (15 minutes in debug) | UI types                               |
 | `di`                        | Hilt modules: `NetworkModule`, `DatabaseModule`, `RepositoryModule`, `AuthModule`, `AuthFirebaseModule`, `CoroutinesModule`, `TimeModule` | business logic             |
 | `navigation`                | `NavGraph.kt` (the only file that knows every feature), `TopLevelTab`, bottom bar | feature logic            |
 | `ui/<feature>`              | Screen, ViewModel, Route, Contract                                      | imports from `data/` or other features |
