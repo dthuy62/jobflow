@@ -22,11 +22,11 @@ class FeedSyncWorkerTest {
     private val page = FeedPage(items = emptyList(), nextCursor = null, matching = false, overview = null)
 
     @Test
-    fun `a sync stores the feed as unseen`() = runTest {
+    fun `a background sync leaves the new count running`() = runTest {
         val repository = FakeFeedRepository(page.right())
 
         assertEquals(ListenableWorker.Result.success(), run(repository))
-        assertEquals(false, repository.lastSeen)
+        assertEquals(listOf(FakeFeedRepository.SYNC), repository.calls)
     }
 
     @Test

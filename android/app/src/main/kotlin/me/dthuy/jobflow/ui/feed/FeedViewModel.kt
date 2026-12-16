@@ -26,9 +26,10 @@ class FeedViewModel @Inject constructor(private val repository: FeedRepository, 
     private var snapshot = FeedSnapshot()
     private var loadJob: Job? = null
 
-    // The unseen count this visit shows: what background syncs left, then everything the opening sync reports. The
-    // cache itself drops to zero once the screen has synced, so it is not read again.
-    private var shownNewCount: Int? = null
+    // "New" means new since the user's previous visit. The first successful sync of this visit marks the feed seen and
+    // reports that count; after it the server (and so the cache) counts only what arrived during this visit.
+    private var seenThisVisit = false
+    private var newAtOpen = 0
 
     init {
         viewModelScope.launch {
@@ -37,9 +38,9 @@ class FeedViewModel @Inject constructor(private val repository: FeedRepository, 
                     onLeft = { error -> snapshot = snapshot.copy(error = error.toUiError()) },
                     onRight = { page ->
                         if (page != null) {
-                            if (shownNewCount == null) shownNewCount = page.overview?.newCount ?: 0
                             // A cache update keeps a failed sync's banner; only a sync clears it.
-                            snapshot = page.toSnapshot().copy(error = snapshot.error)
+                            snapshot = page.toSnapshot(newSinceSeen = page.overview?.newCount ?: 0)
+                                .copy(error = snapshot.error)
                         }
                     },
                 )
@@ -68,11 +69,17 @@ class FeedViewModel @Inject constructor(private val repository: FeedRepository, 
         loadJob = viewModelScope.launch {
             // The server matches new preferences within a minute; ask again until it says the feed is ready.
             repeat(MATCHING_POLLS) {
-                repository.sync(seen = true).fold(
+                val marking = !seenThisVisit
+                val result = if (marking) repository.syncAndMarkSeen() else repository.sync()
+                result.fold(
                     onLeft = { error -> snapshot = snapshot.copy(error = error.toUiError()) },
                     onRight = { page ->
-                        shownNewCount = page.overview?.newCount ?: 0
-                        snapshot = page.toSnapshot()
+                        val count = page.overview?.newCount ?: 0
+                        if (marking) {
+                            seenThisVisit = true
+                            newAtOpen = count
+                        }
+                        snapshot = page.toSnapshot(newSinceSeen = if (marking) 0 else count)
                     },
                 )
                 publish()
@@ -84,10 +91,10 @@ class FeedViewModel @Inject constructor(private val repository: FeedRepository, 
 
     private fun publish() = setState { snapshot.toUiState(clock.instant()) }
 
-    private fun FeedPage.toSnapshot() = FeedSnapshot(
+    private fun FeedPage.toSnapshot(newSinceSeen: Int) = FeedSnapshot(
         phase = if (matching) FeedPhase.Matching else FeedPhase.Ready,
         jobs = items.map { it.toFeedJob(it.score()) },
-        newCount = shownNewCount ?: overview?.newCount ?: 0,
+        newCount = newAtOpen + newSinceSeen,
         totalCount = overview?.totalCount ?: items.size,
         updatedAt = overview?.lastScanAt,
     )

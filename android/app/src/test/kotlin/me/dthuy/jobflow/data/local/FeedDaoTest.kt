@@ -128,19 +128,11 @@ class FeedDaoTest {
     }
 
     @Test
-    fun `background syncs add up unseen matches and a seen sync returns them all and starts again`() = runTest {
-        assertEquals(
-            2,
-            dao.saveFeed("user_a", listOf(entry("user_a", "job_1", 0)), overview("user_a", 2), seen = false),
-        )
-        assertEquals(
-            5,
-            dao.saveFeed("user_a", listOf(entry("user_a", "job_1", 0)), overview("user_a", 3), seen = false),
-        )
-        assertEquals(5, dao.observeOverview("user_a").first()?.newCount)
+    fun `a saved feed reads back with its overview`() = runTest {
+        dao.saveFeed("user_a", listOf(entry("user_a", "job_1", 0)), overview("user_a", 3))
 
-        assertEquals(6, dao.saveFeed("user_a", listOf(entry("user_a", "job_1", 0)), overview("user_a", 1), seen = true))
-        assertEquals(0, dao.observeOverview("user_a").first()?.newCount)
+        assertEquals(listOf("job_1"), dao.observeFeed("user_a").first().map { it.item.jobId })
+        assertEquals(3, dao.observeOverview("user_a").first()?.newCount)
     }
 
     private fun overview(user: String, newCount: Int) = FeedOverviewEntity(

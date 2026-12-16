@@ -10,10 +10,12 @@ interface FeedRepository {
     /** The cached first page, or null before the first sync and while signed out. Emits again after each sync. */
     fun cachedFeed(): Flow<Either<DataSourceError, FeedPage?>>
 
+    /** Fetches the first page and caches it, leaving the server's "new since last seen" count running. */
+    suspend fun sync(): Either<DataSourceError, FeedPage>
+
     /**
-     * Fetches the first page and caches it. The server resets its new-match count on every fetch, so the cache adds it
-     * up: a background sync passes [seen] false and keeps counting; the screen passes true, gets every unseen match in
-     * the returned page's count and starts the stored count again at zero.
+     * Fetches the first page as the user opens the feed. The returned page counts what is new since their last visit;
+     * the server then starts counting again, so the cached count drops to zero.
      */
-    suspend fun sync(seen: Boolean): Either<DataSourceError, FeedPage>
+    suspend fun syncAndMarkSeen(): Either<DataSourceError, FeedPage>
 }

@@ -67,8 +67,40 @@ class FeedViewModelTest {
             assertEquals("old", state.hero.id)
             assertEquals(Headline.New(5), state.headline)
             assertTrue(state.banner != null)
-            assertEquals(true, repository.lastSeen)
+            assertEquals(listOf(FakeFeedRepository.MARK_SEEN), repository.calls)
         }
+
+    @Test
+    fun `matches found while the feed was matching add to those new at open`() = runTest(dispatcher) {
+        val repository = FakeFeedRepository(
+            page(matching = true).withNew(5).right(),
+            page(item("a")).withNew(12).right(),
+        )
+        val vm = FeedViewModel(repository, clock)
+        runCurrent()
+        advanceTimeBy(POLL)
+        runCurrent()
+
+        assertEquals(Headline.New(17), (vm.state.value as FeedUiState.Content).headline)
+        assertEquals(listOf(FakeFeedRepository.MARK_SEEN, FakeFeedRepository.SYNC), repository.calls)
+    }
+
+    @Test
+    fun `a retry after a failed poll keeps the count new at open`() = runTest(dispatcher) {
+        val repository = FakeFeedRepository(
+            page(item("a"), matching = true).withNew(5).right(),
+            DataSourceError.NetworkUnavailable.left(),
+            page(item("a")).withNew(0).right(),
+        )
+        val vm = FeedViewModel(repository, clock)
+        runCurrent()
+        advanceTimeBy(POLL)
+        runCurrent()
+        vm.onIntent(FeedIntent.Retry)
+        runCurrent()
+
+        assertEquals(Headline.New(5), (vm.state.value as FeedUiState.Content).headline)
+    }
 
     @Test
     fun `a matching page polls until the feed is ready`() = runTest(dispatcher) {
@@ -81,10 +113,10 @@ class FeedViewModelTest {
         runCurrent()
 
         assertTrue(vm.state.value is FeedUiState.Content)
-        assertEquals(2, repository.calls)
+        assertEquals(2, repository.calls.size)
         advanceTimeBy(POLL * 3)
         runCurrent()
-        assertEquals(2, repository.calls)
+        assertEquals(2, repository.calls.size)
     }
 
     @Test
@@ -147,6 +179,8 @@ class FeedViewModelTest {
         matchedAt = now,
         evaluation = evaluation,
     )
+
+    private fun FeedPage.withNew(count: Int) = copy(overview = overview?.copy(newCount = count))
 
     private companion object {
         const val HOUR = 3_600L

@@ -197,7 +197,7 @@ class HealthRepositoryImplTest {
 
         override suspend fun putPreferences(preferences: PreferencesDto): PreferencesDto = error("not used")
 
-        override suspend fun getFeed(cursor: String?): FeedPageDto = error("not used")
+        override suspend fun getFeed(cursor: String?, seen: Boolean?): FeedPageDto = error("not used")
     }
 
     private fun httpError(status: Int, body: String): Response<HealthDto> =

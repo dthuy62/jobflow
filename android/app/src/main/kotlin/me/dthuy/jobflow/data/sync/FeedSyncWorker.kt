@@ -31,7 +31,7 @@ class FeedSyncWorker @AssistedInject constructor(
     @Assisted params: WorkerParameters,
     private val feed: FeedRepository,
 ) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result = feed.sync(seen = false).fold(
+    override suspend fun doWork(): Result = feed.sync().fold(
         onLeft = { error ->
             Timber.tag(TAG).i("Sync failed (attempt %d): %s", runAttemptCount, error)
             when (error) {
@@ -56,6 +56,7 @@ class FeedSyncWorker @AssistedInject constructor(
         // Debug builds use WorkManager's shortest period, 15 minutes, so a run can be watched while testing.
         private val SYNC_MINUTES = if (BuildConfig.DEBUG) 15L else 3 * 60L
         private const val MAX_RETRIES = 3
+        private const val BACKOFF_MINUTES = 10L
 
         /** Schedules the sync once per install; calling it again keeps the schedule and its next run time. */
         fun schedule(workManager: WorkManager) {
@@ -71,7 +72,5 @@ class FeedSyncWorker @AssistedInject constructor(
             // UPDATE keeps the next run time but applies a changed interval or constraints from a new app version.
             workManager.enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
         }
-
-        private const val BACKOFF_MINUTES = 10L
     }
 }

@@ -1,6 +1,5 @@
 package me.dthuy.jobflow.data.repository.impl
 
-import java.time.Instant
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -16,13 +15,13 @@ import me.dthuy.jobflow.core.common.flatMap
 import me.dthuy.jobflow.core.common.left
 import me.dthuy.jobflow.core.network.ApiErrorMapper
 import me.dthuy.jobflow.data.local.dao.FeedDao
-import me.dthuy.jobflow.data.local.entity.FeedOverviewEntity
 import me.dthuy.jobflow.data.local.entity.toDomain
 import me.dthuy.jobflow.data.local.entity.toEntity
+import me.dthuy.jobflow.data.local.entity.toOverviewEntity
 import me.dthuy.jobflow.data.remote.JobFlowApi
+import me.dthuy.jobflow.data.remote.dto.toDomain
 import me.dthuy.jobflow.domain.auth.AuthenticationService
 import me.dthuy.jobflow.domain.auth.Session
-import me.dthuy.jobflow.domain.model.FeedOverview
 import me.dthuy.jobflow.domain.model.FeedPage
 import me.dthuy.jobflow.domain.repository.FeedRepository
 
@@ -46,31 +45,25 @@ class FeedRepositoryImpl @Inject constructor(
                 }
             }
         }
+        // A Room failure ends the stream with one Left; the screen keeps what it showed until it is opened again.
         .catchToEither(CoreErrorMapper::map)
 
-    override suspend fun sync(seen: Boolean): Either<DataSourceError, FeedPage> {
+    override suspend fun sync(): Either<DataSourceError, FeedPage> = fetchAndStore(markSeen = false)
+
+    override suspend fun syncAndMarkSeen(): Either<DataSourceError, FeedPage> = fetchAndStore(markSeen = true)
+
+    private suspend fun fetchAndStore(markSeen: Boolean): Either<DataSourceError, FeedPage> {
         val owner = authentication.session.value.ownerId() ?: return DataSourceError.SessionExpired.left()
-        return Either.catch(onError = ApiErrorMapper::map) { api.getFeed() }.flatMap { dto ->
+        return Either.catch(onError = ApiErrorMapper::map) { api.getFeed(seen = markSeen) }.flatMap { dto ->
             Either.catch(onError = CoreErrorMapper::map) {
-                val overview = FeedOverviewEntity(
+                val overview = dto.toOverviewEntity(owner)
+                // Once marked seen the server counts from zero again, and the cache keeps its count.
+                dao.saveFeed(
                     ownerUserId = owner,
-                    newCount = dto.overview?.newCount?.toInt() ?: 0,
-                    totalCount = dto.overview?.totalCount?.toInt() ?: dto.items.size,
-                    lastScanAtEpochMillis = dto.overview?.lastScanAt?.let { Instant.parse(it).toEpochMilli() },
-                    matching = dto.state == "matching",
+                    feed = dto.items.mapIndexed { position, item -> item.toEntity(owner, position) },
+                    overview = if (markSeen) overview.copy(newCount = 0) else overview,
                 )
-                val items = dto.items.mapIndexed { position, item -> item.toEntity(owner, position) }
-                val unseen = dao.saveFeed(owner, items, overview, seen)
-                FeedPage(
-                    items = items.map { it.toDomain() },
-                    nextCursor = dto.nextCursor,
-                    matching = overview.matching,
-                    overview = FeedOverview(
-                        newCount = unseen,
-                        totalCount = overview.totalCount,
-                        lastScanAt = overview.toDomain().lastScanAt,
-                    ),
-                )
+                dto.toDomain()
             }
         }
     }

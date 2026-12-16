@@ -22,7 +22,11 @@ interface JobFlowApi {
     suspend fun getPreferences(): PreferencesDto
 
     @GET("api/v1/feed")
-    suspend fun getFeed(@Query("cursor") cursor: String? = null): FeedPageDto
+    suspend fun getFeed(
+        @Query("cursor") cursor: String? = null,
+        // false: a background fetch that leaves the server's "new since last seen" count as it is.
+        @Query("seen") seen: Boolean? = null,
+    ): FeedPageDto
 
     /** Replaces every field; the answer is what the server stored. */
     @PUT("api/v1/me/preferences")

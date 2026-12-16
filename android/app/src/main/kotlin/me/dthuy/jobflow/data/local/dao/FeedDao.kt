@@ -29,26 +29,12 @@ interface FeedDao {
     @Query("SELECT * FROM feed_overview WHERE ownerUserId = :ownerUserId")
     fun observeOverview(ownerUserId: String): Flow<FeedOverviewEntity?>
 
-    /**
-     * Stores a synced first page in one transaction and returns the unseen count. The server's [overview] counts only
-     * what is new since its last fetch, so it adds to what is still unseen; [seen] means the user is looking at the
-     * feed, so the total is returned and the stored count starts again at zero.
-     */
+    /** Stores a synced first page and its overview together, so a reader never sees one without the other. */
     @Transaction
-    suspend fun saveFeed(
-        ownerUserId: String,
-        feed: List<FeedItemWithJob>,
-        overview: FeedOverviewEntity,
-        seen: Boolean,
-    ): Int {
-        val unseen = (overview(ownerUserId)?.newCount ?: 0) + overview.newCount
+    suspend fun saveFeed(ownerUserId: String, feed: List<FeedItemWithJob>, overview: FeedOverviewEntity) {
         replaceFeed(ownerUserId, feed)
-        insertOverview(overview.copy(newCount = if (seen) 0 else unseen))
-        return unseen
+        insertOverview(overview)
     }
-
-    @Query("SELECT * FROM feed_overview WHERE ownerUserId = :ownerUserId")
-    suspend fun overview(ownerUserId: String): FeedOverviewEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertOverview(overview: FeedOverviewEntity)
