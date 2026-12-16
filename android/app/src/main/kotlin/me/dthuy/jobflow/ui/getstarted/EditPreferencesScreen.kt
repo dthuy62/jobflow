@@ -1,8 +1,6 @@
 package me.dthuy.jobflow.ui.getstarted
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -10,8 +8,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -19,14 +15,10 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.dthuy.jobflow.R
-import me.dthuy.jobflow.core.common.ErrorAction
-import me.dthuy.jobflow.core.common.UiError
-import me.dthuy.jobflow.ui.components.JobFlowButton
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import me.dthuy.jobflow.ui.theme.Spacing
 import me.dthuy.jobflow.ui.theme.screenBackground
@@ -59,7 +51,7 @@ fun EditPreferencesContent(
         when (val status = state.status) {
             EditPreferencesStatus.Loading, EditPreferencesStatus.Saved ->
                 Box(Modifier.fillMaxSize().screenBackground(JobFlowTheme.tokens))
-            is EditPreferencesStatus.LoadFailed -> LoadFailed(status.error, onRetry)
+            is EditPreferencesStatus.LoadFailed -> LoadFailedContent(status.error, onRetry)
             // Keyed by the loaded sentence, so a reload starts the composer from what the server sent.
             is EditPreferencesStatus.Ready -> key(status.sentence) {
                 GetStartedContent(
@@ -78,25 +70,6 @@ fun EditPreferencesContent(
             modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(Spacing.xs),
         ) {
             Icon(Icons.Default.Close, contentDescription = stringResource(R.string.edit_preferences_close))
-        }
-    }
-}
-
-@Composable
-private fun LoadFailed(error: UiError, onRetry: () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxSize().screenBackground(JobFlowTheme.tokens).safeDrawingPadding()
-            .padding(Spacing.lg),
-        verticalArrangement = Arrangement.spacedBy(Spacing.md, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = stringResource(error.message),
-            style = MaterialTheme.typography.bodyLarge,
-            textAlign = TextAlign.Center,
-        )
-        if (error.action == ErrorAction.Retry) {
-            JobFlowButton(text = stringResource(R.string.onboarding_retry), onClick = onRetry)
         }
     }
 }

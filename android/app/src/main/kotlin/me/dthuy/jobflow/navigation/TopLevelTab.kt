@@ -23,11 +23,12 @@ enum class TopLevelTab(val route: NavKey, val icon: ImageVector, @param:StringRe
 
     companion object {
         /** The tab the user is in: the topmost tab on [stack], so a screen opened from Settings still belongs to it. */
-        fun of(stack: List<NavKey>): TopLevelTab =
-            stack.asReversed().firstNotNullOfOrNull { key -> entries.firstOrNull { it.route == key } } ?: JOBS
+        fun of(stack: List<NavKey>): TopLevelTab = stack.asReversed().firstNotNullOfOrNull(::tabFor) ?: JOBS
 
         /** False while a screen opened from a tab, such as the preferences editor, covers it. */
-        fun isTabOnTop(stack: List<NavKey>): Boolean = entries.any { it.route == stack.lastOrNull() }
+        fun isTabOnTop(stack: List<NavKey>): Boolean = stack.lastOrNull()?.let(::tabFor) != null
+
+        private fun tabFor(route: NavKey): TopLevelTab? = entries.firstOrNull { it.route == route }
     }
 }
 
