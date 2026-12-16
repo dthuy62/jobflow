@@ -8,7 +8,7 @@ import me.dthuy.jobflow.domain.model.FeedPage
 /** The signed-in user's feed: a cached first page that a sync replaces, so the Job tab opens without the network. */
 interface FeedRepository {
     /** The cached first page, or null before the first sync and while signed out. Emits again after each sync. */
-    fun cachedFeed(): Flow<Either<DataSourceError, FeedPage?>>
+    fun observeFeed(): Flow<Either<DataSourceError, FeedPage?>>
 
     /** Fetches the first page and caches it, leaving the server's "new since last seen" count running. */
     suspend fun sync(): Either<DataSourceError, FeedPage>

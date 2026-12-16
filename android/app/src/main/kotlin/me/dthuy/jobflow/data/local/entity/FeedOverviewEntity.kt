@@ -15,8 +15,8 @@ data class FeedOverviewEntity(
     @PrimaryKey val ownerUserId: String,
     val newCount: Int,
     val totalCount: Int,
-    val lastScanAtEpochMillis: Long?,
-    val matching: Boolean,
+    val lastScanAt: Instant?,
+    val isMatching: Boolean,
 )
 
 /** [newCount] is what the server counts as new since the user last opened the feed. */
@@ -24,12 +24,12 @@ fun FeedPageDto.toOverviewEntity(ownerUserId: String): FeedOverviewEntity = Feed
     ownerUserId = ownerUserId,
     newCount = overview?.newCount?.toInt() ?: 0,
     totalCount = overview?.totalCount?.toInt() ?: items.size,
-    lastScanAtEpochMillis = overview?.lastScanAt?.let { Instant.parse(it).toEpochMilli() },
-    matching = isMatching,
+    lastScanAt = overview?.lastScanAt?.let(Instant::parse),
+    isMatching = isMatching,
 )
 
 fun FeedOverviewEntity.toDomain(): FeedOverview = FeedOverview(
     newCount = newCount,
     totalCount = totalCount,
-    lastScanAt = lastScanAtEpochMillis?.let(Instant::ofEpochMilli),
+    lastScanAt = lastScanAt,
 )

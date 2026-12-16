@@ -19,7 +19,7 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class FeedSyncWorkerTest {
-    private val page = FeedPage(items = emptyList(), nextCursor = null, matching = false, overview = null)
+    private val page = FeedPage(items = emptyList(), nextCursor = null, isMatching = false, overview = null)
 
     @Test
     fun `a background sync leaves the new count running`() = runTest {

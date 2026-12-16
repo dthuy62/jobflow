@@ -17,7 +17,7 @@ class FakeFeedRepository(vararg answers: Either<DataSourceError, FeedPage>, cach
     val cache = MutableStateFlow<Either<DataSourceError, FeedPage?>>(cached.right())
     val calls = mutableListOf<String>()
 
-    override fun cachedFeed(): Flow<Either<DataSourceError, FeedPage?>> = cache
+    override fun observeFeed(): Flow<Either<DataSourceError, FeedPage?>> = cache
 
     override suspend fun sync(): Either<DataSourceError, FeedPage> = answer(SYNC, markSeen = false)
 

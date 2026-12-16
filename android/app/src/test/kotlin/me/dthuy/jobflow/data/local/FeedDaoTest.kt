@@ -6,6 +6,7 @@ import androidx.room3.Room
 import androidx.room3.useReaderConnection
 import androidx.room3.useWriterConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import java.time.Instant
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import me.dthuy.jobflow.core.network.ApiJson
@@ -139,8 +140,8 @@ class FeedDaoTest {
         ownerUserId = user,
         newCount = newCount,
         totalCount = 1,
-        lastScanAtEpochMillis = null,
-        matching = false,
+        lastScanAt = null,
+        isMatching = false,
     )
 
     private suspend fun jobIds(): List<String> = database.useReaderConnection { connection ->
@@ -156,7 +157,7 @@ class FeedDaoTest {
             position = position,
             reasons = listOf("Matches your role"),
             trackerStatus = null,
-            matchedAtEpochMillis = 1L,
+            matchedAt = Instant.ofEpochMilli(1),
         ),
         job = JobEntity(
             jobId = jobId,
@@ -166,7 +167,7 @@ class FeedDaoTest {
             remotePolicy = "onsite",
             salary = null,
             url = "https://jobs.example.com/$jobId",
-            firstSeenAtEpochMillis = 1L,
+            firstSeenAt = Instant.ofEpochMilli(1),
             closed = false,
         ),
     )

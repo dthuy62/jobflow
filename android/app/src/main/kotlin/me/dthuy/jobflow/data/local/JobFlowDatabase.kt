@@ -9,8 +9,8 @@ import me.dthuy.jobflow.data.local.entity.FeedOverviewEntity
 import me.dthuy.jobflow.data.local.entity.JobEntity
 
 /** A cache the API can always rebuild, not a source of truth, so a destructive migration is acceptable. */
-@Database(entities = [JobEntity::class, FeedItemEntity::class, FeedOverviewEntity::class], version = 2)
-@ColumnTypeConverters(StringListConverter::class)
+@Database(entities = [JobEntity::class, FeedItemEntity::class, FeedOverviewEntity::class], version = 3)
+@ColumnTypeConverters(StringListConverter::class, InstantConverter::class)
 abstract class JobFlowDatabase : RoomDatabase() {
     abstract fun feedDao(): FeedDao
 }

@@ -21,7 +21,7 @@ data class FeedItemEntity(
     val position: Int,
     val reasons: List<String>,
     val trackerStatus: String?,
-    val matchedAtEpochMillis: Long,
+    val matchedAt: Instant,
     /** The AI evaluation's wire stage and 0 to 100 score; both null before one is asked for. */
     val evaluationStage: String? = null,
     val evaluationScore: Int? = null,
@@ -39,7 +39,7 @@ fun FeedItemDto.toEntity(ownerUserId: String, position: Int): FeedItemWithJob = 
         position = position,
         reasons = reasons,
         trackerStatus = trackerStatus,
-        matchedAtEpochMillis = Instant.parse(matchedAt).toEpochMilli(),
+        matchedAt = Instant.parse(matchedAt),
         evaluationStage = evaluation?.stage,
         evaluationScore = evaluation?.score?.roundToInt(),
     ),
@@ -50,7 +50,7 @@ fun FeedItemWithJob.toDomain(): FeedItem = FeedItem(
     job = job.toDomain(),
     reasons = item.reasons,
     trackerStatus = item.trackerStatus?.toWireEnum(TrackerStatus::wireValue),
-    matchedAt = Instant.ofEpochMilli(item.matchedAtEpochMillis),
+    matchedAt = item.matchedAt,
     evaluation = item.evaluationStage?.let {
         FeedEvaluation(stage = it.toWireEnum(EvaluationStage::wireValue), score = item.evaluationScore)
     },

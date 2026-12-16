@@ -73,7 +73,7 @@ class FeedViewModelTest {
     @Test
     fun `matches found while the feed was matching add to those new at open`() = runTest(dispatcher) {
         val repository = FakeFeedRepository(
-            page(matching = true).withNew(5).right(),
+            page(isMatching = true).withNew(5).right(),
             page(item("a")).withNew(12).right(),
         )
         val vm = FeedViewModel(repository, clock)
@@ -88,7 +88,7 @@ class FeedViewModelTest {
     @Test
     fun `a retry after a failed poll keeps the count new at open`() = runTest(dispatcher) {
         val repository = FakeFeedRepository(
-            page(item("a"), matching = true).withNew(5).right(),
+            page(item("a"), isMatching = true).withNew(5).right(),
             DataSourceError.NetworkUnavailable.left(),
             page(item("a")).withNew(0).right(),
         )
@@ -104,7 +104,7 @@ class FeedViewModelTest {
 
     @Test
     fun `a matching page polls until the feed is ready`() = runTest(dispatcher) {
-        val repository = FakeFeedRepository(page(matching = true).right(), page(item("a")).right())
+        val repository = FakeFeedRepository(page(isMatching = true).right(), page(item("a")).right())
         val vm = FeedViewModel(repository, clock)
         runCurrent()
         assertEquals(FeedUiState.Matching, vm.state.value)
@@ -155,10 +155,10 @@ class FeedViewModelTest {
         assertEquals(JobScore.Unavailable, item("a", FeedEvaluation(EvaluationStage.FAILED, null)).score())
     }
 
-    private fun page(vararg items: FeedItem, matching: Boolean = false) = FeedPage(
+    private fun page(vararg items: FeedItem, isMatching: Boolean = false) = FeedPage(
         items = items.toList(),
         nextCursor = null,
-        matching = matching,
+        isMatching = isMatching,
         overview = FeedOverview(newCount = items.size, totalCount = items.size, lastScanAt = now.minusSeconds(HOUR)),
     )
 

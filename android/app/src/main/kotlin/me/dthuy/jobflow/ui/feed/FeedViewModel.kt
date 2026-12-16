@@ -28,18 +28,18 @@ class FeedViewModel @Inject constructor(private val repository: FeedRepository, 
 
     // "New" means new since the user's previous visit. The first successful sync of this visit marks the feed seen and
     // reports that count; after it the server (and so the cache) counts only what arrived during this visit.
-    private var seenThisVisit = false
-    private var newAtOpen = 0
+    private var markedSeen = false
+    private var newSinceLastSeen = 0
 
     init {
         viewModelScope.launch {
-            repository.cachedFeed().collect { cached ->
+            repository.observeFeed().collect { cached ->
                 cached.fold(
                     onLeft = { error -> snapshot = snapshot.copy(error = error.toUiError()) },
                     onRight = { page ->
                         if (page != null) {
                             // A cache update keeps a failed sync's banner; only a sync clears it.
-                            snapshot = page.toSnapshot(newSinceSeen = page.overview?.newCount ?: 0)
+                            snapshot = page.toSnapshot(newWhileOpen = page.overview?.newCount ?: 0)
                                 .copy(error = snapshot.error)
                         }
                     },
@@ -69,17 +69,17 @@ class FeedViewModel @Inject constructor(private val repository: FeedRepository, 
         loadJob = viewModelScope.launch {
             // The server matches new preferences within a minute; ask again until it says the feed is ready.
             repeat(MATCHING_POLLS) {
-                val marking = !seenThisVisit
-                val result = if (marking) repository.syncAndMarkSeen() else repository.sync()
+                val markSeen = !markedSeen
+                val result = if (markSeen) repository.syncAndMarkSeen() else repository.sync()
                 result.fold(
                     onLeft = { error -> snapshot = snapshot.copy(error = error.toUiError()) },
                     onRight = { page ->
                         val count = page.overview?.newCount ?: 0
-                        if (marking) {
-                            seenThisVisit = true
-                            newAtOpen = count
+                        if (markSeen) {
+                            markedSeen = true
+                            newSinceLastSeen = count
                         }
-                        snapshot = page.toSnapshot(newSinceSeen = if (marking) 0 else count)
+                        snapshot = page.toSnapshot(newWhileOpen = if (markSeen) 0 else count)
                     },
                 )
                 publish()
@@ -91,10 +91,10 @@ class FeedViewModel @Inject constructor(private val repository: FeedRepository, 
 
     private fun publish() = setState { snapshot.toUiState(clock.instant()) }
 
-    private fun FeedPage.toSnapshot(newSinceSeen: Int) = FeedSnapshot(
-        phase = if (matching) FeedPhase.Matching else FeedPhase.Ready,
+    private fun FeedPage.toSnapshot(newWhileOpen: Int) = FeedSnapshot(
+        phase = if (isMatching) FeedPhase.Matching else FeedPhase.Ready,
         jobs = items.map { it.toFeedJob(it.score()) },
-        newCount = newAtOpen + newSinceSeen,
+        newCount = newSinceLastSeen + newWhileOpen,
         totalCount = overview?.totalCount ?: items.size,
         updatedAt = overview?.lastScanAt,
     )

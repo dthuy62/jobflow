@@ -12,7 +12,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
-import java.util.concurrent.TimeUnit
+import java.time.Duration
 import me.dthuy.jobflow.BuildConfig
 import me.dthuy.jobflow.core.common.DataSourceError
 import me.dthuy.jobflow.core.common.fold
@@ -29,9 +29,9 @@ import timber.log.Timber
 class FeedSyncWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted params: WorkerParameters,
-    private val feed: FeedRepository,
+    private val feedRepository: FeedRepository,
 ) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result = feed.sync().fold(
+    override suspend fun doWork(): Result = feedRepository.sync().fold(
         onLeft = { error ->
             Timber.tag(TAG).i("Sync failed (attempt %d): %s", runAttemptCount, error)
             when (error) {
@@ -50,27 +50,27 @@ class FeedSyncWorker @AssistedInject constructor(
     )
 
     companion object {
-        private const val NAME = "feed-sync"
+        private const val UNIQUE_WORK_NAME = "feed-sync"
         private const val TAG = "FeedSync"
 
         // Debug builds use WorkManager's shortest period, 15 minutes, so a run can be watched while testing.
-        private val SYNC_MINUTES = if (BuildConfig.DEBUG) 15L else 3 * 60L
+        private val SYNC_PERIOD: Duration = if (BuildConfig.DEBUG) Duration.ofMinutes(15) else Duration.ofHours(3)
         private const val MAX_RETRIES = 3
-        private const val BACKOFF_MINUTES = 10L
+        private val BACKOFF_DELAY: Duration = Duration.ofMinutes(10)
 
         /** Schedules the sync once per install; calling it again keeps the schedule and its next run time. */
         fun schedule(workManager: WorkManager) {
-            val request = PeriodicWorkRequestBuilder<FeedSyncWorker>(SYNC_MINUTES, TimeUnit.MINUTES)
+            val request = PeriodicWorkRequestBuilder<FeedSyncWorker>(SYNC_PERIOD)
                 .setConstraints(
                     Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED)
                         .setRequiresBatteryNotLow(true)
                         .build(),
                 )
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_MINUTES, TimeUnit.MINUTES)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_DELAY)
                 .build()
             // UPDATE keeps the next run time but applies a changed interval or constraints from a new app version.
-            workManager.enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
+            workManager.enqueueUniquePeriodicWork(UNIQUE_WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
         }
     }
 }

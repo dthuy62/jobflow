@@ -18,7 +18,7 @@ val FeedPageDto.isMatching: Boolean get() = state == "matching"
 fun FeedPageDto.toDomain(): FeedPage = FeedPage(
     items = items.map { it.toDomain() },
     nextCursor = nextCursor,
-    matching = isMatching,
+    isMatching = isMatching,
     overview = overview?.let {
         FeedOverview(
             newCount = it.newCount.toInt(),

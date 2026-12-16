@@ -31,7 +31,7 @@ enum class EvaluationStage(val wireValue: String) {
 data class FeedPage(
     val items: List<FeedItem>,
     val nextCursor: String?,
-    val matching: Boolean,
+    val isMatching: Boolean,
     val overview: FeedOverview?,
 )
 

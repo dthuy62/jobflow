@@ -25,7 +25,7 @@ interface JobFlowApi {
     suspend fun getFeed(
         @Query("cursor") cursor: String? = null,
         // false: a background fetch that leaves the server's "new since last seen" count as it is.
-        @Query("seen") seen: Boolean? = null,
+        @Query("markSeen") markSeen: Boolean? = null,
     ): FeedPageDto
 
     /** Replaces every field; the answer is what the server stored. */
