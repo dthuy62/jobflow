@@ -12,7 +12,7 @@ const REASON_MAX_CHARS = 200;
 const FeedQuerySchema = z.object({
   cursor: OpaqueIdSchema.optional(),
   limit: z.coerce.number().int().min(1).max(MAX_LIMIT).default(DEFAULT_LIMIT),
-  seen: z
+  markSeen: z
     .enum(["true", "false"])
     .default("true")
     .transform((value) => value === "true")
@@ -72,11 +72,11 @@ const toItem = (row: FeedRow): FeedItemDto =>
 
 export function registerFeedRoutes(scope: FastifyInstance, feed: FeedReader): void {
   scope.get("/feed", async (request) => {
-    const { cursor, limit, seen } = parseRequest(FeedQuerySchema, request.query);
+    const { cursor, limit, markSeen } = parseRequest(FeedQuerySchema, request.query);
     const after = cursor === undefined ? null : decodeCursor(cursor);
     const userId = request.auth.userId;
     // One extra row says whether there is a next page.
-    const [rows, status] = await stored(request, "feed", () => Promise.all([feed.page(userId, after, limit + 1), feed.status(userId, after === null, seen)]));
+    const [rows, status] = await stored(request, "feed", () => Promise.all([feed.page(userId, after, limit + 1), feed.status(userId, after === null, markSeen)]));
     const page = rows.slice(0, limit);
     const last = page.at(-1);
     return FeedPageDtoSchema.parse({
