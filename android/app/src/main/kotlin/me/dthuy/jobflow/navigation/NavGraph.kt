@@ -1,6 +1,9 @@
 package me.dthuy.jobflow.navigation
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,10 +16,12 @@ import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import me.dthuy.jobflow.ui.auth.AuthKind
@@ -89,13 +94,7 @@ private fun MainTabs() {
 
     Scaffold(
         containerColor = background,
-        bottomBar = {
-            JobFlowBottomNavigation(
-                selectedTab = TopLevelTab.of(backStack),
-                onSelectTab = selectTab,
-                backdrop = backdrop,
-            )
-        },
+        bottomBar = { TabBar(backStack, selectTab, backdrop) },
     ) { innerPadding ->
         NavDisplay(
             backStack = backStack,
@@ -135,5 +134,17 @@ private fun MainTabs() {
                 entry<EditPreferencesRoute> { EditPreferencesScreen(onClose = { backStack.removeLastOrNull() }) }
             },
         )
+    }
+}
+
+/** The bottom bar. Hidden under full-screen flows opened from a tab; it slides, so the change reads as one motion. */
+@Composable
+private fun TabBar(backStack: List<NavKey>, onSelectTab: (TopLevelTab) -> Unit, backdrop: Backdrop) {
+    AnimatedVisibility(
+        visible = TopLevelTab.isTabOnTop(backStack),
+        enter = slideInVertically { it },
+        exit = slideOutVertically { it },
+    ) {
+        JobFlowBottomNavigation(selectedTab = TopLevelTab.of(backStack), onSelectTab = onSelectTab, backdrop = backdrop)
     }
 }

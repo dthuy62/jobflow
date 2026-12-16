@@ -1,6 +1,7 @@
 package me.dthuy.jobflow.navigation
 
 import me.dthuy.jobflow.ui.feed.FeedRoute
+import me.dthuy.jobflow.ui.getstarted.EditPreferencesRoute
 import me.dthuy.jobflow.ui.home.HomeRoute
 import me.dthuy.jobflow.ui.inputs.InputsRoute
 import me.dthuy.jobflow.ui.settings.SettingsRoute
@@ -25,5 +26,13 @@ class TopLevelTabsTest {
         assertEquals(TopLevelTab.SETTINGS, TopLevelTab.of(topLevelStack(SettingsRoute)))
         assertEquals(TopLevelTab.HOME, TopLevelTab.of(topLevelStack(HomeRoute)))
         assertEquals(TopLevelTab.JOBS, TopLevelTab.of(topLevelStack(FeedRoute)))
+    }
+
+    @Test
+    fun `a screen opened from a tab hides the bar but keeps that tab selected`() {
+        val stack = topLevelStack(SettingsRoute) + EditPreferencesRoute
+        assertEquals(false, TopLevelTab.isTabOnTop(stack))
+        assertEquals(true, TopLevelTab.isTabOnTop(topLevelStack(SettingsRoute)))
+        assertEquals(TopLevelTab.SETTINGS, TopLevelTab.of(stack))
     }
 }
