@@ -54,20 +54,22 @@ export function createPgFeedReader(pool: Pick<Pool, "query">): FeedReader {
       }));
     },
 
-    async status(userId, open) {
+    async status(userId, open, markSeen) {
       const matching = pool.query<{ matching: boolean }>(
         `SELECT f.matched_version IS DISTINCT FROM p.updated_at AS matching
          FROM preferences p LEFT JOIN feed_state f ON f.user_id = p.user_id WHERE p.user_id = $1`,
         [userId]
       );
       if (!open) return { matching: (await matching).rows[0]?.matching ?? false, overview: null };
-      // The CTE reads opened_at as it was before this request sets it.
-      const overview = pool.query<{ new_count: string; total_count: string; jobs_considered: string; last_scan_at: Date | null }>(
-        `WITH previous AS (SELECT opened_at FROM feed_state WHERE user_id = $1),
-              opened AS (
+      // The CTE reads opened_at as it was before this request sets it; without markSeen nothing is set.
+      const mark = markSeen
+        ? `, opened AS (
                 INSERT INTO feed_state (user_id, opened_at) VALUES ($1, now())
                 ON CONFLICT (user_id) DO UPDATE SET opened_at = EXCLUDED.opened_at
-              )
+              )`
+        : "";
+      const overview = pool.query<{ new_count: string; total_count: string; jobs_considered: string; last_scan_at: Date | null }>(
+        `WITH previous AS (SELECT opened_at FROM feed_state WHERE user_id = $1)${mark}
          SELECT count(*) FILTER (WHERE m.matched_at > COALESCE((SELECT opened_at FROM previous), '-infinity')) AS new_count,
                 count(*) AS total_count,
                 (SELECT count(*) FROM jobs WHERE NOT closed) AS jobs_considered,

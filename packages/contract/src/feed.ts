@@ -54,7 +54,7 @@ export const FeedItemDtoSchema = named(
 export const FeedStateSchema = named("FeedState", z.enum(["ready", "matching"]));
 
 const FeedOverviewSchema = z.strictObject({
-  /** Matches since the first page was last fetched. Fetching the first page resets it. */
+  /** Matches since the first page was last fetched without `markSeen=false`. Such a fetch resets it. */
   newCount: z.number().int().nonnegative(),
   /** All of the user's matches on open jobs. */
   totalCount: z.number().int().nonnegative(),

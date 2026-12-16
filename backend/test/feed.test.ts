@@ -44,7 +44,9 @@ describe("/api/v1/feed and /api/v1/jobs without a database", () => {
     ["a cursor past what PostgreSQL can store", `?cursor=${Buffer.from('[50,"99999999999999999999","00000000-0000-0000-0000-000000000000"]').toString("hex")}`],
     ["a limit of 0", "?limit=0"],
     ["a limit over 100", "?limit=101"],
-    ["two limits", "?limit=1&limit=2"]
+    ["two limits", "?limit=1&limit=2"],
+    ["markSeen that is not true or false", "?markSeen=0"],
+    ["an empty markSeen", "?markSeen="]
   ])("refuses %s with 400 before any query", async (_name, query) => {
     const { server } = await createTestServer();
     const response = await server.inject({ url: `/api/v1/feed${query}`, headers: asUser() });
@@ -238,6 +240,27 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     ]);
     expect(page.items).toHaveLength(3);
     expect(page.overview?.newCount).toBe(1);
+  });
+
+  it("counts new matches without resetting them on markSeen=false, and only a first page that marks the feed seen resets them", async () => {
+    const guest = await newGuest();
+    const token = guest.tokens.accessToken;
+    await savePreferences(token, { roles: ["Staff Nurse"] });
+    await matchAllPending();
+    const total = (await feed(token, "?markSeen=false")).overview?.totalCount ?? 0;
+    expect(total).toBeGreaterThanOrEqual(2);
+    // Background fetches keep returning the count, on the first page and on a cursor page.
+    expect((await feed(token, "?markSeen=false")).overview?.newCount).toBe(total);
+    const first = await feed(token, "?limit=1&markSeen=false");
+    expect(first.overview?.newCount).toBe(total);
+    expect((await feed(token, `?limit=1&cursor=${first.nextCursor}`)).overview).toBeNull();
+    expect((await feed(token, "?markSeen=false")).overview?.newCount).toBe(total);
+    // markSeen=true returns the full count and resets it; the default is markSeen=true.
+    expect((await feed(token, "?markSeen=true")).overview?.newCount).toBe(total);
+    expect((await feed(token, "?markSeen=false")).overview?.newCount).toBe(0);
+    await pool.query("UPDATE feed_state SET opened_at = '-infinity' WHERE user_id = $1", [userIdOf(guest)]);
+    expect((await feed(token)).overview?.newCount).toBe(total);
+    expect((await feed(token, "?markSeen=false")).overview?.newCount).toBe(0);
   });
 
   it("pages through every match once, with an opaque cursor and the overview only on the first page", async () => {

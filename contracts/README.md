@@ -86,7 +86,8 @@ checked. So scan and evaluator workers normalize each value and validate against
 - The feed: `state` `matching` means the server has not matched the latest preferences yet (it
   takes up to about a minute after a save or a sign-in merge): show the items there are and ask
   again shortly. `ready` with no items means nothing matches. `overview` is on the first page
-  only, and fetching the first page resets `newCount`. A bad or foreign cursor gets 400 or an
+  only, and fetching the first page resets `newCount`, unless the fetch sends `markSeen=false` (for
+  background sync). A bad or foreign cursor gets 400 or an
   empty page: start again from the first page. Write reasons from `matchReasons`; `reasons` is
   English for older builds. `evaluation` and `trackerStatus` stay null until those features ship.
 - A job from `GET /jobs/{jobId}` may be closed (`closed` true); the feed leaves closed jobs out.
