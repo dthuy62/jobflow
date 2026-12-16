@@ -93,6 +93,8 @@ matches are dropped; the member's preferences changed, so the member is matched 
 **Feed.** Keyset paging on (score, job first seen, job id) with an opaque hex cursor; a
 bad cursor or limit is a 400. Closed jobs are left out. The first page records the
 time the feed was opened, and `newCount` counts matches since the time before.
+`seen=false` (for the app's background sync) returns the same overview but records
+nothing, so only the screen's fetch resets `newCount`.
 
 ## Security, plainly
 

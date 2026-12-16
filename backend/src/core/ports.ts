@@ -197,8 +197,8 @@ export interface FeedOverview {
 export interface FeedReader {
   /** Matches on open jobs, best first, then the newest job, after `after`. */
   page(userId: UserId, after: FeedCursor | null, limit: number): Promise<FeedRow[]>;
-  /** Whether the matcher is behind the saved preferences. With `open`, also the overview, and records the feed as opened. */
-  status(userId: UserId, open: boolean): Promise<{ readonly matching: boolean; readonly overview: FeedOverview | null }>;
+  /** Whether the matcher is behind the saved preferences. With `open`, also the overview; with `markSeen` as well, records the feed as opened. */
+  status(userId: UserId, open: boolean, markSeen: boolean): Promise<{ readonly matching: boolean; readonly overview: FeedOverview | null }>;
   /** A job in the contract's JobDto shape, open or closed, or undefined. Jobs are public postings, not user data. */
   job(jobId: string): Promise<Readonly<Record<string, unknown>> | undefined>;
 }
