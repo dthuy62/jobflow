@@ -1,4 +1,5 @@
 import type { Account, SessionId, UserId, VerifiedIdentity } from "./identity.js";
+import type { MatchableJob, MatchPreferences, MatchReason } from "./matcher.js";
 
 /** Checks an identity provider's ID token, such as Firebase's. */
 export interface IdentityVerifier {
@@ -48,4 +49,156 @@ export interface PreferencesRepository {
   /** Undefined until the user first saves. */
   find(userId: UserId): Promise<unknown>;
   replace(userId: UserId, preferences: object): Promise<void>;
+}
+
+/** A job as a source states it, before the index gives it an id. */
+export interface SourcedJob {
+  readonly source: string;
+  readonly externalId: string;
+  readonly title: string;
+  readonly company: string;
+  readonly location: string | null;
+  readonly remotePolicy: MatchableJob["remotePolicy"];
+  readonly salary: MatchableJob["salary"];
+  readonly url: string;
+  readonly acceptedCountries: readonly string[];
+  readonly acceptedTimezones: readonly string[];
+  readonly descriptionText: string;
+}
+
+/** Why a board could not be scanned. The code goes to the log; it never holds posting content. */
+export class SourceError extends Error {
+  constructor(
+    readonly code: string,
+    message: string
+  ) {
+    super(message);
+    this.name = "SourceError";
+  }
+}
+
+/** One provider's public job board, such as Greenhouse's. Throws when the board cannot be read. */
+export interface JobSource {
+  /** `dropped` counts the postings the board listed in a shape this adapter cannot read. */
+  fetchJobs(slug: string, companyName: string, signal: AbortSignal): Promise<{ readonly jobs: SourcedJob[]; readonly dropped: number }>;
+}
+
+export interface Company {
+  readonly id: string;
+  readonly source: string;
+  readonly slug: string;
+  readonly name: string;
+}
+
+export interface IndexedJob extends MatchableJob {
+  readonly id: string;
+  /** When the index first saw the job, in microseconds since 1970: equal scores rank the newest first. */
+  readonly firstSeenUs: number;
+}
+
+/** A job waiting to be matched, and the mark that says so: only that mark is cleared once its matches are written. */
+export interface DueJob {
+  readonly job: IndexedJob;
+  readonly dueAt: string;
+}
+
+/** The shared job index. Jobs are public postings, not user data. */
+export interface JobIndex {
+  /** Adds the companies the index does not have yet. */
+  addCompanies(companies: readonly Omit<Company, "id">[]): Promise<void>;
+  companyIds(): Promise<string[]>;
+  company(companyId: string): Promise<Company | undefined>;
+  /**
+   * Validates each job against the contract and skips the ones that fail, upserts the rest,
+   * closes the company's open jobs that are not among them, and records the scan time, all or
+   * nothing. New, edited and reopened jobs are marked to be matched; `toMatch` counts them.
+   */
+  recordScan(companyId: string, jobs: readonly SourcedJob[]): Promise<{ readonly toMatch: number; readonly skipped: number }>;
+  /** Open jobs in id order, after `afterId`. */
+  openJobs(afterId: string | null, limit: number): Promise<IndexedJob[]>;
+  /**
+   * Counts as seen by every full match the change markers a logical restore (pg_dump) carried over from another
+   * cluster, whose transaction ids run ahead of this one's. Run before any matching, as the worker does at start.
+   */
+  forgetRestoredChanges(): Promise<void>;
+  /** Open jobs marked to be matched, oldest mark first. */
+  dueJobs(limit: number): Promise<DueJob[]>;
+  /** Clears these marks, unless a scan has marked the job again since. */
+  markMatched(due: readonly DueJob[]): Promise<void>;
+}
+
+export interface MatchRow {
+  readonly jobId: string;
+  readonly score: number;
+  readonly reasons: readonly MatchReason[];
+}
+
+/** When a full match read the preferences: the database's time and snapshot, as text. */
+export interface MatchRead {
+  readonly readAt: string;
+  readonly snapshot: string;
+}
+
+/** Each user's matches. `version` is the preferences' updated_at, as text, so no precision is lost. */
+export interface MatchStore {
+  /** Active users whose last full match used other preferences than the ones saved. */
+  pendingUsers(limit: number): Promise<{ readonly userId: UserId; readonly version: string }[]>;
+  /**
+   * Undefined when the user has none or is not active. `preferences` is undefined when the stored document is not valid.
+   * `matched` says this version's full match is already done. `readAt` and `snapshot` are the database's time and
+   * snapshot of this read, as text: a full match hands them back to `replaceMatches`.
+   */
+  preferences(userId: UserId): Promise<(MatchRead & { readonly preferences: MatchPreferences | undefined; readonly version: string; readonly matched: boolean }) | undefined>;
+  /** Every active user with valid preferences. */
+  allPreferences(): Promise<{ readonly userId: UserId; readonly version: string; readonly preferences: MatchPreferences }[]>;
+  /**
+   * Replaces the user's matches from before `read`, keeping when each one was first matched, and records the version.
+   * Matches written after `read`, by job matching running meanwhile, stay, and jobs whose last change `read`'s snapshot
+   * does not see are left to job matching. Writes nothing when `version` is no longer saved.
+   */
+  replaceMatches(userId: UserId, version: string, read: MatchRead, matches: readonly MatchRow[]): Promise<void>;
+  /**
+   * For these jobs and these users, as of their preferences `version`, makes `rows` the whole of their matches: a row
+   * that still matches keeps when it was first matched, and one that no longer does goes. Users who have saved other
+   * preferences since are left to their full match. Then trims each user to the cap.
+   */
+  writeJobMatches(
+    jobIds: readonly string[],
+    users: readonly { readonly userId: UserId; readonly version: string }[],
+    rows: readonly (MatchRow & { readonly userId: UserId })[],
+    cap: number
+  ): Promise<void>;
+}
+
+/** Where a feed page ends: the last row's sort key. `firstSeenMicros` is the job's, in microseconds since 1970, as text. */
+export interface FeedCursor {
+  readonly score: number;
+  readonly firstSeenMicros: string;
+  readonly jobId: string;
+}
+
+export interface FeedRow {
+  /** The job in the contract's JobSummaryDto shape; the HTTP layer validates it. */
+  readonly job: Readonly<Record<string, unknown>>;
+  readonly score: number;
+  readonly reasons: readonly MatchReason[];
+  readonly matchedAt: Date;
+  readonly cursor: FeedCursor;
+}
+
+export interface FeedOverview {
+  readonly newCount: number;
+  readonly totalCount: number;
+  readonly jobsConsidered: number;
+  readonly lastScanAt: Date | null;
+}
+
+/** Reads one user's feed. Every query is scoped to the user id it is given. */
+export interface FeedReader {
+  /** Matches on open jobs, best first, then the newest job, after `after`. */
+  page(userId: UserId, after: FeedCursor | null, limit: number): Promise<FeedRow[]>;
+  /** Whether the matcher is behind the saved preferences. With `open`, also the overview, and records the feed as opened. */
+  status(userId: UserId, open: boolean): Promise<{ readonly matching: boolean; readonly overview: FeedOverview | null }>;
+  /** A job in the contract's JobDto shape, open or closed, or undefined. Jobs are public postings, not user data. */
+  job(jobId: string): Promise<Readonly<Record<string, unknown>> | undefined>;
 }

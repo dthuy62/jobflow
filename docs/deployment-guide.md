@@ -11,7 +11,9 @@ docker compose logs worker
 ```
 
 This starts PostgreSQL, runs the migrations once with the owner role, then starts the API and
-the worker with the app role. The worker logs a heartbeat every minute. All ports bind to
+the worker with the app role. The worker logs a heartbeat every minute, scans the seed
+companies' public job boards at 17 minutes past each hour (so it needs outbound HTTPS), and
+every minute matches the jobs scans found new or changed, and users whose preferences changed. All ports bind to
 `127.0.0.1`. To rebuild the image alone, use `docker compose build migrate`, the one service
 that builds it.
 
@@ -61,6 +63,13 @@ docker compose down
 - Run the worker with `node backend/dist/worker.js`, with `DATABASE_URL` and `JOBFLOW_ENV`. It
   exits 1 if it cannot run, so give it a restart policy. On SIGTERM it waits up to 30 seconds for
   running jobs, so allow it longer than that before a kill; a job cut off is retried.
+- After restoring the database from a dump (`pg_dump`/`pg_restore`, or logical replication into
+  a new server), start the worker before anything else matches. At start it clears the job
+  change markers (`jobs.changed_xid`) the dump carried over, whose transaction ids run ahead of
+  the new server's; left in place, full matches would skip those jobs. A physical backup,
+  point-in-time recovery or `pg_upgrade` keeps the counter and needs nothing. To do it by hand
+  with the worker stopped: `UPDATE jobs SET changed_xid = '0' WHERE changed_xid >=
+  pg_snapshot_xmax(pg_current_snapshot());`
 - `JOBFLOW_ENV=production` refuses a database URL that holds a development password, in both
   steps.
 - Set `TRUST_PROXY` to the exact number of proxies in front of the API, and to `0` only when

@@ -22,9 +22,68 @@
         "In Hanoi",
         "Salary meets your minimum"
       ],
+      "matchReasons": [
+        {
+          "code": "role",
+          "values": [
+            "Staff nurse"
+          ]
+        },
+        {
+          "code": "location",
+          "values": [
+            "Hanoi"
+          ]
+        },
+        {
+          "code": "salary",
+          "values": []
+        }
+      ],
+      "matchScore": 92,
+      "evaluation": null,
       "trackerStatus": null,
       "matchedAt": "2026-11-02T09:30:00.000Z"
+    },
+    {
+      "job": {
+        "jobId": "job_02",
+        "title": "Registered Nurse, Night Shift",
+        "company": "Example Clinic",
+        "location": null,
+        "remotePolicy": "unknown",
+        "salary": null,
+        "url": "https://jobs.example.com/postings/2",
+        "firstSeenAt": "2026-11-01T08:00:00.000Z",
+        "closed": false
+      },
+      "reasons": [
+        "Matches your role: Staff nurse"
+      ],
+      "matchReasons": [
+        {
+          "code": "role",
+          "values": [
+            "Staff nurse"
+          ]
+        }
+      ],
+      "matchScore": 67,
+      "evaluation": {
+        "evaluationId": "evaluation_01",
+        "stage": "done",
+        "score": 81
+      },
+      "trackerStatus": "applied",
+      "matchedAt": "2026-11-01T09:30:00.000Z"
     }
   ],
-  "nextCursor": "cursor_01"
+  "nextCursor": "7b2273223a36377d",
+  "state": "ready",
+  "overview": {
+    "newCount": 1,
+    "totalCount": 42,
+    "jobsConsidered": 1240,
+    "lastScanAt": "2026-11-02T09:00:00.000Z"
+  }
 }

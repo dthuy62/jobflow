@@ -83,6 +83,13 @@ checked. So scan and evaluator workers normalize each value and validate against
   `guestMerged` false with a 200 means no data moved, and the sign-in still worked.
 - A merged guest's tokens get 401 like any revoked session.
 - Lists are `{ "items", "nextCursor" }`. `nextCursor` is opaque and null on the last page.
+- The feed: `state` `matching` means the server has not matched the latest preferences yet (it
+  takes up to about a minute after a save or a sign-in merge): show the items there are and ask
+  again shortly. `ready` with no items means nothing matches. `overview` is on the first page
+  only, and fetching the first page resets `newCount`. A bad or foreign cursor gets 400 or an
+  empty page: start again from the first page. Write reasons from `matchReasons`; `reasons` is
+  English for older builds. `evaluation` and `trackerStatus` stay null until those features ship.
+- A job from `GET /jobs/{jobId}` may be closed (`closed` true); the feed leaves closed jobs out.
 - Ids and cursors are opaque strings of letters, digits, `.`, `_` and `-`, starting with a
   letter or digit. A backend that encodes a cursor must keep to this, for example with hex.
 - A field with no value is an explicit `null`, not absent. Only `importId` in `PUT /me/cv`,

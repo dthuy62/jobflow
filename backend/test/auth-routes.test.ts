@@ -1,3 +1,4 @@
+import { createPgFeedReader } from "../src/adapters/pg-feed-reader.js";
 import { createPgPreferencesRepository } from "../src/adapters/pg-preferences-repository.js";
 import { ErrorResponseDtoSchema, GuestResponseDtoSchema, MeDtoSchema, SessionTokensDtoSchema, SsoResponseDtoSchema } from "@jobflow/contract";
 import type { InjectOptions } from "fastify";
@@ -37,7 +38,7 @@ describe("the auth routes, with real PostgreSQL and the app role", () => {
   });
 
   const serverWith = (steps: readonly GuestMergeStep[] = GUEST_MERGE_STEPS) =>
-    createServer({ config: testConfig, pool, auth: createRealAuth(pool, { steps }), preferences: createPgPreferencesRepository(pool) });
+    createServer({ config: testConfig, pool, auth: createRealAuth(pool, { steps }), preferences: createPgPreferencesRepository(pool), feed: createPgFeedReader(pool) });
 
   // Each call from its own address, so the per-address limits never decide a test that is not about them.
   let address = 0;
@@ -214,7 +215,7 @@ describe("the auth routes, with real PostgreSQL and the app role", () => {
       const { tokens } = await newGuest();
       const queries: string[] = [];
       const counting = { query: (async (sql: string, args: unknown[]) => (queries.push(sql), pool.query(sql, args as never[]))) as never, connect: pool.connect.bind(pool) };
-      const counted = await createServer({ config: testConfig, pool, auth: createRealAuth(counting), preferences: createPgPreferencesRepository(pool) });
+      const counted = await createServer({ config: testConfig, pool, auth: createRealAuth(counting), preferences: createPgPreferencesRepository(pool), feed: createPgFeedReader(pool) });
       expect((await call({ url: "/api/v1/me", headers: bearer(tokens) }, counted)).statusCode).toBe(200);
       await counted.close();
       expect(queries).toHaveLength(1);

@@ -4,7 +4,7 @@
 !package-lock.json
 !tsconfig.base.json
 !packages/contract
-!packages/safety/package.json
+!packages/safety
 !career-ops-wrapper/package.json
 !backend
 **/node_modules
@@ -13,3 +13,4 @@
 **/.env.*
 !backend/.env.example
 backend/test
+packages/safety/test

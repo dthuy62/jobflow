@@ -1,28 +1,85 @@
 import { createPgBossQueue } from "./adapters/pg-boss-queue.js";
+import { createPgJobIndex } from "./adapters/pg-job-index.js";
+import { createPgMatchStore } from "./adapters/pg-match-store.js";
+import { createJobSources } from "./adapters/sources/index.js";
+import { SEED_COMPANIES } from "./adapters/sources/seed-companies.js";
 import { loadWorkerConfig } from "./config.js";
-import { systemHeartbeat } from "./core/jobs.js";
-import { createWorkerLogger, describeFailure } from "./logging.js";
+import { matchDueJobs, matchUser, scanCompany } from "./core/feed.js";
+import type { UserId } from "./core/identity.js";
+import { matchDueJobsJob, matchPending, matchUserJob, matchUserKey, scanAll, scanCompanyJob, systemHeartbeat } from "./core/jobs.js";
+import { createPool } from "./db/pool.js";
+import { createWorkerLogger, describeFailure, describeJobFailure } from "./logging.js";
 
 const HEARTBEAT_CRON = "* * * * *";
+/** Once an hour, off the hour, when job boards are busiest. */
+const SCAN_CRON = "17 * * * *";
+const MATCH_PENDING_CRON = "* * * * *";
+const MATCH_DUE_JOBS_CRON = "* * * * *";
+const MATCH_PENDING_BATCH = 1000;
 
 async function main(): Promise<void> {
   const config = loadWorkerConfig(process.env);
   const logger = createWorkerLogger();
+  const pool = createPool(config.databaseUrl, (error) => logger.error({ err: error }, "idle database client failed"));
   const queue = await createPgBossQueue(config.databaseUrl, { logger, role: "worker" });
+  const index = createPgJobIndex(pool);
+  const store = createPgMatchStore(pool);
+  const sources = createJobSources();
 
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, () => {
-      void queue.stop().finally(() => process.exit(0));
+      void queue
+        .stop()
+        .then(() => pool.end())
+        .finally(() => process.exit(0));
     });
   }
 
   try {
+    await index.addCompanies(SEED_COMPANIES);
+    // Before any matching: change markers a restore from a dump carried over would otherwise hide jobs from full matches.
+    await index.forgetRestoredChanges();
     await queue.register(systemHeartbeat, async () => {
       logger.info({ job: systemHeartbeat.name }, "heartbeat");
     });
+    await queue.register(scanAll, async () => {
+      // One scan per company and hour, so a slow hour cannot pile scans up.
+      const hour = new Date().toISOString().slice(0, 13);
+      for (const companyId of await index.companyIds()) {
+        await queue.enqueue(scanCompanyJob, { companyId }, { idempotencyKey: `${companyId}:${hour}` });
+      }
+    });
+    await queue.register(scanCompanyJob, async ({ companyId }, signal) => {
+      try {
+        const result = await scanCompany({ index, store, sources }, companyId, signal);
+        logger.info({ job: scanCompanyJob.name, companyId, ...result }, "company scanned");
+      } catch (error) {
+        // The queue logs the failure without its message; this says which board and why (a source error's code, such
+        // as HTTP_404 or UNREADABLE, never holds posting content), so a dead board can be told from a changed one.
+        const { type, code } = describeJobFailure(error);
+        logger.warn({ job: scanCompanyJob.name, companyId, type, code }, "company scan failed");
+        throw error;
+      }
+    });
+    await queue.register(matchDueJobsJob, async () => {
+      const matched = await matchDueJobs({ index, store });
+      if (matched > 0) logger.info({ job: matchDueJobsJob.name, matched }, "jobs matched");
+    });
+    await queue.register(matchPending, async () => {
+      for (const { userId, version } of await store.pendingUsers(MATCH_PENDING_BATCH)) {
+        await queue.enqueue(matchUserJob, { userId, version }, { idempotencyKey: matchUserKey(userId, version, new Date()) });
+      }
+    });
+    await queue.register(matchUserJob, async ({ userId }) => {
+      await matchUser({ index, store }, userId as UserId);
+    });
     await queue.schedule(systemHeartbeat, HEARTBEAT_CRON, {});
+    await queue.schedule(scanAll, SCAN_CRON, {});
+    await queue.schedule(matchPending, MATCH_PENDING_CRON, {});
+    await queue.schedule(matchDueJobsJob, MATCH_DUE_JOBS_CRON, {});
   } catch (error) {
     await queue.stop();
+    await pool.end();
     throw error;
   }
   logger.info({}, "worker started");

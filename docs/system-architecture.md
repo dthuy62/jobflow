@@ -85,6 +85,25 @@ Preferences are one `jsonb` document per user in `preferences`, behind the
 storage failure gets 503. A guest merge moves the guest's row: the member's preferences keep, and
 each field of the member's that is an empty list or null takes the guest's value.
 
+### Feed
+
+| Route | Auth | Does |
+| --- | --- | --- |
+| `GET /feed` | Bearer | The caller's matches on open jobs, best score first, then the newest job; keyset paging with a hex cursor; `state` says whether matching has caught up with the saved preferences; the first page carries the overview and records the feed as opened |
+| `GET /jobs/{jobId}` | Bearer | One job from the shared index, open or closed. Jobs are public postings, so any signed-in user may read any job |
+
+The worker fills the shared job index (`companies`, `jobs`) from the public job-board APIs of
+Greenhouse, Lever and Ashby, through one `JobSource` adapter each, with fixed hosts, a timeout and
+a size cap; each job is validated against `JobDtoSchema` before it is stored. A cron queues one
+scan per company each hour; a scan upserts what the board lists, closes what it no longer lists,
+and marks new, edited and reopened jobs (`jobs.match_due_at`). A cron each minute matches the marked
+jobs against every user and clears each mark only after its matches are written, so a failed run is
+picked up by the next. The stage-1 matcher (`core/matcher.ts`, no AI) keeps
+at most 500 matches per user in `feed_matches`. A cron each minute queues a full match for any
+user whose saved preferences are newer than their last match (`feed_state.matched_version`);
+until it runs, the feed says `matching`. A guest merge drops the guest's matches; the member is
+matched again. Rules: `docs/superpowers/specs/2026-12-15-feed-stage1-design.md`.
+
 ## Wrapper (frozen)
 
 The rest of this document describes `career-ops-wrapper/`. It is frozen as a

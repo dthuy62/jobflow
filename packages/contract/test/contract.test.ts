@@ -15,6 +15,8 @@ import {
   ErrorCodeSchema,
   ErrorResponseDtoSchema,
   EvaluationDtoSchema,
+  FeedItemDtoSchema,
+  FeedPageDtoSchema,
   GuestResponseDtoSchema,
   HealthDtoSchema,
   JobDtoSchema,
@@ -351,13 +353,33 @@ describe("schemas", () => {
   });
 
   it("require a result only on a finished evaluation, and label it as AI output", () => {
-    const base = { evaluationId: "evaluation_1", jobId: "job_1", createdAt: "2026-11-02T00:00:00.000Z", updatedAt: "2026-11-02T00:00:00.000Z" };
+    const base = { evaluationId: "evaluation_1", jobId: "job_1", createdAt: "2026-11-02T00:00:00.000Z", updatedAt: "2026-11-02T00:00:00.000Z", failureCode: null };
     const result = { score: 80, summary: "Fits.", reportMarkdown: "# Report", aiGenerated: true };
     expect(() => EvaluationDtoSchema.parse({ ...base, stage: "done", result: null, failureMessage: null })).toThrow(z.ZodError);
     expect(() => EvaluationDtoSchema.parse({ ...base, stage: "queued", result, failureMessage: null })).toThrow(z.ZodError);
     expect(() => EvaluationDtoSchema.parse({ ...base, stage: "failed", result: null, failureMessage: null })).toThrow(z.ZodError);
     expect(() => EvaluationDtoSchema.parse({ ...base, stage: "done", result: { ...result, aiGenerated: false }, failureMessage: null })).toThrow(z.ZodError);
     expect(EvaluationDtoSchema.parse({ ...base, stage: "done", result, failureMessage: null }).stage).toBe("done");
+  });
+
+  it("send a failure code exactly when an evaluation failed", () => {
+    const base = { evaluationId: "evaluation_1", jobId: "job_1", createdAt: "2026-11-02T00:00:00.000Z", updatedAt: "2026-11-02T00:00:00.000Z", result: null };
+    expect(() => EvaluationDtoSchema.parse({ ...base, stage: "failed", failureMessage: "Down.", failureCode: null })).toThrow(z.ZodError);
+    expect(() => EvaluationDtoSchema.parse({ ...base, stage: "queued", failureMessage: null, failureCode: "UNEXPECTED" })).toThrow(z.ZodError);
+    expect(EvaluationDtoSchema.parse({ ...base, stage: "failed", failureMessage: "Down.", failureCode: "AI_UNAVAILABLE" }).failureCode).toBe("AI_UNAVAILABLE");
+  });
+
+  it("give every feed item a reason code and a whole score, and the overview only where documented", () => {
+    const page = loadExample(examplesDir, "feed.valid") as { items: Record<string, unknown>[] };
+    const item = page.items[0] as Record<string, unknown>;
+    expect(() => FeedItemDtoSchema.parse({ ...item, matchReasons: [] })).toThrow(z.ZodError);
+    expect(() => FeedItemDtoSchema.parse({ ...item, matchReasons: [{ code: "vibes", values: [] }] })).toThrow(z.ZodError);
+    expect(() => FeedItemDtoSchema.parse({ ...item, matchScore: 101 })).toThrow(z.ZodError);
+    expect(() => FeedItemDtoSchema.parse({ ...item, matchScore: 50.5 })).toThrow(z.ZodError);
+    expect(() => FeedPageDtoSchema.parse({ ...page, state: "pending" })).toThrow(z.ZodError);
+    // A later page has no overview; matching may come with old items or none.
+    expect(FeedPageDtoSchema.parse({ ...page, overview: null, state: "matching" }).state).toBe("matching");
+    expect(FeedPageDtoSchema.parse({ items: [], nextCursor: null, state: "matching", overview: null }).items).toEqual([]);
   });
 
   it("limit preferences and job text to sane sizes", () => {

@@ -10,5 +10,6 @@
     "aiGenerated": true
   },
   "failureMessage": null,
-  "stage": "done"
+  "stage": "done",
+  "failureCode": null
 }

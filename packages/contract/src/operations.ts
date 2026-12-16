@@ -5,7 +5,7 @@ import { DEVICE_MAX_PER_USER, DeviceUpdateRequestSchema } from "./devices.js";
 import { ErrorResponseDtoSchema } from "./errors.js";
 import { EntitlementDtoSchema, PurchaseRequestSchema } from "./billing.js";
 import { EvaluationDtoSchema } from "./evaluations.js";
-import { FeedPageDtoSchema } from "./feed.js";
+import { FEED_MAX_MATCHES, FeedPageDtoSchema } from "./feed.js";
 import {
   GuestResponseDtoSchema,
   HealthDtoSchema,
@@ -274,16 +274,19 @@ export const operations: readonly Operation[] = [
     method: "GET",
     path: "/api/v1/feed",
     operationId: "getFeed",
-    summary: "Jobs that match the user, newest and best first, and why.",
+    summary: `Jobs from the shared index that match the user's preferences, best match first, then the newest job, and why. Closed jobs are left out. At most ${FEED_MAX_MATCHES} matches are kept per user. The first page (no cursor) carries the overview and records that the feed was opened, which resets newCount. While state is matching, the matcher has not caught up with the latest preferences: show what there is and ask again shortly.`,
     phase: 2,
     query: paging,
-    responses: { 200: body("One page of matches.", FeedPageDtoSchema, "feed.valid", "feed.empty"), 400: badRequest }
+    responses: {
+      200: body("One page of matches.", FeedPageDtoSchema, "feed.valid", "feed.empty"),
+      400: error("The cursor or limit is not valid. Start again from the first page.", "errors/validation-error")
+    }
   }),
   authed({
     method: "GET",
     path: "/api/v1/jobs/{jobId}",
     operationId: "getJob",
-    summary: "One job.",
+    summary: "One job from the shared index, which any signed-in user can read: jobs are public postings. A closed job is still returned, with closed true.",
     phase: 2,
     pathParams: ["jobId"],
     responses: { 200: body("The job.", JobDtoSchema, "job.valid", "job.closed", "job.hourly"), 400: badRequest, 404: notFound }

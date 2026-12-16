@@ -1,0 +1,109 @@
+# Hosted feed, stage 1: job index, matcher, feed
+
+Issue #74. Builds the phase 2 feed from the
+[hosted design](2026-11-02-jobflow-hosted-product-design.md) and the contract changes
+the [UX design](2026-10-30-jobflow-ux-design.md#contract-changes-this-design-needs)
+asks for. No AI: that is stage 3, in phase 3.
+
+## Owner decisions (2026-12-15)
+
+- **Sources:** the official public job-board APIs of Greenhouse, Lever and Ashby,
+  polling the seed companies. More sources come in their own PRs, each after a terms
+  check. The feed is tech-heavy at first; the design accepts that.
+- **Score:** feed rows carry a rule-based `matchScore` from 0 to 100, and the feed
+  orders by it, then the newest job (first seen), then job id. `evaluation` is in the contract now and stays null until
+  phase 3.
+- **A board where nothing can be read closes nothing** (deliberate deviation from
+  "skipped and counted" under Sources, kept by the owner on PR #76). When a board
+  lists postings but every one fails to parse or fails the contract, the scan throws
+  and changes nothing, as a failed fetch does. Why: that usually means the board
+  changed its format, and closing all its jobs would empty them from every feed at
+  once. The cost: a board whose only remaining posting is broken keeps its closed
+  jobs open until the board changes. Unlisted postings are not counted as unreadable.
+
+## Contract (additive; the app ignores unknown keys)
+
+- `FeedItemDto`: `matchScore`, `matchReasons` (`code` and `values`), `evaluation`
+  (null for now). `reasons`, English sentences, stays for older builds.
+- `FeedPageDto`: `state` (`ready` or `matching`) and `overview` (new count, total
+  count, jobs considered, last scan time) on the first page only.
+- `EvaluationDto`: `failureCode`, present exactly when the stage is `failed`.
+
+## Builder's calls
+
+**Job index.** `companies` (source, slug, name, last scan) and `jobs` (the JobDto
+fields, unique per company and external id). The seed is
+`backend/src/sources/seed-companies.ts`, the Greenhouse, Lever and Ashby companies of
+the vendored example portals list; the worker adds new entries at start. Jobs are
+public postings, so any signed-in user may read any job.
+
+**Sources.** One `JobSource` adapter per provider, written here: the vendored code is
+read as reference only, never imported or run. Each calls one fixed API host with the
+company slug, so no user input picks a host. A response has a 15 s timeout and a
+32 MiB cap (large boards with descriptions run to about 11 MiB). HTML descriptions go through `htmlToText` from `@jobflow/safety`. Every
+job is validated against the contract's `JobDtoSchema` before it is stored; one that
+still fails is skipped and counted in the log, never stored.
+
+**Scans.** A cron job every hour queues one scan per company, keyed by company and
+hour, so a slow hour cannot pile up. A scan upserts the jobs it sees, marks open jobs
+it did not see as closed, and marks the jobs that are new, reopened, or edited in what
+the matcher reads (`jobs.match_due_at`); it does not match them itself. A failed fetch
+changes nothing, and so does a board where no posting can be read (see Owner
+decisions) or one listing over 5,000 postings. A failed scan logs a reason code
+(`HTTP_404`, `TOO_LARGE`, `UNREADABLE`, `NO_VALID_JOBS`, `TOO_MANY_POSTINGS`, or the
+error type, such as `TimeoutError`), never posting content.
+
+**Matcher.** Pure functions in `core/matcher.ts`. A job must pass every hard filter
+the user set:
+
+| Preference | Hard filter | Counts as a hit |
+| --- | --- | --- |
+| `keywordsExclude` | none in title or description | never |
+| `roles`, `keywordsInclude` | when any is set, a role in the title or a keyword in the title or description | `role`, `keyword` |
+| `remotePolicies` | the job's policy is one of them, or unknown | `remote` |
+| `locations` | a remote job, or the location contains one, or the location is unknown | `location` |
+| `countries` | the job's accepted countries meet them, or none are stated | `country` |
+| `minimumSalary` | the stated pay, in the same currency, reaches the minimum, or none is stated | `salary` |
+| `seniority` | the level read from the title is one of them, or none can be read | `seniority` |
+
+A match needs at least one hit, so a user with no preferences has no feed. Score:
+the share of the set criteria that hit, where "what" (role or keyword) weighs 2 and
+the rest 1, and an unknown counts half. A user keeps at most 500 matches, best first;
+equal scores keep the newest job.
+
+**When matching runs.** For one user against all open jobs when their preferences
+changed: a cron every minute finds users whose `feed_state.matched_version` is not
+their preferences' `updated_at` and queues a match keyed by both, so a save is matched
+within about a minute and a lost job is found again. Until then the feed says
+`matching`; a full match whose preferences were replaced meanwhile writes nothing, and
+one leaves to job matching the jobs whose last change its read did not see: each job
+keeps the id of the transaction that last made it new, edited or reopened
+(`jobs.changed_xid`), checked against the full match's database snapshot, so a scan
+that started earlier but committed later still counts as after. At start, before any
+matching, the worker clears markers whose transaction id is ahead of the database's
+own: a restore from a dump carries them over from the old server. Job matching
+locks the users' preferences rows as the full match does, so a save cannot land
+between its version check and its write.
+For marked jobs against all users: a cron every minute matches them in batches,
+writes each job's matches (a still-matching job keeps its `matched_at`, one that no
+longer matches goes), and only then clears each mark it read. A run that fails, is
+cut short or expires leaves the marks, so the next run matches the same jobs. A merged guest's
+matches are dropped; the member's preferences changed, so the member is matched again.
+
+**Feed.** Keyset paging on (score, job first seen, job id) with an opaque hex cursor; a
+bad cursor or limit is a 400. Closed jobs are left out. The first page records the
+time the feed was opened, and `newCount` counts matches since the time before.
+
+## Security, plainly
+
+- Default deny: both routes need a bearer token, and the feed reads only rows with the
+  caller's user id. Jobs are public data, so `/jobs/{id}` is open to any signed-in user.
+- Job sources are untrusted: fixed hosts (no SSRF from user input), timeouts, a size
+  cap, contract validation before storage, and links checked by `WebUrlSchema` (http or
+  https, no user info). The app still opens them as untrusted links.
+- No new external dependency.
+
+## Out of scope
+
+Tracker writes (`trackerStatus` is read when the tracker table exists; null until
+then), push for new matches, `POST /companies`, more sources, stage 2 ranking.

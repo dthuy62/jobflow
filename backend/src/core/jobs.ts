@@ -34,5 +34,38 @@ export const systemHeartbeat: JobDefinition<Record<string, never>> = {
   schema: z.strictObject({})
 };
 
+const Uuid = z.uuid();
+
+/** Hourly: queues one scan per company. */
+export const scanAll: JobDefinition<Record<string, never>> = { name: "jobs.scan-all", schema: z.strictObject({}) };
+
+/** Reads one company's job board into the index, marking new, edited and reopened jobs to be matched. */
+export const scanCompanyJob: JobDefinition<{ companyId: string }> = {
+  name: "jobs.scan-company",
+  schema: z.strictObject({ companyId: Uuid }),
+  // A board that is down is tried again next hour; retrying sooner only adds load on it.
+  retry: { limit: 1, delaySeconds: 60, backoff: false }
+};
+
+/** Every minute: matches the jobs scans marked against every user. A failed run leaves the marks for the next one. */
+export const matchDueJobsJob: JobDefinition<Record<string, never>> = { name: "feed.match-jobs", schema: z.strictObject({}) };
+
+/** Every minute: queues a match for each user whose saved preferences are not matched yet. */
+export const matchPending: JobDefinition<Record<string, never>> = { name: "feed.match-pending", schema: z.strictObject({}) };
+
+/**
+ * Enqueues once per user, version and hour: a job that failed for good is tried again the next
+ * hour, where a key with no time in it would be ignored for as long as the queue keeps the failed row.
+ */
+export function matchUserKey(userId: string, version: string, now: Date): string {
+  return `${userId}:${version}:${now.toISOString().slice(0, 13)}`;
+}
+
+/** Matches one user's preferences, as saved at `version`, against every open job. */
+export const matchUserJob: JobDefinition<{ userId: string; version: string }> = {
+  name: "feed.match-user",
+  schema: z.strictObject({ userId: Uuid, version: z.string().min(1).max(64) })
+};
+
 /** Every job the system runs. The migrate step creates their queues; nothing creates a queue at run time. */
-export const ALL_JOBS: readonly JobDefinition<never>[] = [systemHeartbeat as JobDefinition<never>];
+export const ALL_JOBS: readonly JobDefinition<never>[] = [systemHeartbeat, scanAll, scanCompanyJob, matchDueJobsJob, matchPending, matchUserJob] as JobDefinition<never>[];
