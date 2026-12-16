@@ -6,9 +6,11 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import me.dthuy.jobflow.data.local.DatabaseUserData
+import me.dthuy.jobflow.data.repository.impl.FeedRepositoryImpl
 import me.dthuy.jobflow.data.repository.impl.HealthRepositoryImpl
 import me.dthuy.jobflow.data.repository.impl.PreferencesRepositoryImpl
 import me.dthuy.jobflow.domain.auth.UserDataStore
+import me.dthuy.jobflow.domain.repository.FeedRepository
 import me.dthuy.jobflow.domain.repository.HealthRepository
 import me.dthuy.jobflow.domain.repository.PreferencesRepository
 
@@ -20,6 +22,9 @@ abstract class RepositoryModule {
 
     @Binds
     abstract fun bindPreferencesRepository(impl: PreferencesRepositoryImpl): PreferencesRepository
+
+    @Binds
+    abstract fun bindFeedRepository(impl: FeedRepositoryImpl): FeedRepository
 
     @Binds
     @IntoSet

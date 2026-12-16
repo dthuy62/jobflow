@@ -16,8 +16,7 @@ import me.dthuy.jobflow.ui.health.toHealthUiState
 
 /**
  * MVI: health refresh and the show-once dialog interact. Navigation starts in the UI and never passes through here.
- * Home is always the bottom entry of the back stack, so this ViewModel (and its dialog flag) lives as long as the app's
- * main screen.
+ * The dialog shows once per visit of the Home tab: leaving the tab clears this ViewModel.
  */
 @HiltViewModel
 class HomeViewModel @Inject constructor(private val repository: HealthRepository) :

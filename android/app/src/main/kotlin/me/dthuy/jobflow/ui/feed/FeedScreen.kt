@@ -9,6 +9,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -18,7 +20,13 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import java.time.Instant
+import kotlinx.coroutines.delay
 import me.dthuy.jobflow.R
 import me.dthuy.jobflow.ui.components.JobFlowLazyScaffold
 import me.dthuy.jobflow.ui.components.JobFlowListPosition
@@ -31,6 +39,34 @@ import me.dthuy.jobflow.ui.theme.Spacing
  * and editing preferences leave the screen, so they are callbacks; retrying, evaluating and signing in are the
  * ViewModel's, so they are intents.
  */
+/** The Job tab: state from [FeedViewModel], navigation out through callbacks. */
+@Composable
+fun FeedScreen(
+    contentPadding: PaddingValues,
+    onOpenJob: (jobId: String) -> Unit,
+    onEditPreferences: () -> Unit,
+    viewModel: FeedViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    // Only while the tab is on screen: a hidden or backgrounded app does not wake each minute.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                delay(TICK_MILLIS)
+                viewModel.onIntent(FeedIntent.Tick)
+            }
+        }
+    }
+    FeedContent(
+        state = state,
+        contentPadding = contentPadding,
+        onIntent = viewModel::onIntent,
+        onOpenJob = onOpenJob,
+        onEditPreferences = onEditPreferences,
+    )
+}
+
 @Composable
 fun FeedContent(
     state: FeedUiState,
@@ -252,3 +288,5 @@ private fun FeedEmptyPreview() {
         FeedContent(FeedUiState.Empty, PaddingValues(), {}, {}, {})
     }
 }
+
+private const val TICK_MILLIS = 60_000L

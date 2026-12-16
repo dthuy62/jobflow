@@ -1,11 +1,13 @@
 package me.dthuy.jobflow.data.remote
 
+import me.dthuy.jobflow.data.remote.dto.FeedPageDto
 import me.dthuy.jobflow.data.remote.dto.HealthDto
 import me.dthuy.jobflow.data.remote.dto.PreferencesDto
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.PUT
+import retrofit2.http.Query
 
 /**
  * Endpoints of the hosted API (`contracts/` at the repo root). Calls throw on failure; repositories wrap them with
@@ -18,6 +20,9 @@ interface JobFlowApi {
 
     @GET("api/v1/me/preferences")
     suspend fun getPreferences(): PreferencesDto
+
+    @GET("api/v1/feed")
+    suspend fun getFeed(@Query("cursor") cursor: String? = null): FeedPageDto
 
     /** Replaces every field; the answer is what the server stored. */
     @PUT("api/v1/me/preferences")
