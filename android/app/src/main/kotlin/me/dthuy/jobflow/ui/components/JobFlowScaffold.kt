@@ -53,7 +53,7 @@ import me.dthuy.jobflow.ui.theme.adaptiveContentWidth
  * app scaffold and keeps the last card clear of the floating navigation bar.
  */
 @Composable
-fun JobFlowPage(
+fun JobFlowScaffold(
     title: String,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
@@ -86,13 +86,13 @@ fun JobFlowPage(
 }
 
 /**
- * [JobFlowPage] over a [LazyColumn], for long or unbounded lists: the same large title, hand-off and scroll edge.
+ * [JobFlowScaffold] over a [LazyColumn], for long or unbounded lists: the same large title, hand-off and scroll edge.
  * The large title is the list's first item, so progress comes from [state] and is still read only in the draw phase.
  * [itemSpacing] is the gap between items; a list of rows uses 8 and pads its headers. On wide windows the side
  * padding grows instead of the list narrowing, so the whole width still scrolls.
  */
 @Composable
-fun JobFlowListPage(
+fun JobFlowLazyScaffold(
     title: String,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
@@ -114,7 +114,7 @@ fun JobFlowListPage(
         }
     }
     BoxWithConstraints(modifier.fillMaxSize()) {
-        // The same insets as JobFlowPage: the capped content width centred, then the scaffold's and page padding.
+        // The same insets as JobFlowScaffold: the capped content width centred, then the scaffold's and page padding.
         val centring = ((maxWidth - MaxContentWidth) / 2).coerceAtLeast(0.dp)
         LazyColumn(
             state = state,

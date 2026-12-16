@@ -63,6 +63,15 @@ class ArchitectureTest {
         }
     }
 
+    // The design system lives in ui/theme and ui/components; a screen that styles text, color or shape itself drifts.
+    @Test
+    fun `ui features style only through the theme and shared components`() {
+        Konsist.scopeFromProduction().files
+            .filter { it.packagee?.name?.startsWith("$root.ui.") == true }
+            .filterNot { file -> DESIGN_SYSTEM.any { file.packagee?.name?.startsWith("$root.ui.$it") == true } }
+            .assertFalse { file -> HAND_STYLED.containsMatchIn(file.text) }
+    }
+
     @Test
     fun `app code reads time from an injected Clock`() {
         Konsist.scopeFromProduction().files.assertFalse { file -> "System.currentTimeMillis()" in file.text }
@@ -144,5 +153,13 @@ class ArchitectureTest {
         // The one place that picks the identity vendor (ADR 13).
         const val VENDOR_MODULE = "AuthFirebaseModule"
         val CATCHING = Regex("""\btry\s*\{|(?<!\.)\bcatch\s*\(|\brunCatching\b""")
+
+        // The debug catalog shows raw values next to the components on purpose.
+        val DESIGN_SYSTEM = listOf("theme", "components", "catalog")
+
+        // Text styled by hand, raw colors and one-off shapes; sizes go through Spacing and the components.
+        val HAND_STYLED = Regex(
+            """\bTextStyle\(|\bfontSize\s*=|\bfontWeight\s*=|\bFontWeight\.|\bColor\(0x|\bRoundedCornerShape\(""",
+        )
     }
 }

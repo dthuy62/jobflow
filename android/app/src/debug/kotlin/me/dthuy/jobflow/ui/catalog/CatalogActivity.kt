@@ -28,13 +28,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import me.dthuy.jobflow.ui.components.JobFlowButton
 import me.dthuy.jobflow.ui.components.JobFlowButtonSize
+import me.dthuy.jobflow.ui.components.JobFlowCard
 import me.dthuy.jobflow.ui.components.JobFlowDetailRow
-import me.dthuy.jobflow.ui.components.JobFlowPanel
-import me.dthuy.jobflow.ui.components.JobFlowPrimaryButton
-import me.dthuy.jobflow.ui.components.JobFlowSecondaryButton
-import me.dthuy.jobflow.ui.components.JobFlowSectionTitle
+import me.dthuy.jobflow.ui.components.JobFlowSectionHeader
 import me.dthuy.jobflow.ui.components.JobFlowStatusTag
+import me.dthuy.jobflow.ui.components.JobFlowTonalButton
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import me.dthuy.jobflow.ui.theme.Spacing
 import me.dthuy.jobflow.ui.theme.screenBackground
@@ -146,20 +146,20 @@ private fun TypeSection() {
 @Composable
 private fun ButtonsSection() {
     CatalogSection("2 · Nút") {
-        JobFlowPrimaryButton("Tiếp tục", onClick = {})
-        JobFlowPrimaryButton("Đánh giá", onClick = {}, size = JobFlowButtonSize.Small, icon = Icons.Default.Add)
-        JobFlowPrimaryButton("Tiếp tục", onClick = {}, loading = true)
-        JobFlowPrimaryButton("Tiếp tục", onClick = {}, enabled = false)
-        JobFlowSecondaryButton("Để sau", onClick = {}, size = JobFlowButtonSize.Medium)
-        JobFlowSecondaryButton("Để sau", onClick = {}, size = JobFlowButtonSize.Medium, enabled = false)
+        JobFlowButton("Tiếp tục", onClick = {})
+        JobFlowButton("Đánh giá", onClick = {}, size = JobFlowButtonSize.Small, icon = Icons.Default.Add)
+        JobFlowButton("Tiếp tục", onClick = {}, loading = true)
+        JobFlowButton("Tiếp tục", onClick = {}, enabled = false)
+        JobFlowTonalButton("Để sau", onClick = {}, size = JobFlowButtonSize.Medium)
+        JobFlowTonalButton("Để sau", onClick = {}, size = JobFlowButtonSize.Medium, enabled = false)
     }
 }
 
 @Composable
 private fun SurfacesSection() {
     CatalogSection("4 · Thẻ và hàng") {
-        JobFlowPanel {
-            JobFlowSectionTitle("Tiêu đề panel")
+        JobFlowCard {
+            JobFlowSectionHeader("Tiêu đề panel")
             JobFlowDetailRow("Máy chủ", "kết nối được")
             JobFlowDetailRow("Cơ sở dữ liệu", "ok")
         }

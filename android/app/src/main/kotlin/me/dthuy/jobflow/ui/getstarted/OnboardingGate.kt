@@ -22,7 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.dthuy.jobflow.R
 import me.dthuy.jobflow.core.common.ErrorAction
 import me.dthuy.jobflow.core.common.UiError
-import me.dthuy.jobflow.ui.components.JobFlowPrimaryButton
+import me.dthuy.jobflow.ui.components.JobFlowButton
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import me.dthuy.jobflow.ui.theme.Spacing
 import me.dthuy.jobflow.ui.theme.screenBackground
@@ -72,7 +72,7 @@ private fun CheckFailedContent(error: UiError, onRetry: () -> Unit) {
         )
         // A session that ended returns to Welcome on its own; only a retry is offered here.
         if (error.action == ErrorAction.Retry) {
-            JobFlowPrimaryButton(text = stringResource(R.string.onboarding_retry), onClick = onRetry)
+            JobFlowButton(text = stringResource(R.string.onboarding_retry), onClick = onRetry)
         }
     }
 }

@@ -33,22 +33,23 @@ private fun style(size: Int, line: Int, weight: FontWeight, tracking: Float = 0f
     )
 }
 
-// Sizes match the "Token" board of the design system canvas; unused roles still get the family.
+// The canvas's dense scale: Regular by default, Medium for names and labels, SemiBold for titles, no Bold. Google Sans
+// Flex runs large, so weight, not size, carries the hierarchy, and negative tracking is kept for 22 sp and up.
 val Typography =
     Typography(
-        displayLarge = style(57, 64, FontWeight.Bold, -0.035f),
-        displayMedium = style(45, 52, FontWeight.Bold, -0.035f),
-        displaySmall = style(36, 44, FontWeight.Bold, -0.035f),
-        headlineLarge = style(32, 40, FontWeight.Bold, -0.03f),
-        headlineMedium = style(28, 36, FontWeight.Bold, -0.03f),
-        headlineSmall = style(24, 32, FontWeight.SemiBold, -0.02f),
-        titleLarge = style(22, 28, FontWeight.Bold, -0.02f),
-        titleMedium = style(16, 24, FontWeight.SemiBold),
-        titleSmall = style(14, 20, FontWeight.SemiBold),
+        displayLarge = style(57, 64, FontWeight.SemiBold, -0.03f),
+        displayMedium = style(45, 52, FontWeight.SemiBold, -0.03f),
+        displaySmall = style(36, 44, FontWeight.SemiBold, -0.025f),
+        headlineLarge = style(32, 40, FontWeight.SemiBold, -0.02f),
+        headlineMedium = style(28, 36, FontWeight.SemiBold, -0.02f),
+        headlineSmall = style(22, 30, FontWeight.SemiBold, -0.015f),
+        titleLarge = style(18, 24, FontWeight.SemiBold),
+        titleMedium = style(15, 22, FontWeight.Medium),
+        titleSmall = style(14, 20, FontWeight.Medium),
         bodyLarge = style(16, 24, FontWeight.Normal),
         bodyMedium = style(14, 20, FontWeight.Normal),
-        bodySmall = style(12, 16, FontWeight.Normal),
-        labelLarge = style(14, 20, FontWeight.SemiBold),
-        labelMedium = style(12, 16, FontWeight.SemiBold),
-        labelSmall = style(11, 16, FontWeight.SemiBold),
+        bodySmall = style(13, 18, FontWeight.Normal),
+        labelLarge = style(14, 20, FontWeight.Medium),
+        labelMedium = style(12, 16, FontWeight.Medium),
+        labelSmall = style(11, 16, FontWeight.Medium),
     )

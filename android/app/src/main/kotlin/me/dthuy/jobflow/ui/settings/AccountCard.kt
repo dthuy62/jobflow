@@ -10,20 +10,20 @@ import androidx.compose.ui.res.stringResource
 import me.dthuy.jobflow.R
 import me.dthuy.jobflow.ui.auth.AuthKind
 import me.dthuy.jobflow.ui.auth.AuthState
-import me.dthuy.jobflow.ui.components.JobFlowPanel
-import me.dthuy.jobflow.ui.components.JobFlowPrimaryButton
-import me.dthuy.jobflow.ui.components.JobFlowSecondaryButton
-import me.dthuy.jobflow.ui.components.JobFlowSectionTitle
+import me.dthuy.jobflow.ui.components.JobFlowButton
+import me.dthuy.jobflow.ui.components.JobFlowCard
+import me.dthuy.jobflow.ui.components.JobFlowSectionHeader
+import me.dthuy.jobflow.ui.components.JobFlowTonalButton
 
 // shortcut: placeholder layout to exercise sign-in, replace it when the account design is ready.
 @Composable
 fun AccountCard(state: AuthState, onSignIn: () -> Unit, onContinueAsGuest: () -> Unit, onSignOut: () -> Unit) {
-    JobFlowPanel {
-        JobFlowSectionTitle(stringResource(R.string.account_section))
+    JobFlowCard {
+        JobFlowSectionHeader(stringResource(R.string.account_section))
         Text(text = stringResource(state.kind.message()), style = MaterialTheme.typography.bodyMedium)
         state.error?.let { Text(text = stringResource(it.message), color = MaterialTheme.colorScheme.error) }
         if (state.canSignIn) {
-            JobFlowPrimaryButton(
+            JobFlowButton(
                 stringResource(R.string.account_sign_in),
                 onSignIn,
                 Modifier.fillMaxWidth(),
@@ -31,7 +31,7 @@ fun AccountCard(state: AuthState, onSignIn: () -> Unit, onContinueAsGuest: () ->
             )
         }
         if (state.canContinueAsGuest) {
-            JobFlowSecondaryButton(
+            JobFlowTonalButton(
                 stringResource(R.string.account_continue_as_guest),
                 onContinueAsGuest,
                 Modifier.fillMaxWidth(),
@@ -39,7 +39,7 @@ fun AccountCard(state: AuthState, onSignIn: () -> Unit, onContinueAsGuest: () ->
             )
         }
         if (state.canSignOut) {
-            JobFlowSecondaryButton(
+            JobFlowTonalButton(
                 stringResource(R.string.account_sign_out),
                 onSignOut,
                 Modifier.fillMaxWidth(),
@@ -63,13 +63,13 @@ fun MergeNoticeDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
         title = { Text(stringResource(R.string.account_merge_title)) },
         text = { Text(stringResource(R.string.account_merge_message)) },
         confirmButton = {
-            JobFlowPrimaryButton(
+            JobFlowButton(
                 text = stringResource(R.string.account_merge_confirm),
                 onClick = onConfirm,
             )
         },
         dismissButton = {
-            JobFlowSecondaryButton(
+            JobFlowTonalButton(
                 text = stringResource(R.string.account_merge_cancel),
                 onClick = onDismiss,
             )

@@ -112,15 +112,18 @@ class FeedContentTest {
     fun `the headline falls back to the total when nothing is new`() {
         show(feed.copy(newCount = 0, totalCount = 24))
 
-        compose.onNodeWithText("24 jobs fit you").assertExists()
-        compose.onNodeWithText(text(R.string.feed_updated, "2 hours ago")).assertExists()
+        compose.onNodeWithText("24 jobs fit you", substring = true).assertExists()
+        compose.onNodeWithText(text(R.string.feed_updated, "2 hours ago"), substring = true).assertExists()
     }
 
     @Test
     fun `a scan time ahead of the device clock reads just now`() {
         show(feed.copy(updatedAt = sampleNow.plusSeconds(120)))
 
-        compose.onNodeWithText(text(R.string.feed_updated, text(R.string.feed_just_now))).assertExists()
+        compose.onNodeWithText(
+            text(R.string.feed_updated, text(R.string.feed_just_now)),
+            substring = true,
+        ).assertExists()
     }
 
     @Test

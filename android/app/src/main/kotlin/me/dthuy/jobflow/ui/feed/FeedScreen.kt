@@ -1,11 +1,11 @@
 package me.dthuy.jobflow.ui.feed
 
 import android.text.format.DateUtils
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,10 +17,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import java.time.Instant
 import me.dthuy.jobflow.R
-import me.dthuy.jobflow.ui.components.JobFlowListPage
-import me.dthuy.jobflow.ui.components.JobFlowSectionTitle
+import me.dthuy.jobflow.ui.components.JobFlowLazyScaffold
+import me.dthuy.jobflow.ui.components.JobFlowListPosition
+import me.dthuy.jobflow.ui.components.JobFlowSectionHeader
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import me.dthuy.jobflow.ui.theme.Spacing
 
@@ -38,12 +40,12 @@ fun FeedContent(
     onEditPreferences: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Rows sit 8 apart (spec); the headline, hero and section title add their own space above.
-    JobFlowListPage(
+    // Rows of a group touch; the subtitle, hero and section label add their own space above.
+    JobFlowLazyScaffold(
         title = stringResource(R.string.feed_title),
         contentPadding = contentPadding,
         modifier = modifier,
-        itemSpacing = Spacing.sm,
+        itemSpacing = 0.dp,
     ) {
         when (state) {
             is FeedUiState.Content -> content(state, onIntent, onOpenJob)
@@ -91,11 +93,12 @@ private fun LazyListScope.content(
                 message = stringResource(banner.message),
                 action = banner.wayOut?.let { stringResource(it.label) },
                 onAction = { banner.wayOut?.let { onIntent(it.intent) } },
+                modifier = Modifier.padding(bottom = Spacing.sm),
             )
         }
     }
     item(key = FeedItemType.Headline, contentType = FeedItemType.Headline) {
-        Headline(state.headline, state.updated, Modifier.padding(top = Spacing.xs))
+        Headline(state.headline, state.updated)
     }
     val hero = state.hero
     item(key = jobKey(hero.id), contentType = FeedItemType.Hero) {
@@ -103,16 +106,20 @@ private fun LazyListScope.content(
     }
     if (state.rest.isNotEmpty()) {
         item(key = FeedItemType.Section, contentType = FeedItemType.Section) {
-            JobFlowSectionTitle(
+            JobFlowSectionHeader(
                 text = stringResource(R.string.feed_latest),
                 modifier = Modifier
-                    .padding(top = Spacing.ms)
+                    .padding(start = Spacing.xs, top = Spacing.lg, bottom = Spacing.sm)
                     .semantics { heading() },
             )
         }
-        items(state.rest, key = { jobKey(it.id) }, contentType = { FeedItemType.Job }) { job ->
+        itemsIndexed(state.rest, key = { _, job -> jobKey(job.id) }, contentType = { _, _ -> FeedItemType.Job }) {
+                index,
+                job,
+            ->
             JobRow(
                 job = job,
+                position = JobFlowListPosition.of(index, state.rest.size),
                 onClick = { onOpenJob(job.id) },
                 onEvaluate = { onIntent(FeedIntent.Evaluate(job.id)) },
             )
@@ -120,34 +127,34 @@ private fun LazyListScope.content(
     }
 }
 
-/** "12 new jobs fit you" (or the total when nothing is new) over "Updated 2 hours ago". */
+/** One quiet line under the page title: "12 new jobs fit you · Updated 2 hours ago", or the total when none is new. */
 @Composable
 private fun Headline(headline: Headline, updated: Updated?, modifier: Modifier = Modifier) {
-    Column(modifier) {
-        Text(
-            text = when (headline) {
-                is Headline.New -> pluralStringResource(R.plurals.feed_headline_new, headline.count, headline.count)
-                is Headline.Total ->
-                    pluralStringResource(R.plurals.feed_headline_total, headline.count, headline.count)
-            },
-            style = MaterialTheme.typography.titleLarge,
-        )
-        if (updated != null) {
-            val ago = when (updated) {
-                Updated.JustNow -> stringResource(R.string.feed_just_now)
-                is Updated.Ago -> DateUtils.getRelativeTimeSpanString(
-                    updated.at.toEpochMilli(),
-                    updated.now.toEpochMilli(),
-                    DateUtils.MINUTE_IN_MILLIS,
-                ).toString()
-            }
-            Text(
-                text = stringResource(R.string.feed_updated, ago),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+    val count = when (headline) {
+        is Headline.New -> pluralStringResource(R.plurals.feed_headline_new, headline.count, headline.count)
+        is Headline.Total -> pluralStringResource(R.plurals.feed_headline_total, headline.count, headline.count)
     }
+    val ago = when (updated) {
+        null -> null
+        Updated.JustNow -> stringResource(R.string.feed_just_now)
+        is Updated.Ago -> DateUtils.getRelativeTimeSpanString(
+            updated.at.toEpochMilli(),
+            updated.now.toEpochMilli(),
+            DateUtils.MINUTE_IN_MILLIS,
+        ).toString()
+    }
+    Text(
+        text = if (ago ==
+            null
+        ) {
+            count
+        } else {
+            stringResource(R.string.feed_subtitle, count, stringResource(R.string.feed_updated, ago))
+        },
+        modifier = modifier,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /** Skeleton rows, never a blocking spinner; one label speaks for all of them. */
@@ -155,7 +162,8 @@ private fun LazyListScope.skeleton() {
     items(SKELETON_ROWS, key = { "${FeedItemType.Skeleton}:$it" }, contentType = { FeedItemType.Skeleton }) { index ->
         val label = stringResource(R.string.feed_loading)
         SkeletonRow(
-            Modifier.clearAndSetSemantics { if (index == 0) contentDescription = label },
+            position = JobFlowListPosition.of(index, SKELETON_ROWS),
+            modifier = Modifier.clearAndSetSemantics { if (index == 0) contentDescription = label },
         )
     }
 }
