@@ -55,8 +55,6 @@ class SentenceParserTest {
     @Test
     fun `places resolve to the province they belong to since 2025`() {
         assertEquals("TP. Hồ Chí Minh", value("Kế toán ở Quận 7", PLACE))
-        assertEquals("TP. Hồ Chí Minh", value("Kế toán ở Bình Dương", PLACE))
-        assertEquals("Ninh Bình", value("Kế toán ở Hà Nam", PLACE))
         assertEquals("Khánh Hòa", value("Kế toán ở Nha Trang", PLACE))
         assertEquals("Hà Nội", value("Kế toán ở thành phố Hà Nội", PLACE))
     }
@@ -103,6 +101,21 @@ class SentenceParserTest {
         val parsed = SentenceParser.parse("Senior Android ở TP.HCM, remote, từ 40 triệu, không outsource")
 
         parsed.parts.zipWithNext().forEach { (a, b) -> assertTrue("$a overlaps $b", a.end <= b.start) }
+    }
+
+    @Test
+    fun `a former province stays as typed, so the server keeps it apart from its siblings`() {
+        assertEquals("Bình Dương", value("Kế toán ở Bình Dương", PLACE))
+        assertEquals("Bình Dương", value("Kế toán ở Thủ Dầu Một", PLACE))
+        assertEquals("Bà Rịa - Vũng Tàu", value("Kế toán ở Vũng Tàu", PLACE))
+        assertEquals("Hà Nam", value("Kế toán ở tỉnh Hà Nam", PLACE))
+        assertEquals("Quảng Nam", value("Kế toán ở Hội An", PLACE))
+    }
+
+    @Test
+    fun `former provinces are the 29 merged in 2025`() {
+        assertEquals(29, FORMER_PROVINCES.size)
+        assertTrue(FORMER_PROVINCES.keys.none { it in PROVINCES })
     }
 
     @Test
