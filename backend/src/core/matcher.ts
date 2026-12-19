@@ -3,6 +3,8 @@
  * The rules are in docs/superpowers/specs/2026-12-15-feed-stage1-design.md.
  */
 
+import { clean, fold, placeNames, roleParts } from "./vocabulary.js";
+
 export type SalaryPeriod = "hour" | "day" | "week" | "month" | "year";
 export type Seniority = "intern" | "junior" | "mid" | "senior" | "lead" | "executive";
 export type MatchReasonCode = "role" | "keyword" | "location" | "remote" | "country" | "salary" | "seniority";
@@ -49,25 +51,26 @@ const HOURS_PER_YEAR: Record<SalaryPeriod, number> = { hour: 2080, day: 260, wee
 
 /** Read from the title, most senior first, so "Senior Director" is an executive. "Staff" is left out: a staff nurse is not a lead. */
 const SENIORITY_WORDS: readonly (readonly [Seniority, readonly string[]])[] = [
-  ["executive", ["director", "head of", "vp", "vice president", "chief"]],
-  ["lead", ["lead", "principal"]],
+  ["executive", ["director", "head of", "vp", "vice president", "chief", "giam doc", "truong phong"]],
+  ["lead", ["lead", "principal", "truong nhom"]],
   ["senior", ["senior", "sr"]],
   ["mid", ["mid-level", "mid level", "intermediate"]],
-  ["junior", ["junior", "jr", "entry level", "graduate"]],
-  ["intern", ["intern", "internship", "trainee", "apprentice"]]
+  ["junior", ["junior", "jr", "entry level", "graduate", "fresher", "moi tot nghiep"]],
+  ["intern", ["intern", "internship", "trainee", "apprentice", "thuc tap", "thuc tap sinh"]]
 ];
 
-/** A whole word or phrase, in any case, in any script: "java" does not match "javascript". */
+/** A whole word or phrase, in any case, with or without marks, in any script: "java" does not match "javascript". Test it on folded text. */
 function phrase(term: string): RegExp {
-  const escaped = term.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+  const escaped = fold(term).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
   return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "iu");
 }
 
 const SENIORITY_PATTERNS = SENIORITY_WORDS.map(([level, words]) => [level, words.map(phrase)] as const);
 
 export function seniorityOf(title: string): Seniority | null {
+  const folded = fold(title);
   for (const [level, patterns] of SENIORITY_PATTERNS) {
-    if (patterns.some((pattern) => pattern.test(title))) return level;
+    if (patterns.some((pattern) => pattern.test(folded))) return level;
   }
   return null;
 }
@@ -83,19 +86,47 @@ function yearly(amount: number, period: SalaryPeriod): number {
   return amount * HOURS_PER_YEAR[period];
 }
 
+/** A job's text as the matcher reads it. Folded once per job: job matching runs every user over the same jobs. */
+interface FoldedJob {
+  readonly title: string;
+  readonly description: string;
+  readonly location: string | null;
+}
+
+const foldedJobs = new WeakMap<MatchableJob, FoldedJob>();
+
+function folded(job: MatchableJob): FoldedJob {
+  let text = foldedJobs.get(job);
+  if (!text) {
+    text = { title: fold(job.title), description: fold(job.descriptionText), location: job.location === null ? null : clean(job.location) };
+    foldedJobs.set(job, text);
+  }
+  return text;
+}
+
+/** A role names a family of titles ("Android engineer" also finds "Lập trình viên Android"), or is one phrase. */
+function roleTest(role: string): (title: string) => boolean {
+  const whole = phrase(role);
+  const parts = roleParts(role);
+  if (parts === null) return (title) => whole.test(title);
+  const rest = parts.rest ? phrase(parts.rest) : null;
+  const family = parts.family.map(phrase);
+  return (title) => whole.test(title) || ((rest === null || rest.test(title)) && family.some((member) => member.test(title)));
+}
+
 /** Compiles the preferences once, for matching many jobs. */
 export function compileMatcher(preferences: MatchPreferences): (job: MatchableJob) => Match | null {
   const terms = (list: readonly string[]) => list.map((term) => ({ term, pattern: phrase(term) }));
-  const roles = terms(preferences.roles);
+  const roles = preferences.roles.map((term) => ({ term, test: roleTest(term) }));
   const include = terms(preferences.keywordsInclude);
   const exclude = terms(preferences.keywordsExclude);
-  const locations = terms(preferences.locations);
+  const locations = preferences.locations.map((term) => ({ term, patterns: placeNames(term).map(phrase) }));
   const { remotePolicies, countries, minimumSalary, seniority } = preferences;
 
-  const what = (job: MatchableJob): Outcome[] => {
+  const what = (job: FoldedJob): Outcome[] => {
     if (roles.length === 0 && include.length === 0) return [];
-    const roleHits = roles.filter(({ pattern }) => pattern.test(job.title)).map(({ term }) => term);
-    const keywordHits = include.filter(({ pattern }) => pattern.test(job.title) || pattern.test(job.descriptionText)).map(({ term }) => term);
+    const roleHits = roles.filter(({ test }) => test(job.title)).map(({ term }) => term);
+    const keywordHits = include.filter(({ pattern }) => pattern.test(job.title) || pattern.test(job.description)).map(({ term }) => term);
     if (roleHits.length === 0 && keywordHits.length === 0) return [MISS];
     // "What" weighs two: one hit for each of the two weights, role first.
     const outcomes = [...(roleHits.length > 0 ? [hit("role", roleHits)] : []), ...(keywordHits.length > 0 ? [hit("keyword", keywordHits)] : [])];
@@ -108,12 +139,11 @@ export function compileMatcher(preferences: MatchPreferences): (job: MatchableJo
     return [remotePolicies.includes(job.remotePolicy) ? hit("remote", [job.remotePolicy]) : MISS];
   };
 
-  const location = (job: MatchableJob): Outcome[] => {
+  const location = (job: MatchableJob, place: string | null): Outcome[] => {
     if (locations.length === 0) return [];
     // Remote work does not depend on the place; `countries` still limits it.
-    if (job.remotePolicy === "remote" || job.location === null) return [UNKNOWN];
-    const place = job.location;
-    const found = locations.filter(({ pattern }) => pattern.test(place)).map(({ term }) => term);
+    if (job.remotePolicy === "remote" || place === null) return [UNKNOWN];
+    const found = locations.filter(({ patterns }) => patterns.some((pattern) => pattern.test(place))).map(({ term }) => term);
     return [found.length > 0 ? hit("location", found) : MISS];
   };
 
@@ -140,8 +170,9 @@ export function compileMatcher(preferences: MatchPreferences): (job: MatchableJo
   };
 
   return (job) => {
-    if (exclude.some(({ pattern }) => pattern.test(job.title) || pattern.test(job.descriptionText))) return null;
-    const outcomes = [...what(job), ...remote(job), ...location(job), ...country(job), ...salary(job), ...level(job)];
+    const text = folded(job);
+    if (exclude.some(({ pattern }) => pattern.test(text.title) || pattern.test(text.description))) return null;
+    const outcomes = [...what(text), ...remote(job), ...location(job, text.location), ...country(job), ...salary(job), ...level(job)];
     if (outcomes.some(({ kind }) => kind === "miss")) return null;
     const reasons: MatchReason[] = [];
     for (const outcome of outcomes) {
