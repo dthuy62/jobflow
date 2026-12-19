@@ -8,12 +8,14 @@ const PAGE_SIZE = 100;
 export const SMARTRECRUITERS_PAGE_MAX_BYTES = 4 * 1024 * 1024;
 
 const PageSchema = z.object({ totalFound: z.number(), content: z.array(z.unknown()) });
-const Label = z.object({ label: z.string().nullish() }).nullish();
+/** Bounds what a kept posting can hold: a posting with a longer field is dropped. */
+const Text = z.string().max(1000);
+const Label = z.object({ label: Text.nullish() }).nullish();
 const PostingSchema = z.object({
-  id: z.string(),
-  name: z.string(),
+  id: z.string().max(200),
+  name: Text,
   location: z
-    .object({ fullLocation: z.string().nullish(), city: z.string().nullish(), country: z.string().nullish(), remote: z.boolean().nullish(), hybrid: z.boolean().nullish() })
+    .object({ fullLocation: Text.nullish(), city: Text.nullish(), country: Text.nullish(), remote: z.boolean().nullish(), hybrid: z.boolean().nullish() })
     .nullish(),
   industry: Label,
   function: Label,

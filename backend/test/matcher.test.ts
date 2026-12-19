@@ -167,6 +167,8 @@ describe("the stage-1 matcher in Vietnamese", () => {
     // Typed with "City" or the country, a place is still its province.
     expect(match({ roles: ["Nurse"], locations: ["Ho Chi Minh City"] }, { location: "Hồ Chí Minh" })?.score).toBe(100);
     expect(match({ roles: ["Nurse"], locations: ["Hà Nội, Việt Nam"] }, { location: "Hanoi" })?.score).toBe(100);
+    // Elsewhere, "City" is part of the name: Mexico City is not all of Mexico.
+    expect(match({ roles: ["Nurse"], locations: ["Mexico City"] }, { location: "Guadalajara, Mexico" })).toBeNull();
     expect(match({ roles: ["Nurse"], locations: ["Đà Nẵng"] }, { location: "Danang" })?.score).toBe(100);
     expect(match({ roles: ["Nurse"], locations: ["Hà Nội"] }, { location: "Ho Chi Minh City" })).toBeNull();
   });

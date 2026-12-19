@@ -79,8 +79,9 @@ const squash = (text: string): string => text.replace(/\s+/g, "");
  * a former province stands for itself and the province it is now part of. Anything else stands for itself.
  */
 export function placeNames(location: string): string[] {
-  const term = clean(location).replace(PLACE_PREFIX, "").replace(PLACE_SUFFIX, "");
-  const key = squash(term);
+  const term = clean(location).replace(PLACE_PREFIX, "");
+  // The suffix is dropped only to find a province: elsewhere "City" is part of the name ("Mexico City").
+  const key = squash(term.replace(PLACE_SUFFIX, ""));
   for (const { names, formerly } of PROVINCES) {
     if (names.some((name) => squash(name) === key)) return withJoined([...names, ...formerly.flat()]);
     const former = formerly.find((group) => group.some((name) => squash(name) === key));

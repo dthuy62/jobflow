@@ -127,6 +127,9 @@ describe("job sources", () => {
     expect(calls).toHaveLength(1);
     const big = fakeFetch(JSON.stringify({ totalFound: 1, content: [{ id: "1", name: "x".repeat(SMARTRECRUITERS_PAGE_MAX_BYTES) }] }));
     await expect(createSmartRecruitersSource(big.fetchImpl).fetchJobs("x", "X", signal)).rejects.toMatchObject({ code: "TOO_LARGE" });
+    // A posting with an overlong field is dropped, so 10,000 postings stay small.
+    const long = fakeFetch(JSON.stringify({ totalFound: 2, content: [{ id: "1", name: "x".repeat(2000) }, { id: "2", name: "Dev" }] }));
+    expect(await createSmartRecruitersSource(long.fetchImpl).fetchJobs("x", "X", signal)).toMatchObject({ dropped: 1, jobs: [{ title: "Dev" }] });
   });
 
   it("VietnamWorks: reads job links from the sitemap, the title from the link", async () => {
@@ -135,6 +138,7 @@ describe("job sources", () => {
       <url><loc>https://www.vietnamworks.com/-senior-treasury-accountant-8-months-2131997-jv</loc></url>
       <url><loc>https://www.vietnamworks.com/giam-djoc-django-team-2131000-jv</loc></url>
       <url><loc>https://www.vietnamworks.com/chuyen-vien-bdjs-tuyen-dj-quan-bar-2131001-jv</loc></url>
+      <url><loc>https://www.vietnamworks.com/senior-claims-adjuster-2131002-jv</loc></url>
       <url><loc>https://www.vietnamworks.com/viec-lam-ke-toan</loc></url>
       <url><loc>https://evil.example/x-1-2-jv</loc></url>
     </urlset>`);
@@ -145,6 +149,8 @@ describe("job sources", () => {
     expect(jobs[2]?.title).toBe("giam doc django team");
     // "đ" inside a word too ("bđs"), but a "DJ" stays one.
     expect(jobs[3]?.title).toBe("chuyen vien bds tuyen dj quan bar");
+    // English keeps its "dj": "đ" never follows a vowel in a Vietnamese syllable.
+    expect(jobs[4]?.title).toBe("senior claims adjuster");
     expect(jobs.slice(0, 1)).toEqual([
       expect.objectContaining({
         source: "vietnamworks",

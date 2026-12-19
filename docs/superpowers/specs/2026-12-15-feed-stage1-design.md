@@ -37,7 +37,7 @@ The index had no job in Vietnam. Research: `reports/Matching job thị trường
 - Not used: LinkedIn, Facebook groups, Google Jobs, and partnerships with Vietnamese job boards.
 - The cap per board is 10,000 postings: VietnamWorks lists about 7,600.
 
-**Matcher.** Text is folded before matching: lower case, no marks, đ as d, so "Hà Nội" matches "Ha Noi". A location
+**Matcher.** Text is folded before matching: lower case, no marks on Latin letters (other scripts keep theirs), đ as d, so "Hà Nội" matches "Ha Noi". A location
 also matches the province's other names (HCM, HCMC, Saigon, Thành phố Hồ Chí Minh); a current province matches the
 provinces merged into it on 2025-07-01, and a former one (Bình Dương) matches itself and the province it is now part
 of, not the provinces merged with it. A role naming a family of titles matches the family: "Android engineer" is
@@ -67,7 +67,8 @@ public postings, so any signed-in user may read any job.
 **Sources.** One `JobSource` adapter per provider, written here: the vendored code is
 read as reference only, never imported or run. Each calls one fixed API host with the
 company slug, so no user input picks a host. A response has a 15 s timeout and a
-32 MiB cap (large boards with descriptions run to about 11 MiB). HTML descriptions go through `htmlToText` from `@jobflow/safety`. Every
+32 MiB cap (large boards with descriptions run to about 11 MiB). SmartRecruiters list pages, which carry no
+descriptions, are capped at 4 MiB each, and a posting with a field over 1,000 characters is dropped. HTML descriptions go through `htmlToText` from `@jobflow/safety`. Every
 job is validated against the contract's `JobDtoSchema` before it is stored; one that
 still fails is skipped and counted in the log, never stored.
 
