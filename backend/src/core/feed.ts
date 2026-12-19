@@ -91,7 +91,8 @@ export async function scanCompany(
   const company = await deps.index.company(companyId);
   if (!company) return undefined;
   const source = deps.sources[company.source];
-  if (!source) throw new Error(`No job source for ${company.source}.`);
+  // A source switched off, such as a development-only one in production, lists nothing: its jobs close.
+  if (!source) return { seen: 0, ...(await deps.index.recordScan(company.id, [])) };
   const { jobs, dropped } = await source.fetchJobs(company.slug, company.name, signal);
   if (jobs.length + dropped > MAX_POSTINGS_PER_BOARD) {
     throw new SourceError("TOO_MANY_POSTINGS", `The board lists ${jobs.length + dropped} postings, over ${MAX_POSTINGS_PER_BOARD}.`);

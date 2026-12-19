@@ -6,7 +6,8 @@ import { createGreenhouseSource } from "../src/adapters/sources/greenhouse.js";
 import { createLeverSource } from "../src/adapters/sources/lever.js";
 import { createJobSources } from "../src/adapters/sources/index.js";
 import { DEV_ONLY_COMPANIES, SEED_COMPANIES } from "../src/adapters/sources/seed-companies.js";
-import { createSmartRecruitersSource } from "../src/adapters/sources/smartrecruiters.js";
+import { createSmartRecruitersSource, SMARTRECRUITERS_PAGE_MAX_BYTES } from "../src/adapters/sources/smartrecruiters.js";
+import { MAX_POSTINGS_PER_BOARD } from "../src/core/feed.js";
 import { createVietnamWorksSource } from "../src/adapters/sources/vietnamworks.js";
 import type { SourcedJob } from "../src/core/ports.js";
 
@@ -116,11 +117,24 @@ describe("job sources", () => {
     expect(jobs[100]).toMatchObject({ location: "Hanoi", remotePolicy: "remote" });
   });
 
+  it("SmartRecruiters: refuses a board over the cap from its first page, and bounds each page's size", async () => {
+    const calls: string[] = [];
+    const fetchImpl = (async (url: string) => {
+      calls.push(url);
+      return new Response(JSON.stringify({ totalFound: MAX_POSTINGS_PER_BOARD + 1, content: [] }));
+    }) as typeof fetch;
+    await expect(createSmartRecruitersSource(fetchImpl).fetchJobs("x", "X", signal)).rejects.toMatchObject({ code: "TOO_MANY_POSTINGS" });
+    expect(calls).toHaveLength(1);
+    const big = fakeFetch(JSON.stringify({ totalFound: 1, content: [{ id: "1", name: "x".repeat(SMARTRECRUITERS_PAGE_MAX_BYTES) }] }));
+    await expect(createSmartRecruitersSource(big.fetchImpl).fetchJobs("x", "X", signal)).rejects.toMatchObject({ code: "TOO_LARGE" });
+  });
+
   it("VietnamWorks: reads job links from the sitemap, the title from the link", async () => {
     const { fetchImpl, calls } = fakeFetch(`<?xml version="1.0"?><urlset>
       <url><loc>https://www.vietnamworks.com/truong-phong-ke-toan-thue-1794913515293688228-2132392-jv</loc></url>
       <url><loc>https://www.vietnamworks.com/-senior-treasury-accountant-8-months-2131997-jv</loc></url>
       <url><loc>https://www.vietnamworks.com/giam-djoc-django-team-2131000-jv</loc></url>
+      <url><loc>https://www.vietnamworks.com/chuyen-vien-bdjs-tuyen-dj-quan-bar-2131001-jv</loc></url>
       <url><loc>https://www.vietnamworks.com/viec-lam-ke-toan</loc></url>
       <url><loc>https://evil.example/x-1-2-jv</loc></url>
     </urlset>`);
@@ -129,6 +143,8 @@ describe("job sources", () => {
     expect(dropped).toBe(2);
     expect(jobs[1]).toMatchObject({ externalId: "2131997", title: "senior treasury accountant 8 months" });
     expect(jobs[2]?.title).toBe("giam doc django team");
+    // "đ" inside a word too ("bđs"), but a "DJ" stays one.
+    expect(jobs[3]?.title).toBe("chuyen vien bds tuyen dj quan bar");
     expect(jobs.slice(0, 1)).toEqual([
       expect.objectContaining({
         source: "vietnamworks",

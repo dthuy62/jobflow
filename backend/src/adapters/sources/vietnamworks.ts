@@ -22,8 +22,8 @@ export function createVietnamWorksSource(fetchImpl?: typeof fetch): JobSource {
           {
             source: "vietnamworks",
             externalId: id,
-            // The links write "đ" as "dj": "giam-djoc" is "giám đốc". Django keeps its name.
-            title: slug.replace(/-/g, " ").replace(/\bdj(?!ango)/g, "d"),
+            // The links write "đ" as "dj": "giam-djoc" is "giám đốc", "bdjs" is "bđs". Django and a lone "DJ" keep theirs.
+            title: slug.replace(/-/g, " ").replace(/dj(?=[a-z])(?!ango)/g, "d"),
             // shortcut: the sitemap names no employer, so every job shows the board's name; read the job page when it is server-rendered or licensed.
             company: companyName,
             location: null,

@@ -164,6 +164,9 @@ describe("the stage-1 matcher in Vietnamese", () => {
       expect(match({ roles: ["Nurse"], locations: ["TP. Hồ Chí Minh"] }, { location })?.reasons).toContainEqual({ code: "location", values: ["TP. Hồ Chí Minh"] });
     }
     expect(match({ roles: ["Nurse"], locations: ["Hà Nội"] }, { location: "Hanoi" })?.score).toBe(100);
+    // Typed with "City" or the country, a place is still its province.
+    expect(match({ roles: ["Nurse"], locations: ["Ho Chi Minh City"] }, { location: "Hồ Chí Minh" })?.score).toBe(100);
+    expect(match({ roles: ["Nurse"], locations: ["Hà Nội, Việt Nam"] }, { location: "Hanoi" })?.score).toBe(100);
     expect(match({ roles: ["Nurse"], locations: ["Đà Nẵng"] }, { location: "Danang" })?.score).toBe(100);
     expect(match({ roles: ["Nurse"], locations: ["Hà Nội"] }, { location: "Ho Chi Minh City" })).toBeNull();
   });
@@ -177,6 +180,11 @@ describe("the stage-1 matcher in Vietnamese", () => {
     expect(match({ roles: ["Nurse"], locations: ["Hồ Chí Minh"] }, { location: "Bình Dương" })?.score).toBe(100);
     // Anything else is the phrase the user typed.
     expect(match({ roles: ["Nurse"], locations: ["Singapore"] }, { location: "Singapore" })?.score).toBe(100);
+  });
+
+  it("folds marks on Latin letters only, so other scripts stay exact", () => {
+    expect(match({ keywordsInclude: ["ガス"] }, { title: "カス 担当" })).toBeNull();
+    expect(match({ keywordsInclude: ["ガス"] }, { title: "ガス 担当" })?.score).toBe(100);
   });
 
   it("reads Vietnamese seniority words", () => {

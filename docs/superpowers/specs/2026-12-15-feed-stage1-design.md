@@ -9,7 +9,8 @@ asks for. No AI: that is stage 3, in phase 3.
 
 - **Sources:** the official public job-board APIs of Greenhouse, Lever and Ashby,
   polling the seed companies. More sources come in their own PRs, each after a terms
-  check. The feed is tech-heavy at first; the design accepts that.
+  check. The feed is tech-heavy at first; the design accepts that. SmartRecruiters and
+  VietnamWorks came later: see "Vietnam sources and Vietnamese text".
 - **Score:** feed rows carry a rule-based `matchScore` from 0 to 100, and the feed
   orders by it, then the newest job (first seen), then job id. `evaluation` is in the contract now and stays null until
   phase 3.
@@ -57,8 +58,10 @@ take no families. The vocabulary is in `core/vocabulary.ts`.
 
 **Job index.** `companies` (source, slug, name, last scan) and `jobs` (the JobDto
 fields, unique per company and external id). The seed is
-`backend/src/sources/seed-companies.ts`, the Greenhouse, Lever and Ashby companies of
-the vendored example portals list; the worker adds new entries at start. Jobs are
+`backend/src/adapters/sources/seed-companies.ts`: the Greenhouse, Lever and Ashby companies of
+the vendored example portals list, plus employers hiring in Vietnam (see "Vietnam sources and
+Vietnamese text"); the worker adds new entries at start. A company whose source is switched off
+lists nothing, so its jobs close. Jobs are
 public postings, so any signed-in user may read any job.
 
 **Sources.** One `JobSource` adapter per provider, written here: the vendored code is
@@ -132,4 +135,4 @@ nothing, so only the screen's fetch resets `newCount`.
 ## Out of scope
 
 Tracker writes (`trackerStatus` is read when the tracker table exists; null until
-then), push for new matches, `POST /companies`, more sources, stage 2 ranking.
+then), push for new matches, `POST /companies`, sources beyond those named here, stage 2 ranking.

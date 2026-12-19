@@ -3,9 +3,17 @@
  * Every entry is folded (see `fold`): lower case, no marks, đ as d.
  */
 
-/** Lower case without marks, so "Hà Nội", "HA NOI" and "ha noi" read the same. "đ" has no decomposition, so it is mapped. */
+/**
+ * Lower case without marks on Latin letters, so "Hà Nội", "HA NOI" and "ha noi" read the same. "đ" has no
+ * decomposition, so it is mapped. Other scripts keep their marks: "ガス" is not "カス".
+ */
 export function fold(text: string): string {
-  return text.normalize("NFD").replace(/\p{M}/gu, "").replace(/[đĐ]/g, "d").toLowerCase();
+  return text
+    .normalize("NFD")
+    .replace(/(\p{Script=Latin})\p{M}+/gu, "$1")
+    .normalize("NFC")
+    .replace(/[đĐ]/g, "d")
+    .toLowerCase();
 }
 
 /** Folded, with punctuation as spaces: "TP. Hồ Chí Minh" → "tp ho chi minh". */
@@ -59,6 +67,8 @@ const PROVINCES: readonly Province[] = [
 ];
 
 const PLACE_PREFIX = /^(?:tp|thanh pho|tinh|city of|province of)\s+/;
+/** "Ho Chi Minh City", "Hà Nội, Việt Nam". */
+const PLACE_SUFFIX = /(?:\s+(?:city|province|viet ?nam))+$/;
 
 /** "da nang" is also written "danang". */
 const withJoined = (names: readonly string[]): string[] => [...new Set(names.flatMap((name) => [name, name.replace(/\s+/g, "")]))];
@@ -69,7 +79,7 @@ const squash = (text: string): string => text.replace(/\s+/g, "");
  * a former province stands for itself and the province it is now part of. Anything else stands for itself.
  */
 export function placeNames(location: string): string[] {
-  const term = clean(location).replace(PLACE_PREFIX, "");
+  const term = clean(location).replace(PLACE_PREFIX, "").replace(PLACE_SUFFIX, "");
   const key = squash(term);
   for (const { names, formerly } of PROVINCES) {
     if (names.some((name) => squash(name) === key)) return withJoined([...names, ...formerly.flat()]);
