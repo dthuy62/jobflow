@@ -21,6 +21,29 @@ asks for. No AI: that is stage 3, in phase 3.
   once. The cost: a board whose only remaining posting is broken keeps its closed
   jobs open until the board changes. Unlisted postings are not counted as unreadable.
 
+## Vietnam sources and Vietnamese text (owner, 2026-12-19)
+
+The index had no job in Vietnam. Research: `reports/Matching job thị trường Việt Nam.md` (not in the repository).
+
+- **SmartRecruiters** (public Posting API) joins the sources. A slug may name a country after a colon
+  (`BoschGroup:vn`), so a global employer is read for one country. The list carries no description, only labels.
+- **Development only**, decided by the owner without a terms check, scanned when `JOBFLOW_ENV` is not
+  `production`: VietnamWorks' job sitemap, which its robots.txt offers (the job pages render in the browser, so the
+  title comes from the link, without marks, and the employer is not named), and the JSON a Workday career site's own
+  page reads (`/wday/cxs/...`, not a documented API). VietnamWorks' own API gateway is not used. Re-check both
+  before any public release.
+- Not used: LinkedIn, Facebook groups, Google Jobs, and partnerships with Vietnamese job boards.
+- The cap per board is 10,000 postings: VietnamWorks lists about 7,600.
+
+**Matcher.** Text is folded before matching: lower case, no marks, đ as d, so "Hà Nội" matches "Ha Noi". A location
+also matches the province's other names (HCM, HCMC, Saigon, Thành phố Hồ Chí Minh); a current province matches the
+provinces merged into it on 2025-07-01, and a former one (Bình Dương) matches itself and the province it is now part
+of, not the provinces merged with it. A role naming a family of titles matches the family: "Android engineer" is
+"android" plus any of engineer, developer, lập trình viên; "tester" is software testing only, because "QA" and "QC"
+alone are as often a factory's quality control, and bare "kiem thu" is left out because, folded, it is also
+"kiêm thủ quỹ". Seniority also reads Vietnamese words and "fresher" (junior). Keywords and exclusions are folded but
+take no families. The vocabulary is in `core/vocabulary.ts`.
+
 ## Contract (additive; the app ignores unknown keys)
 
 - `FeedItemDto`: `matchScore`, `matchReasons` (`code` and `values`), `evaluation`
@@ -49,7 +72,7 @@ hour, so a slow hour cannot pile up. A scan upserts the jobs it sees, marks open
 it did not see as closed, and marks the jobs that are new, reopened, or edited in what
 the matcher reads (`jobs.match_due_at`); it does not match them itself. A failed fetch
 changes nothing, and so does a board where no posting can be read (see Owner
-decisions) or one listing over 5,000 postings. A failed scan logs a reason code
+decisions) or one listing over 10,000 postings. A failed scan logs a reason code
 (`HTTP_404`, `TOO_LARGE`, `UNREADABLE`, `NO_VALID_JOBS`, `TOO_MANY_POSTINGS`, or the
 error type, such as `TimeoutError`), never posting content.
 

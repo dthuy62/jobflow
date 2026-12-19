@@ -5,7 +5,7 @@ import { SourceError, type JobIndex, type JobSource, type MatchRow, type MatchSt
 /** The contract's FEED_MAX_MATCHES; a test keeps them equal. */
 export const MAX_MATCHES_PER_USER = 500;
 /** More than any real board lists; a board over it is refused rather than stored and matched. */
-export const MAX_POSTINGS_PER_BOARD = 5000;
+export const MAX_POSTINGS_PER_BOARD = 10_000;
 const JOB_BATCH = 500;
 /** Bounds one run of job matching well inside the queue's expiry; what is left waits for the next run. */
 const DUE_BATCHES_PER_RUN = 20;

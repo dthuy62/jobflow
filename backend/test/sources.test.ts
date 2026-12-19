@@ -4,7 +4,11 @@ import { createAshbySource } from "../src/adapters/sources/ashby.js";
 import { fetchJson, SOURCE_MAX_BYTES } from "../src/adapters/sources/fetch-json.js";
 import { createGreenhouseSource } from "../src/adapters/sources/greenhouse.js";
 import { createLeverSource } from "../src/adapters/sources/lever.js";
-import { SEED_COMPANIES } from "../src/adapters/sources/seed-companies.js";
+import { createJobSources } from "../src/adapters/sources/index.js";
+import { DEV_ONLY_COMPANIES, SEED_COMPANIES } from "../src/adapters/sources/seed-companies.js";
+import { createSmartRecruitersSource } from "../src/adapters/sources/smartrecruiters.js";
+import { createVietnamWorksSource } from "../src/adapters/sources/vietnamworks.js";
+import { createWorkdaySource } from "../src/adapters/sources/workday.js";
 import type { SourcedJob } from "../src/core/ports.js";
 
 /** Records the request and answers with this body. */
@@ -84,12 +88,97 @@ describe("job sources", () => {
     await expect(fetchJson("https://x.test", signal, streamed.fetchImpl)).rejects.toMatchObject({ code: "TOO_LARGE" });
   });
 
+  it("SmartRecruiters: pages through one country's postings and reads the place and work policy", async () => {
+    const posting = (id: string, location: object) => ({ id, name: `Kỹ sư ${id}`, location, experienceLevel: { label: "Mid-Senior Level" } });
+    const pages = [
+      { totalFound: 101, content: Array.from({ length: 100 }, (_, i) => posting(String(i), { fullLocation: "Ho Chi Minh City, , Vietnam", country: "vn" })) },
+      { totalFound: 101, content: [posting("100", { city: "Hanoi", country: "vn", remote: true }), { id: "bad" }] }
+    ];
+    const calls: string[] = [];
+    const fetchImpl = (async (url: string) => {
+      calls.push(url);
+      return new Response(JSON.stringify(pages[calls.length - 1]));
+    }) as typeof fetch;
+    const { jobs, dropped } = await createSmartRecruitersSource(fetchImpl).fetchJobs("BoschGroup:vn", "Bosch", signal);
+    expect(calls).toEqual([
+      "https://api.smartrecruiters.com/v1/companies/BoschGroup/postings?limit=100&offset=0&country=vn",
+      "https://api.smartrecruiters.com/v1/companies/BoschGroup/postings?limit=100&offset=100&country=vn"
+    ]);
+    expect(dropped).toBe(1);
+    expect(jobs).toHaveLength(101);
+    expect(jobs[0]).toMatchObject({
+      source: "smartrecruiters",
+      location: "Ho Chi Minh City, Vietnam",
+      remotePolicy: "onsite",
+      acceptedCountries: ["VN"],
+      url: "https://jobs.smartrecruiters.com/BoschGroup/0",
+      descriptionText: "Mid-Senior Level"
+    });
+    expect(jobs[100]).toMatchObject({ location: "Hanoi", remotePolicy: "remote" });
+  });
+
+  it("VietnamWorks: reads job links from the sitemap, the title from the link", async () => {
+    const { fetchImpl, calls } = fakeFetch(`<?xml version="1.0"?><urlset>
+      <url><loc>https://www.vietnamworks.com/truong-phong-ke-toan-thue-1794913515293688228-2132392-jv</loc></url>
+      <url><loc>https://www.vietnamworks.com/-senior-treasury-accountant-8-months-2131997-jv</loc></url>
+      <url><loc>https://www.vietnamworks.com/giam-djoc-django-team-2131000-jv</loc></url>
+      <url><loc>https://www.vietnamworks.com/viec-lam-ke-toan</loc></url>
+      <url><loc>https://evil.example/x-1-2-jv</loc></url>
+    </urlset>`);
+    const { jobs, dropped } = await createVietnamWorksSource(fetchImpl).fetchJobs("jobs", "VietnamWorks", signal);
+    expect(calls[0]?.url).toBe("https://www.vietnamworks.com/sitemap/jobs.xml");
+    expect(dropped).toBe(2);
+    expect(jobs[1]).toMatchObject({ externalId: "2131997", title: "senior treasury accountant 8 months" });
+    expect(jobs[2]?.title).toBe("giam doc django team");
+    expect(jobs.slice(0, 1)).toEqual([
+      expect.objectContaining({
+        source: "vietnamworks",
+        externalId: "2132392",
+        title: "truong phong ke toan thue",
+        url: "https://www.vietnamworks.com/truong-phong-ke-toan-thue-1794913515293688228-2132392-jv",
+        acceptedCountries: ["VN"]
+      })
+    ]);
+  });
+
+  it("Workday: posts the site's own search, pages by 20, and reads a single place only", async () => {
+    const posting = (i: number, locationsText: string) => ({ title: `Engineer ${i}`, externalPath: `/job/Ho-Chi-Minh-City/Engineer_JR${i}`, locationsText });
+    const pages = [
+      { total: 21, jobPostings: Array.from({ length: 20 }, (_, i) => posting(i, "Ho Chi Minh City")) },
+      { jobPostings: [posting(20, "2 Locations"), { title: "Bad", externalPath: "https://evil.example/" }] }
+    ];
+    const calls: { url: string; init: RequestInit | undefined }[] = [];
+    const fetchImpl = (async (url: string, init?: RequestInit) => {
+      calls.push({ url, init });
+      return new Response(JSON.stringify(pages[calls.length - 1]));
+    }) as typeof fetch;
+    const { jobs, dropped } = await createWorkdaySource(fetchImpl).fetchJobs("nvidia:5:NVIDIAExternalCareerSite:Vietnam", "NVIDIA", signal);
+    expect(calls[0]?.url).toBe("https://nvidia.wd5.myworkdayjobs.com/wday/cxs/nvidia/NVIDIAExternalCareerSite/jobs");
+    expect(calls[0]?.init?.method).toBe("POST");
+    expect(JSON.parse(String(calls[1]?.init?.body))).toEqual({ appliedFacets: {}, limit: 20, offset: 20, searchText: "Vietnam" });
+    expect(dropped).toBe(1);
+    expect(jobs[0]).toMatchObject({
+      source: "workday",
+      location: "Ho Chi Minh City",
+      url: "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite/job/Ho-Chi-Minh-City/Engineer_JR0"
+    });
+    expect(jobs[20]?.location).toBeNull();
+    await expect(createWorkdaySource(fetchImpl).fetchJobs("evil.example/x", "X", signal)).rejects.toThrow("Bad Workday slug");
+  });
+
   it("seeds only providers with a source, with slugs safe in a path", () => {
-    expect(SEED_COMPANIES.length).toBeGreaterThan(90);
+    expect(SEED_COMPANIES.length).toBeGreaterThan(100);
+    const sources = createJobSources({ devOnly: false });
     for (const { source, slug } of SEED_COMPANIES) {
-      expect(["greenhouse", "lever", "ashby"]).toContain(source);
-      expect(slug).toMatch(/^[A-Za-z0-9._-]+$/);
+      expect(sources[source]).toBeDefined();
+      expect(slug).toMatch(/^[A-Za-z0-9._:-]+$/);
     }
+  });
+
+  it("scans the sources whose terms were not checked only outside production", () => {
+    const dev = createJobSources({ devOnly: true });
+    expect(createJobSources({ devOnly: false }).vietnamworks).toBeUndefined();
+    for (const { source } of DEV_ONLY_COMPANIES) expect(dev[source]).toBeDefined();
   });
 });
 

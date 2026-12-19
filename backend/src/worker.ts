@@ -2,7 +2,7 @@ import { createPgBossQueue } from "./adapters/pg-boss-queue.js";
 import { createPgJobIndex } from "./adapters/pg-job-index.js";
 import { createPgMatchStore } from "./adapters/pg-match-store.js";
 import { createJobSources } from "./adapters/sources/index.js";
-import { SEED_COMPANIES } from "./adapters/sources/seed-companies.js";
+import { DEV_ONLY_COMPANIES, SEED_COMPANIES } from "./adapters/sources/seed-companies.js";
 import { loadWorkerConfig } from "./config.js";
 import { matchDueJobs, matchUser, scanCompany } from "./core/feed.js";
 import type { UserId } from "./core/identity.js";
@@ -24,7 +24,8 @@ async function main(): Promise<void> {
   const queue = await createPgBossQueue(config.databaseUrl, { logger, role: "worker" });
   const index = createPgJobIndex(pool);
   const store = createPgMatchStore(pool);
-  const sources = createJobSources();
+  const devOnly = config.env !== "production";
+  const sources = createJobSources({ devOnly });
 
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, () => {
@@ -36,7 +37,7 @@ async function main(): Promise<void> {
   }
 
   try {
-    await index.addCompanies(SEED_COMPANIES);
+    await index.addCompanies(devOnly ? [...SEED_COMPANIES, ...DEV_ONLY_COMPANIES] : SEED_COMPANIES);
     // Before any matching: change markers a restore from a dump carried over would otherwise hide jobs from full matches.
     await index.forgetRestoredChanges();
     await queue.register(systemHeartbeat, async () => {

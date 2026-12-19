@@ -5,12 +5,19 @@ export const SOURCE_TIMEOUT_MS = 15_000;
 /** Large boards with descriptions run to about 11 MiB. */
 export const SOURCE_MAX_BYTES = 32 * 1024 * 1024;
 
-export async function fetchJson(url: string, signal: AbortSignal, fetchImpl: typeof fetch = fetch): Promise<unknown> {
+/** With `body`, POSTs it as JSON. */
+export async function fetchJson(url: string, signal: AbortSignal, fetchImpl: typeof fetch = fetch, body?: unknown): Promise<unknown> {
+  return JSON.parse(await fetchText(url, signal, fetchImpl, "application/json", body));
+}
+
+export async function fetchText(url: string, signal: AbortSignal, fetchImpl: typeof fetch = fetch, accept = "*/*", body?: unknown): Promise<string> {
   const response = await fetchImpl(url, {
     signal: AbortSignal.any([signal, AbortSignal.timeout(SOURCE_TIMEOUT_MS)]),
     // The hosts are fixed; a redirect could only lead somewhere this code did not choose.
     redirect: "error",
-    headers: { accept: "application/json" }
+    ...(body === undefined
+      ? { headers: { accept } }
+      : { method: "POST", headers: { accept, "content-type": "application/json" }, body: JSON.stringify(body) })
   });
   if (!response.ok) {
     await response.body?.cancel();
@@ -27,5 +34,5 @@ export async function fetchJson(url: string, signal: AbortSignal, fetchImpl: typ
     if (size > SOURCE_MAX_BYTES) throw new SourceError("TOO_LARGE", "The job board's answer is too large.");
     chunks.push(chunk);
   }
-  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  return Buffer.concat(chunks).toString("utf8");
 }

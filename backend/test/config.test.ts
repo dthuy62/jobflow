@@ -150,7 +150,7 @@ describe("loadMigrationUrl", () => {
 
 describe("loadWorkerConfig", () => {
   it("reads the app role's URL, and needs no Firebase project", () => {
-    expect(loadWorkerConfig({ JOBFLOW_ENV: "development", DATABASE_URL: "postgres://a:b@db/x" })).toEqual({ databaseUrl: "postgres://a:b@db/x" });
+    expect(loadWorkerConfig({ JOBFLOW_ENV: "development", DATABASE_URL: "postgres://a:b@db/x" })).toEqual({ env: "development", databaseUrl: "postgres://a:b@db/x" });
   });
 
   it.each([

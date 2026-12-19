@@ -1,0 +1,65 @@
+import { z } from "zod";
+import { MAX_POSTINGS_PER_BOARD } from "../../core/feed.js";
+import type { JobSource, SourcedJob } from "../../core/ports.js";
+import { fetchJson } from "./fetch-json.js";
+
+const PAGE_SIZE = 100;
+
+const PageSchema = z.object({ totalFound: z.number(), content: z.array(z.unknown()) });
+const Label = z.object({ label: z.string().nullish() }).nullish();
+const PostingSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  location: z
+    .object({ fullLocation: z.string().nullish(), city: z.string().nullish(), country: z.string().nullish(), remote: z.boolean().nullish(), hybrid: z.boolean().nullish() })
+    .nullish(),
+  industry: Label,
+  function: Label,
+  experienceLevel: Label,
+  typeOfEmployment: Label
+});
+
+/**
+ * SmartRecruiters' public Posting API: https://developers.smartrecruiters.com/docs/posting-api
+ * The slug is the company identifier, with an optional country after a colon ("BoschGroup:vn"), so a global employer
+ * is read for one country only.
+ */
+export function createSmartRecruitersSource(fetchImpl?: typeof fetch): JobSource {
+  return {
+    async fetchJobs(slug, companyName, signal) {
+      const [identifier = "", country] = slug.split(":");
+      const postings: unknown[] = [];
+      for (let offset = 0; offset < MAX_POSTINGS_PER_BOARD; offset += PAGE_SIZE) {
+        const query = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset), ...(country ? { country } : {}) });
+        const url = `https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(identifier)}/postings?${query}`;
+        const page = PageSchema.parse(await fetchJson(url, signal, fetchImpl));
+        postings.push(...page.content);
+        if (page.content.length < PAGE_SIZE || postings.length >= page.totalFound) break;
+      }
+      const jobs = postings.flatMap((raw): SourcedJob[] => {
+        const posting = PostingSchema.safeParse(raw);
+        if (!posting.success) return [];
+        const job = posting.data;
+        const place = job.location?.fullLocation?.replace(/(?:,\s*)+/g, ", ").trim() || job.location?.city?.trim() || null;
+        const code = job.location?.country?.toUpperCase();
+        return [
+          {
+            source: "smartrecruiters",
+            externalId: job.id,
+            title: job.name,
+            company: companyName,
+            location: place,
+            remotePolicy: job.location?.remote ? "remote" : job.location?.hybrid ? "hybrid" : job.location ? "onsite" : "unknown",
+            salary: null,
+            url: `https://jobs.smartrecruiters.com/${encodeURIComponent(identifier)}/${encodeURIComponent(job.id)}`,
+            acceptedCountries: code && /^[A-Z]{2}$/.test(code) ? [code] : [],
+            acceptedTimezones: [],
+            // shortcut: the list has no description, only these labels; fetch /postings/{id} for new jobs when keywords need the text.
+            descriptionText: [job.industry?.label, job.function?.label, job.experienceLevel?.label, job.typeOfEmployment?.label].filter(Boolean).join("\n")
+          }
+        ];
+      });
+      return { jobs, dropped: postings.length - jobs.length };
+    }
+  };
+}
