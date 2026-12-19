@@ -9,7 +9,8 @@ asks for. No AI: that is stage 3, in phase 3.
 
 - **Sources:** the official public job-board APIs of Greenhouse, Lever and Ashby,
   polling the seed companies. More sources come in their own PRs, each after a terms
-  check. The feed is tech-heavy at first; the design accepts that.
+  check. The feed is tech-heavy at first; the design accepts that. SmartRecruiters and
+  VietnamWorks came later: see "Vietnam sources and Vietnamese text".
 - **Score:** feed rows carry a rule-based `matchScore` from 0 to 100, and the feed
   orders by it, then the newest job (first seen), then job id. `evaluation` is in the contract now and stays null until
   phase 3.
@@ -20,6 +21,31 @@ asks for. No AI: that is stage 3, in phase 3.
   changed its format, and closing all its jobs would empty them from every feed at
   once. The cost: a board whose only remaining posting is broken keeps its closed
   jobs open until the board changes. Unlisted postings are not counted as unreadable.
+
+## Vietnam sources and Vietnamese text (owner, 2026-12-19)
+
+The index had no job in Vietnam. Research: `reports/Matching job thị trường Việt Nam.md` (not in the repository).
+
+- **SmartRecruiters** (public Posting API) joins the sources. A slug may name a country after a colon
+  (`BoschGroup:vn`), so a global employer is read for one country. The list carries no description, only labels.
+- **Development only**, decided by the owner without a terms check, scanned when `JOBFLOW_ENV` is not
+  `production`: VietnamWorks' job sitemap, which its robots.txt offers (the job pages render in the browser, so the
+  title comes from the link, without marks, and the employer is not named). VietnamWorks' own API gateway is not
+  used. Re-check before any public release.
+- **Workday** was allowed too, but its career-site JSON answers 429 to a server client that names itself, so it is
+  not used: getting past that would mean posing as a browser.
+- Not used: LinkedIn, Facebook groups, Google Jobs, and partnerships with Vietnamese job boards.
+- The cap per board is 10,000 postings: VietnamWorks lists about 7,600.
+
+**Matcher.** Text is folded before matching: lower case, no marks on Latin letters (other scripts keep theirs), đ as d, so "Hà Nội" matches "Ha Noi". A location
+also matches the province's other names (HCM, HCMC, Saigon, Thành phố Hồ Chí Minh); a current province matches the
+provinces merged into it on 2025-07-01, and a former one (Bình Dương) matches itself and the province it is now part
+of, not the provinces merged with it. A trailing "Province" or "Việt Nam" is not part of a place's name; "City" is
+not either for a province or a place said to be in Vietnam, but stays elsewhere ("Mexico City"). A role naming a family of titles matches the family: "Android engineer" is
+"android" plus any of engineer, developer, lập trình viên; "tester" is software testing only, because "QA" and "QC"
+alone are as often a factory's quality control, and bare "kiem thu" is left out because, folded, it is also
+"kiêm thủ quỹ". Seniority also reads Vietnamese words and "fresher" (junior). Keywords and exclusions are folded but
+take no families. The vocabulary is in `core/vocabulary.ts`.
 
 ## Contract (additive; the app ignores unknown keys)
 
@@ -33,14 +59,17 @@ asks for. No AI: that is stage 3, in phase 3.
 
 **Job index.** `companies` (source, slug, name, last scan) and `jobs` (the JobDto
 fields, unique per company and external id). The seed is
-`backend/src/sources/seed-companies.ts`, the Greenhouse, Lever and Ashby companies of
-the vendored example portals list; the worker adds new entries at start. Jobs are
+`backend/src/adapters/sources/seed-companies.ts`: the Greenhouse, Lever and Ashby companies of
+the vendored example portals list, plus employers hiring in Vietnam (see "Vietnam sources and
+Vietnamese text"); the worker adds new entries at start. A company whose source is switched off
+lists nothing, so its jobs close. Jobs are
 public postings, so any signed-in user may read any job.
 
 **Sources.** One `JobSource` adapter per provider, written here: the vendored code is
 read as reference only, never imported or run. Each calls one fixed API host with the
 company slug, so no user input picks a host. A response has a 15 s timeout and a
-32 MiB cap (large boards with descriptions run to about 11 MiB). HTML descriptions go through `htmlToText` from `@jobflow/safety`. Every
+32 MiB cap (large boards with descriptions run to about 11 MiB). SmartRecruiters list pages, which carry no
+descriptions, are capped at 4 MiB each, and a posting with a field over 1,000 characters is dropped. HTML descriptions go through `htmlToText` from `@jobflow/safety`. Every
 job is validated against the contract's `JobDtoSchema` before it is stored; one that
 still fails is skipped and counted in the log, never stored.
 
@@ -49,7 +78,7 @@ hour, so a slow hour cannot pile up. A scan upserts the jobs it sees, marks open
 it did not see as closed, and marks the jobs that are new, reopened, or edited in what
 the matcher reads (`jobs.match_due_at`); it does not match them itself. A failed fetch
 changes nothing, and so does a board where no posting can be read (see Owner
-decisions) or one listing over 5,000 postings. A failed scan logs a reason code
+decisions) or one listing over 10,000 postings. A failed scan logs a reason code
 (`HTTP_404`, `TOO_LARGE`, `UNREADABLE`, `NO_VALID_JOBS`, `TOO_MANY_POSTINGS`, or the
 error type, such as `TimeoutError`), never posting content.
 
@@ -108,4 +137,4 @@ nothing, so only the screen's fetch resets `newCount`.
 ## Out of scope
 
 Tracker writes (`trackerStatus` is read when the tracker table exists; null until
-then), push for new matches, `POST /companies`, more sources, stage 2 ranking.
+then), push for new matches, `POST /companies`, sources beyond those named here, stage 2 ranking.

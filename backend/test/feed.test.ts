@@ -630,4 +630,13 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     expect(page.state).toBe("ready");
     expect(page.items.length).toBeGreaterThan(0);
   });
+
+  it("closes the jobs of a company whose source is switched off, such as a development-only source in production", async () => {
+    board = [posting("off-1")];
+    await scan();
+    const open = async () => (await index.openJobs(null, 1000)).map((job) => job.title);
+    expect(await open()).toContain("Staff Nurse off-1");
+    expect(await scanCompany({ index, store, sources: {} }, companyId, new AbortController().signal)).toMatchObject({ seen: 0 });
+    expect(await open()).not.toContain("Staff Nurse off-1");
+  });
 });
