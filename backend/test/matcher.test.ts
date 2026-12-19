@@ -169,6 +169,10 @@ describe("the stage-1 matcher in Vietnamese", () => {
     expect(match({ roles: ["Nurse"], locations: ["Hà Nội, Việt Nam"] }, { location: "Hanoi" })?.score).toBe(100);
     // Elsewhere, "City" is part of the name: Mexico City is not all of Mexico.
     expect(match({ roles: ["Nurse"], locations: ["Mexico City"] }, { location: "Guadalajara, Mexico" })).toBeNull();
+    // The country and "Province" are never part of a name; "City" is not either, in a place said to be in Vietnam.
+    expect(match({ roles: ["Nurse"], locations: ["Thu Duc City, Việt Nam"] }, { location: "Thủ Đức, Hồ Chí Minh" })?.score).toBe(100);
+    expect(match({ roles: ["Nurse"], locations: ["Bangkok Province"] }, { location: "Bangkok, Thailand" })?.score).toBe(100);
+    expect(match({ roles: ["Nurse"], locations: ["Hội An, Việt Nam"] }, { location: "Hoi An, Quang Nam" })?.score).toBe(100);
     expect(match({ roles: ["Nurse"], locations: ["Đà Nẵng"] }, { location: "Danang" })?.score).toBe(100);
     expect(match({ roles: ["Nurse"], locations: ["Hà Nội"] }, { location: "Ho Chi Minh City" })).toBeNull();
   });

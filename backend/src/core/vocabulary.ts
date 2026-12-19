@@ -67,8 +67,10 @@ const PROVINCES: readonly Province[] = [
 ];
 
 const PLACE_PREFIX = /^(?:tp|thanh pho|tinh|city of|province of)\s+/;
-/** "Ho Chi Minh City", "Hà Nội, Việt Nam". */
-const PLACE_SUFFIX = /(?:\s+(?:city|province|viet ?nam))+$/;
+/** Never part of a place's name: "Hà Nội, Việt Nam", "Bangkok Province". */
+const NOT_NAME = /(?:\s+(?:province|viet ?nam))+$/;
+/** Part of a name elsewhere ("Mexico City"), but not in Vietnam ("Ho Chi Minh City", "Thu Duc City"). */
+const CITY = /\s+city$/;
 
 /** "da nang" is also written "danang". */
 const withJoined = (names: readonly string[]): string[] => [...new Set(names.flatMap((name) => [name, name.replace(/\s+/g, "")]))];
@@ -79,9 +81,10 @@ const squash = (text: string): string => text.replace(/\s+/g, "");
  * a former province stands for itself and the province it is now part of. Anything else stands for itself.
  */
 export function placeNames(location: string): string[] {
-  const term = clean(location).replace(PLACE_PREFIX, "");
-  // The suffix is dropped only to find a province: elsewhere "City" is part of the name ("Mexico City").
-  const key = squash(term.replace(PLACE_SUFFIX, ""));
+  const typed = clean(location).replace(PLACE_PREFIX, "");
+  const named = typed.replace(NOT_NAME, "");
+  const term = /viet ?nam$/.test(typed) ? named.replace(CITY, "") : named;
+  const key = squash(named.replace(CITY, "").replace(NOT_NAME, ""));
   for (const { names, formerly } of PROVINCES) {
     if (names.some((name) => squash(name) === key)) return withJoined([...names, ...formerly.flat()]);
     const former = formerly.find((group) => group.some((name) => squash(name) === key));

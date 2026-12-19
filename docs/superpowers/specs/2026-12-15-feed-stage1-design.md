@@ -40,7 +40,8 @@ The index had no job in Vietnam. Research: `reports/Matching job thị trường
 **Matcher.** Text is folded before matching: lower case, no marks on Latin letters (other scripts keep theirs), đ as d, so "Hà Nội" matches "Ha Noi". A location
 also matches the province's other names (HCM, HCMC, Saigon, Thành phố Hồ Chí Minh); a current province matches the
 provinces merged into it on 2025-07-01, and a former one (Bình Dương) matches itself and the province it is now part
-of, not the provinces merged with it. A role naming a family of titles matches the family: "Android engineer" is
+of, not the provinces merged with it. A trailing "Province" or "Việt Nam" is not part of a place's name; "City" is
+not either for a province or a place said to be in Vietnam, but stays elsewhere ("Mexico City"). A role naming a family of titles matches the family: "Android engineer" is
 "android" plus any of engineer, developer, lập trình viên; "tester" is software testing only, because "QA" and "QC"
 alone are as often a factory's quality control, and bare "kiem thu" is left out because, folded, it is also
 "kiêm thủ quỹ". Seniority also reads Vietnamese words and "fresher" (junior). Keywords and exclusions are folded but
