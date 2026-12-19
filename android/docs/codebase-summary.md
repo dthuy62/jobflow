@@ -37,7 +37,7 @@ There is no theme choice yet: the soft palette is light-only until a dark palett
 | `ui/settings` | MVVM-lite            | 0: ViewModel talks to the repositories directly    | health details, guidance, Check again               |
 | `ui/inputs`   | stateless screen     | placeholder                                        | CV, profile and portal editors arrive in Stories 2.5 and 3.3 |
 | `ui/welcome`  | stateless screen + state holder | shared `AuthViewModel`; `WelcomeState` keeps sheet, slide and animations | first screen when signed out; `navigation/` picks it from the session |
-| `ui/getstarted` | MVI | `OnboardingViewModel` over `PreferencesRepository` (`GET`/`PUT /me/preferences`); the sentence is read by `domain/preferences` | `OnboardingGate` shows Get Started to a signed-in user whose preferences are empty, otherwise the tabs |
+| `ui/getstarted` | MVI | `OnboardingViewModel` over `PreferencesRepository` (`GET`/`PUT /me/preferences`); the sentence is read by `domain/preferences` | `OnboardingGate` shows Get Started to a signed-in user whose preferences are empty, otherwise the tabs. `EditPreferencesViewModel` (MVI) reuses the composer, filled with the saved sentence (`aim`), from the Job tab's empty state and Settings; a save syncs the feed, which then polls while matching |
 
 ## Lifetimes
 

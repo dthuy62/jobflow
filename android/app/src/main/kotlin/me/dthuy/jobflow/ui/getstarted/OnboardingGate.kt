@@ -41,7 +41,7 @@ fun OnboardingGate(userId: String?, content: @Composable () -> Unit) {
         when (val status = it) {
             // The check is one quick call; the plain background matches the one shown while the session loads.
             OnboardingStatus.Checking -> Box(Modifier.fillMaxSize().screenBackground(JobFlowTheme.tokens))
-            is OnboardingStatus.CheckFailed -> CheckFailedContent(
+            is OnboardingStatus.CheckFailed -> LoadFailedContent(
                 error = status.error,
                 onRetry = { viewModel.onIntent(OnboardingIntent.RetryCheck) },
             )
@@ -57,8 +57,9 @@ fun OnboardingGate(userId: String?, content: @Composable () -> Unit) {
     }
 }
 
+/** A failed load, full screen: the error and, when trying again can help, a retry button. */
 @Composable
-private fun CheckFailedContent(error: UiError, onRetry: () -> Unit) {
+internal fun LoadFailedContent(error: UiError, onRetry: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().screenBackground(JobFlowTheme.tokens).safeDrawingPadding()
             .padding(Spacing.lg),
@@ -79,6 +80,6 @@ private fun CheckFailedContent(error: UiError, onRetry: () -> Unit) {
 
 @Preview
 @Composable
-private fun CheckFailedContentPreview() = JobFlowTheme {
-    CheckFailedContent(UiError(R.string.error_unreachable, ErrorAction.Retry), onRetry = {})
+private fun LoadFailedContentPreview() = JobFlowTheme {
+    LoadFailedContent(UiError(R.string.error_unreachable, ErrorAction.Retry), onRetry = {})
 }

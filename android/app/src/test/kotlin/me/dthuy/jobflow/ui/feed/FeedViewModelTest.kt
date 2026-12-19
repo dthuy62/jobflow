@@ -120,6 +120,21 @@ class FeedViewModelTest {
     }
 
     @Test
+    fun `preferences saved elsewhere start the matching poll again`() = runTest(dispatcher) {
+        val repository = FakeFeedRepository(page(item("a")).right(), page(item("b")).right())
+        val vm = FeedViewModel(repository, clock)
+        runCurrent()
+        assertEquals(1, repository.calls.size)
+
+        // What the editor's sync writes after a save: the server is matching the new preferences.
+        repository.cache.value = page(isMatching = true).right()
+        runCurrent()
+
+        assertEquals(listOf(FakeFeedRepository.MARK_SEEN, FakeFeedRepository.SYNC), repository.calls)
+        assertEquals("b", (vm.state.value as FeedUiState.Content).hero.id)
+    }
+
+    @Test
     fun `a failed first load shows the error and retry loads again`() = runTest(dispatcher) {
         val repository = FakeFeedRepository(DataSourceError.NetworkUnavailable.left(), page(item("a")).right())
         val vm = FeedViewModel(repository, clock)
