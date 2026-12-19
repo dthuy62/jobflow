@@ -8,7 +8,6 @@ import { createJobSources } from "../src/adapters/sources/index.js";
 import { DEV_ONLY_COMPANIES, SEED_COMPANIES } from "../src/adapters/sources/seed-companies.js";
 import { createSmartRecruitersSource } from "../src/adapters/sources/smartrecruiters.js";
 import { createVietnamWorksSource } from "../src/adapters/sources/vietnamworks.js";
-import { createWorkdaySource } from "../src/adapters/sources/workday.js";
 import type { SourcedJob } from "../src/core/ports.js";
 
 /** Records the request and answers with this body. */
@@ -139,31 +138,6 @@ describe("job sources", () => {
         acceptedCountries: ["VN"]
       })
     ]);
-  });
-
-  it("Workday: posts the site's own search, pages by 20, and reads a single place only", async () => {
-    const posting = (i: number, locationsText: string) => ({ title: `Engineer ${i}`, externalPath: `/job/Ho-Chi-Minh-City/Engineer_JR${i}`, locationsText });
-    const pages = [
-      { total: 21, jobPostings: Array.from({ length: 20 }, (_, i) => posting(i, "Ho Chi Minh City")) },
-      { jobPostings: [posting(20, "2 Locations"), { title: "Bad", externalPath: "https://evil.example/" }] }
-    ];
-    const calls: { url: string; init: RequestInit | undefined }[] = [];
-    const fetchImpl = (async (url: string, init?: RequestInit) => {
-      calls.push({ url, init });
-      return new Response(JSON.stringify(pages[calls.length - 1]));
-    }) as typeof fetch;
-    const { jobs, dropped } = await createWorkdaySource(fetchImpl).fetchJobs("nvidia:5:NVIDIAExternalCareerSite:Vietnam", "NVIDIA", signal);
-    expect(calls[0]?.url).toBe("https://nvidia.wd5.myworkdayjobs.com/wday/cxs/nvidia/NVIDIAExternalCareerSite/jobs");
-    expect(calls[0]?.init?.method).toBe("POST");
-    expect(JSON.parse(String(calls[1]?.init?.body))).toEqual({ appliedFacets: {}, limit: 20, offset: 20, searchText: "Vietnam" });
-    expect(dropped).toBe(1);
-    expect(jobs[0]).toMatchObject({
-      source: "workday",
-      location: "Ho Chi Minh City",
-      url: "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite/job/Ho-Chi-Minh-City/Engineer_JR0"
-    });
-    expect(jobs[20]?.location).toBeNull();
-    await expect(createWorkdaySource(fetchImpl).fetchJobs("evil.example/x", "X", signal)).rejects.toThrow("Bad Workday slug");
   });
 
   it("seeds only providers with a source, with slugs safe in a path", () => {

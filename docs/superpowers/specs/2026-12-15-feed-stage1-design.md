@@ -29,9 +29,10 @@ The index had no job in Vietnam. Research: `reports/Matching job thị trường
   (`BoschGroup:vn`), so a global employer is read for one country. The list carries no description, only labels.
 - **Development only**, decided by the owner without a terms check, scanned when `JOBFLOW_ENV` is not
   `production`: VietnamWorks' job sitemap, which its robots.txt offers (the job pages render in the browser, so the
-  title comes from the link, without marks, and the employer is not named), and the JSON a Workday career site's own
-  page reads (`/wday/cxs/...`, not a documented API). VietnamWorks' own API gateway is not used. Re-check both
-  before any public release.
+  title comes from the link, without marks, and the employer is not named). VietnamWorks' own API gateway is not
+  used. Re-check before any public release.
+- **Workday** was allowed too, but its career-site JSON answers 429 to a server client that names itself, so it is
+  not used: getting past that would mean posing as a browser.
 - Not used: LinkedIn, Facebook groups, Google Jobs, and partnerships with Vietnamese job boards.
 - The cap per board is 10,000 postings: VietnamWorks lists about 7,600.
 
