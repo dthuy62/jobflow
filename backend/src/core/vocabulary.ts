@@ -93,6 +93,56 @@ export function placeNames(location: string): string[] {
   return term ? [term] : [];
 }
 
+const REGION_NAMES = new Intl.DisplayNames(["en"], { type: "region", fallback: "none" });
+/** Not one country, or also a US state: "Atlanta, Georgia". */
+const NOT_A_COUNTRY = new Set(["EU", "EZ", "UN", "QO", "XA", "XB", "ZZ", "GE"]);
+/** What postings write for a country besides the name the runtime gives it. Cleaned, as `clean` does. */
+const COUNTRY_ALIASES: Readonly<Record<string, string>> = {
+  usa: "US",
+  "u s": "US",
+  "viet nam": "VN",
+  "hong kong": "HK",
+  macau: "MO",
+  turkey: "TR",
+  "czech republic": "CZ",
+  korea: "KR",
+  myanmar: "MM",
+  uae: "AE",
+  "great britain": "GB",
+  england: "GB",
+  scotland: "GB",
+  wales: "GB"
+};
+
+/** Every country's English name, cleaned, with its ISO 3166-1 alpha-2 code. A code the runtime renamed ("BU") is skipped. */
+const COUNTRIES: readonly (readonly [string, string])[] = (() => {
+  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  const named: [string, string][] = Object.entries(COUNTRY_ALIASES);
+  for (const first of letters) {
+    for (const second of letters) {
+      const code = first + second;
+      const name = REGION_NAMES.of(code);
+      if (name && !NOT_A_COUNTRY.has(code) && new Intl.Locale(`und-${code}`).region === code) named.push([clean(name), code]);
+    }
+  }
+  return named;
+})();
+
+/**
+ * The countries a posting's location names: "Remote (United States)", "London, UK", "Da Nang, Vietnam". For boards that
+ * state no country. A place naming none ("San Francisco, CA", "Remote, Global") gives none, which the matcher reads
+ * as unknown.
+ */
+export function countriesIn(location: string): string[] {
+  // "New Mexico" and "New Jersey" are US states.
+  const text = ` ${clean(location).replace(/new (?:mexico|jersey)/g, "")} `;
+  const found = COUNTRIES.filter(([name]) => text.includes(` ${name} `)).map(([, code]) => code);
+  // Only in capitals: "us" and "uk" are also words.
+  if (/\bUSA?\b/.test(location)) found.push("US");
+  if (/\bUK\b/.test(location)) found.push("GB");
+  return [...new Set(found)];
+}
+
 /** Titles of one kind of work; a title naming one names them all. */
 const ROLE_FAMILIES: readonly (readonly string[])[] = [
   ["engineer", "developer", "programmer", "dev", "lap trinh vien", "ky su"],

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { JobSource, SourcedJob } from "../../core/ports.js";
+import { countriesIn } from "../../core/vocabulary.js";
 import { fetchJson } from "./fetch-json.js";
 import { remotePolicyFromText } from "./greenhouse.js";
 
@@ -43,7 +44,8 @@ export function createAshbySource(fetchImpl?: typeof fetch): JobSource {
             remotePolicy: workplace ?? (job.isRemote ? "remote" : remotePolicyFromText(place)),
             salary: null,
             url: job.jobUrl,
-            acceptedCountries: [],
+            // The board states no country; the location often names it.
+            acceptedCountries: place ? countriesIn(place) : [],
             acceptedTimezones: [],
             descriptionText: job.descriptionPlain ?? ""
           }

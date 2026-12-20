@@ -9,7 +9,7 @@ const SEARCH_URL = "https://ms.vietnamworks.com/job-search/v1.0/search";
 const PAGE_SIZE = 100;
 /** A page of 100 with descriptions is about 900 KiB. Bounds what one page can make a scan hold. */
 export const VIETNAMWORKS_PAGE_MAX_BYTES = 8 * 1024 * 1024;
-const JOB_URL = /^https:\/\/www\.vietnamworks\.com\/[a-z0-9-]+-jv$/;
+const JOB_URL = /^https:\/\/www\.vietnamworks\.com\/[a-z0-9_-]+-jv$/;
 
 const PageSchema = z.object({ meta: z.object({ nbHits: z.number() }), data: z.array(z.unknown()) });
 const Text = z.string().max(1000);
@@ -76,7 +76,8 @@ function toJob(hit: Hit): SourcedJob {
     source: "vietnamworks",
     externalId: String(hit.jobId),
     title: hit.jobTitle,
-    company: hit.companyName,
+    // Some employers leave their name empty; the job is still real.
+    company: hit.companyName.trim() || "Unnamed employer",
     location: cities.length ? cities.join(", ") : null,
     remotePolicy: "unknown",
     // The search only says "/tháng" for period 1; other periods are left unknown rather than guessed.

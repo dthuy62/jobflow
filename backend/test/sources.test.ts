@@ -36,7 +36,7 @@ describe("job sources", () => {
     expect(calls[0]?.url).toBe("https://boards-api.greenhouse.io/v1/boards/acme%20co/jobs?content=true");
     expect(calls[0]?.init?.redirect).toBe("error");
     expect(jobs).toEqual([
-      expect.objectContaining({ source: "greenhouse", externalId: "42", company: "Acme", location: "Remote - US", remotePolicy: "remote", descriptionText: "Care & heal" })
+      expect.objectContaining({ source: "greenhouse", externalId: "42", company: "Acme", location: "Remote - US", remotePolicy: "remote", acceptedCountries: ["US"], descriptionText: "Care & heal" })
     ]);
   });
 
@@ -78,6 +78,13 @@ describe("job sources", () => {
     // An unlisted posting is not on the board, not unreadable: a board of only unlisted jobs must still close them.
     expect(dropped).toBe(0);
     expect(jobs.map(({ externalId, remotePolicy }) => [externalId, remotePolicy])).toEqual([["1", "hybrid"]]);
+  });
+
+  it("Ashby and Greenhouse: read the country from the location, since the board states none", async () => {
+    const ashby = fakeFetch({ jobs: [{ id: "1", title: "Designer", jobUrl: "https://jobs.ashbyhq.com/x/1", location: "Remote (United States | Canada)" }] });
+    expect((await createAshbySource(ashby.fetchImpl).fetchJobs("x", "X", signal)).jobs[0]?.acceptedCountries).toEqual(["CA", "US"]);
+    const greenhouse = fakeFetch({ jobs: [{ id: 1, title: "Nurse", absolute_url: "https://boards.greenhouse.io/x/jobs/1", location: { name: "San Francisco, CA" } }] });
+    expect((await createGreenhouseSource(greenhouse.fetchImpl).fetchJobs("x", "X", signal)).jobs[0]?.acceptedCountries).toEqual([]);
   });
 
   it("fails on an error status or an answer over the size cap, so a scan changes nothing", async () => {
@@ -214,6 +221,17 @@ describe("job sources", () => {
       { min: null, max: 2000, currency: null, period: "month" },
       null
     ]);
+  });
+
+  it("VietnamWorks: keeps a job whose employer left its name empty, and a link with an underscore", async () => {
+    const { fetchImpl } = fakeFetch({
+      meta: { nbHits: 1 },
+      data: [{ jobId: 7, jobTitle: "Dev", jobUrl: "https://www.vietnamworks.com/dev-_-phuc-loi-tot-7-jv", companyName: " " }]
+    });
+    const { jobs, dropped } = await createVietnamWorksSource(fetchImpl).fetchJobs("jobs", "VietnamWorks", signal);
+    expect(dropped).toBe(0);
+    expect(jobs[0]).toMatchObject({ externalId: "7", company: "Unnamed employer" });
+    expect(toStorableJob(jobs[0]!)).toBeDefined();
   });
 
   it("VietnamWorks: refuses a search whose pages add up to more than one board may hold", async () => {

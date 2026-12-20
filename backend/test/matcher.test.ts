@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { MAX_MATCHES_PER_USER } from "../src/core/feed.js";
 import { matchSoonKey, matchUserKey } from "../src/core/jobs.js";
 import { compileMatcher, seniorityOf, type MatchableJob, type MatchPreferences } from "../src/core/matcher.js";
+import { countriesIn } from "../src/core/vocabulary.js";
 
 const NONE: MatchPreferences = {
   roles: [],
@@ -85,6 +86,24 @@ describe("the stage-1 matcher", () => {
     expect(match({ roles: ["Nurse"], countries: ["VN", "TH"] })?.reasons).toContainEqual({ code: "country", values: ["VN"] });
     expect(match({ roles: ["Nurse"], countries: ["US"] })).toBeNull();
     expect(match({ roles: ["Nurse"], countries: ["US"] }, { acceptedCountries: [] })?.score).toBe(83);
+  });
+
+  it("reads the countries a location names, and none when it names none", () => {
+    expect(countriesIn("Da Nang, Da Nang, Vietnam")).toEqual(["VN"]);
+    expect(countriesIn("Hà Nội, Việt Nam")).toEqual(["VN"]);
+    expect(countriesIn("Remote - US")).toEqual(["US"]);
+    expect(countriesIn("London, UK")).toEqual(["GB"]);
+    expect(countriesIn("Hong Kong; Singapore; Taiwan").sort()).toEqual(["HK", "SG", "TW"]);
+    expect(countriesIn("Sao Paulo / SP / Brazil")).toEqual(["BR"]);
+    // A city, a region of the world, or a word that only looks like a code names no country.
+    expect(countriesIn("San Francisco, CA | New York City, NY")).toEqual([]);
+    expect(countriesIn("Remote, Global")).toEqual([]);
+    expect(countriesIn("Join us in Paris")).toEqual([]);
+    // US states that share a country's name.
+    expect(countriesIn("Atlanta, Georgia")).toEqual([]);
+    expect(countriesIn("Newark, New Jersey")).toEqual([]);
+    expect(countriesIn("Albuquerque, New Mexico")).toEqual([]);
+    expect(countriesIn("Mexico City, Mexico")).toEqual(["MX"]);
   });
 
   it("compares stated pay in the same currency, across periods", () => {
