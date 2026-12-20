@@ -5,8 +5,9 @@ paths:
 
 # Compose UI
 
-- Adapt by window size, not device type or orientation: use the window size class,
-  `NavigationSuiteScaffold` for top-level navigation, and a list-detail layout where a list opens details.
+- Adapt by window size, not device type or orientation: use the window size class and a list-detail layout where a
+  list opens details. Top-level navigation is `TabShell`'s glass bar, which becomes a rail from 600 dp wide; it stands
+  in for `NavigationSuiteScaffold`, which cannot draw the glass (adaptive UI design).
 - On wide windows add panes or constrain content width (`Modifier.adaptiveContentWidth()`) instead of stretching rows
   and forms.
 - Every interactive element has a semantic label (`contentDescription` or text) and a touch target of at least 48dp.
