@@ -82,8 +82,8 @@ async function main(): Promise<void> {
         await queue.enqueue(matchUserJob, { userId, version }, { idempotencyKey: matchUserKey(userId, version, new Date()) });
       }
     });
-    await queue.register(matchUserJob, async ({ userId, version }) => {
-      await matchUserAndTell({ index, store }, userId as UserId, version, () =>
+    await queue.register(matchUserJob, async ({ userId }) => {
+      await matchUserAndTell({ index, store }, userId as UserId, (version) =>
         queue.enqueue(pushSend, { userId, message: { type: "feed_ready" } }, { idempotencyKey: `feed_ready:${userId}:${version}` })
       );
     });

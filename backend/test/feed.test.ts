@@ -735,15 +735,28 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     const saved = await store.preferences(user);
     const told: string[] = [];
     let calls = 0;
-    const tell = async () => {
+    const tell = async (version: string) => {
       if (++calls === 1) throw new Error("queue down");
-      told.push(user);
+      told.push(version);
     };
-    await expect(matchUserAndTell({ index, store }, user, saved?.version as string, tell)).rejects.toThrow("queue down");
-    await matchUserAndTell({ index, store }, user, saved?.version as string, tell);
-    expect(told).toEqual([user]);
-    // A job queued for a version since replaced tells nothing: the newer version's job does.
-    await matchUserAndTell({ index, store }, user, "2000-01-01 00:00:00+00", tell);
-    expect(told).toEqual([user]);
+    await expect(matchUserAndTell({ index, store }, user, tell)).rejects.toThrow("queue down");
+    await matchUserAndTell({ index, store }, user, tell);
+    expect(told).toEqual([saved?.version]);
+  });
+
+  it("tells the app about a second save in the same minute, whose own job the queue dropped", async () => {
+    const guest = await newGuest();
+    const user = userIdOf(guest);
+    // Both saves before the first save's job runs: the second save's job shares its key and is dropped.
+    await savePreferences(guest.tokens.accessToken, { roles: ["Doula"] });
+    await savePreferences(guest.tokens.accessToken, { roles: ["Doula", "Midwife"] });
+    const latest = (await store.preferences(user))?.version;
+    const told: string[] = [];
+    await matchUserAndTell({ index, store }, user, async (version) => {
+      told.push(version);
+    });
+    expect(told).toEqual([latest]);
+    // Nothing is left for the sweep: this job was the only chance to tell.
+    expect((await store.pendingUsers(100)).map(({ userId }) => userId)).not.toContain(user);
   });
 });

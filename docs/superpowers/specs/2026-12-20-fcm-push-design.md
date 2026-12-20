@@ -156,11 +156,11 @@ still succeeds; the sweep picks the user up within a minute. The every-minute `f
 safety net. Measured: the worker picks the job up within 1 s and matches in
 about 1.1 s.
 
-**`feed_ready`.** After a `feed.match-user` job, when the version it was queued
-for is the one saved and matched, the worker enqueues `push.send` with
-`feed_ready`, keyed by version: a retry after a failed enqueue still sends it,
-once. A job whose version was replaced sends nothing; the newer version's job
-sends its own.
+**`feed_ready`.** After a `feed.match-user` job, when the saved preferences are
+matched, the worker enqueues `push.send` with `feed_ready` keyed by that saved
+version: each matched version is told once, a retry after a failed enqueue still
+tells, and so does the job of a first save that matched a second save made in
+the same minute (whose own job the per-minute key dropped; found in review).
 
 **`push.send` job.** Payload: user id and message. Loads the user's devices
 and calls `PushSender.send(token, message)` for each.

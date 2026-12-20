@@ -29,14 +29,14 @@ export async function sendPush(deps: { readonly devices: DeviceRepository; reado
 }
 
 /**
- * Matches the user, then tells their devices once the version this job was queued for is matched: also on a retry
- * after the telling failed, and when another job matched it first. A job for a version since replaced tells nothing;
- * the newer version's job does.
+ * Matches the user, then tells their devices about the version now saved, once it is matched: also on a retry after
+ * the telling failed, and for a later save whose own job the queue dropped (saves share a key per minute). `tell`
+ * must drop a repeat for the same version (an idempotency key).
  */
-export async function matchUserAndTell(deps: FeedDeps, userId: UserId, version: string, tell: () => Promise<void>): Promise<void> {
+export async function matchUserAndTell(deps: FeedDeps, userId: UserId, tell: (version: string) => Promise<void>): Promise<void> {
   await matchUser(deps, userId);
   const saved = await deps.store.preferences(userId);
-  if (saved?.matched && saved.version === version) await tell();
+  if (saved?.matched) await tell(saved.version);
 }
 
 /**
