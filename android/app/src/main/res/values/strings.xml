@@ -127,6 +127,7 @@
     <string name="health_dialog_details">Details</string>
     <string name="health_dialog_dismiss">Dismiss</string>
     <string name="snackbar_dismiss">Dismiss</string>
+    <string name="action_refresh">Refresh</string>
 
     <!-- Get Started. Samples and options are read by the sentence parser: keep them in words it knows. -->
     <string name="onboarding_retry">Try again</string>
@@ -203,6 +204,7 @@
     <string name="feed_evaluate_description">Score %1$s with AI</string>
     <string name="feed_evaluating">Scoring with AI</string>
     <string name="feed_loading">Loading jobs</string>
+    <string name="feed_updating">Updating your jobs to match your new choices…</string>
     <string name="feed_matching_title">Finding jobs for you</string>
     <string name="feed_matching_body">Matching jobs to what you want. The feed fills in on its own in a few seconds.</string>
     <string name="feed_refresh">Refresh</string>

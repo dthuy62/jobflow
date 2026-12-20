@@ -36,6 +36,13 @@ class FeedUiMapperTest {
     }
 
     @Test
+    fun `jobs still matching read as updating, and a refresh shows as refreshing`() {
+        assertEquals(true, FeedSnapshot(FeedPhase.Matching, jobs).content().updating)
+        assertEquals(false, FeedSnapshot(FeedPhase.Ready, jobs).content().updating)
+        assertEquals(true, FeedSnapshot(FeedPhase.Ready, jobs, refreshing = true).content().refreshing)
+    }
+
+    @Test
     fun `jobs win over every phase`() {
         FeedPhase.entries.forEach { phase ->
             assertEquals(jobs.first(), FeedSnapshot(phase, jobs).content().hero)

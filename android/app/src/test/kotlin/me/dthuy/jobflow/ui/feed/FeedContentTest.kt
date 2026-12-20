@@ -2,6 +2,7 @@ package me.dthuy.jobflow.ui.feed
 
 import android.content.Context
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -133,6 +134,18 @@ class FeedContentTest {
         compose.onNodeWithText("Senior Android Engineer").performClick()
 
         assertEquals(listOf("headline"), opened)
+    }
+
+    @Test
+    fun `a screen reader can refresh the list, as a pull does`() {
+        show(feed)
+
+        val actions = compose.onNode(
+            hasScrollToNodeAction(),
+        ).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        compose.runOnIdle { actions.single { it.label == text(R.string.action_refresh) }.action() }
+
+        assertEquals(listOf(FeedIntent.Refresh), intents)
     }
 
     @Test

@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -40,6 +41,7 @@ import me.dthuy.jobflow.R
 import me.dthuy.jobflow.ui.components.JobFlowLazyScaffold
 import me.dthuy.jobflow.ui.components.JobFlowListPosition
 import me.dthuy.jobflow.ui.components.JobFlowSectionHeader
+import me.dthuy.jobflow.ui.components.PullRefresh
 import me.dthuy.jobflow.ui.components.errorText
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import me.dthuy.jobflow.ui.theme.Spacing
@@ -113,6 +115,9 @@ fun FeedContent(
         contentPadding = contentPadding,
         modifier = modifier,
         itemSpacing = 0.dp,
+        refresh = PullRefresh(running = (state as? FeedUiState.Content)?.refreshing == true) {
+            onIntent(FeedIntent.Refresh)
+        },
     ) {
         when (state) {
             is FeedUiState.Content -> {
@@ -161,7 +166,7 @@ fun FeedContent(
 }
 
 /** Every kind of item in the feed's list: its key where there is one of it, and its content type. */
-private enum class FeedItemType { Alerts, Banner, Message, Headline, Hero, Section, Job, Skeleton }
+private enum class FeedItemType { Alerts, Banner, Updating, Message, Headline, Hero, Section, Job, Skeleton }
 
 private fun LazyListScope.content(
     state: FeedUiState.Content,
@@ -174,8 +179,13 @@ private fun LazyListScope.content(
                 message = errorText(banner.message, banner.code),
                 action = banner.wayOut?.let { stringResource(it.label) },
                 onAction = { banner.wayOut?.let { onIntent(it.intent) } },
-                modifier = Modifier.padding(bottom = Spacing.sm),
+                modifier = Modifier.feedMotion(this).padding(bottom = Spacing.sm),
             )
+        }
+    }
+    if (state.updating) {
+        item(key = FeedItemType.Updating, contentType = FeedItemType.Updating) {
+            UpdatingCard(Modifier.feedMotion(this).padding(bottom = Spacing.sm))
         }
     }
     item(key = FeedItemType.Headline, contentType = FeedItemType.Headline) {
@@ -183,7 +193,7 @@ private fun LazyListScope.content(
     }
     val hero = state.hero
     item(key = jobKey(hero.id), contentType = FeedItemType.Hero) {
-        HeroCard(hero, onClick = { onOpenJob(hero.id) }, modifier = Modifier.padding(top = Spacing.ms))
+        HeroCard(hero, onClick = { onOpenJob(hero.id) }, modifier = Modifier.feedMotion(this).padding(top = Spacing.ms))
     }
     if (state.rest.isNotEmpty()) {
         item(key = FeedItemType.Section, contentType = FeedItemType.Section) {
@@ -203,8 +213,22 @@ private fun LazyListScope.content(
                 position = JobFlowListPosition.of(index, state.rest.size),
                 onClick = { onOpenJob(job.id) },
                 onEvaluate = { onIntent(FeedIntent.Evaluate(job.id)) },
+                modifier = Modifier.feedMotion(this),
             )
         }
+    }
+}
+
+/** When the new matches land, rows fade and slide into place on the theme's springs instead of jumping. */
+@Composable
+private fun Modifier.feedMotion(item: LazyItemScope): Modifier {
+    val motion = MaterialTheme.motionScheme
+    return with(item) {
+        animateItem(
+            fadeInSpec = motion.defaultEffectsSpec(),
+            placementSpec = motion.defaultSpatialSpec(),
+            fadeOutSpec = motion.defaultEffectsSpec(),
+        )
     }
 }
 

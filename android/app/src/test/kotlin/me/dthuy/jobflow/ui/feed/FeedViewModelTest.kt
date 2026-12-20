@@ -126,6 +126,75 @@ class FeedViewModelTest {
     }
 
     @Test
+    fun `old jobs stay on screen while the new choices are matched, marked as updating`() = runTest(dispatcher) {
+        val repository = FakeFeedRepository(page(item("old"), isMatching = true).right())
+        val vm = FeedViewModel(repository, clock, offer)
+        vm.onIntent(FeedIntent.Shown)
+        runCurrent()
+
+        val state = vm.state.value as FeedUiState.Content
+        assertEquals("old", state.hero.id)
+        assertTrue(state.updating)
+
+        repository.cache.value = page(item("new")).right()
+        runCurrent()
+        assertEquals(false, (vm.state.value as FeedUiState.Content).updating)
+    }
+
+    @Test
+    fun `pulling to refresh syncs without ending the visit and shows until it answers`() = runTest(dispatcher) {
+        val repository = FakeFeedRepository(page(item("a")).withNew(5).right(), page(item("b")).withNew(0).right())
+        val vm = FeedViewModel(repository, clock, offer)
+        vm.onIntent(FeedIntent.Shown)
+        runCurrent()
+
+        vm.onIntent(FeedIntent.Refresh)
+        assertTrue((vm.state.value as FeedUiState.Content).refreshing)
+        runCurrent()
+
+        val state = vm.state.value as FeedUiState.Content
+        assertEquals(false, state.refreshing)
+        assertEquals("b", state.hero.id)
+        assertEquals(Headline.New(5), state.headline)
+        assertEquals(listOf(FakeFeedRepository.MARK_SEEN, FakeFeedRepository.SYNC), repository.calls)
+    }
+
+    @Test
+    fun `a pull during the visit's first sync waits for it, so the new count is kept`() = runTest(dispatcher) {
+        val repository = FakeFeedRepository(
+            page(item("a")).withNew(5).right(),
+            page(item("a")).withNew(0).right(),
+            cached = page(item("a")),
+        ).apply { latency = SECOND }
+        val vm = FeedViewModel(repository, clock, offer)
+        vm.onIntent(FeedIntent.Shown)
+        advanceTimeBy(SECOND / 2)
+
+        vm.onIntent(FeedIntent.Refresh)
+        advanceTimeBy(SECOND)
+        runCurrent()
+
+        val state = vm.state.value as FeedUiState.Content
+        assertEquals(Headline.New(5), state.headline)
+        assertEquals(false, state.refreshing)
+    }
+
+    @Test
+    fun `a failed refresh stops the indicator and keeps the jobs under a banner`() = runTest(dispatcher) {
+        val repository = FakeFeedRepository(page(item("a")).right(), DataSourceError.NetworkUnavailable.left())
+        val vm = FeedViewModel(repository, clock, offer)
+        vm.onIntent(FeedIntent.Shown)
+        runCurrent()
+
+        vm.onIntent(FeedIntent.Refresh)
+        runCurrent()
+
+        val state = vm.state.value as FeedUiState.Content
+        assertEquals(false, state.refreshing)
+        assertTrue(state.banner != null)
+    }
+
+    @Test
     fun `a return to the tab is a new visit, so its count is the one the alert gave`() = runTest(dispatcher) {
         val repository = FakeFeedRepository(page(item("a")).withNew(5).right(), page(item("a")).withNew(3).right())
         val vm = FeedViewModel(repository, clock, offer)
@@ -245,5 +314,6 @@ class FeedViewModelTest {
     private companion object {
         const val HOUR = 3_600L
         const val TEN_MINUTES = 600_000L
+        const val SECOND = 1_000L
     }
 }

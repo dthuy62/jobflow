@@ -27,6 +27,8 @@ data class FeedSnapshot(
     val error: UiError? = null,
     /** Whether to offer new-job alerts; asked once, on a feed with jobs. */
     val offerAlerts: Boolean = false,
+    /** A pull to refresh is waiting for its sync. */
+    val refreshing: Boolean = false,
 )
 
 /**
@@ -45,6 +47,9 @@ fun FeedSnapshot.toUiState(now: Instant): FeedUiState {
             rest = jobs.drop(1),
             banner = error,
             offerAlerts = offerAlerts,
+            // Jobs still matching are the old choices' jobs: they stay, marked as updating, until the new ones land.
+            updating = phase == FeedPhase.Matching,
+            refreshing = refreshing,
         )
         error != null -> FeedUiState.Failed(error)
         phase == FeedPhase.Loading -> FeedUiState.Loading

@@ -35,6 +35,10 @@ sealed interface FeedUiState : UiState {
         val banner: FeedError?,
         /** Show the card that asks for notification permission; the screen also checks it is not granted yet. */
         val offerAlerts: Boolean = false,
+        /** These jobs fit the old choices; the new ones are being matched and replace them when the push lands. */
+        val updating: Boolean = false,
+        /** A pull to refresh is running. */
+        val refreshing: Boolean = false,
     ) : FeedUiState
 }
 
@@ -114,6 +118,9 @@ private const val TENTHS = 10
 
 sealed interface FeedIntent : UiIntent {
     data object Retry : FeedIntent
+
+    /** The user pulled to refresh: sync again within this visit. */
+    data object Refresh : FeedIntent
 
     /** The tab left the screen; [changingConfiguration] (a rotation) means it comes straight back, not a new visit. */
     data class Hidden(val changingConfiguration: Boolean) : FeedIntent

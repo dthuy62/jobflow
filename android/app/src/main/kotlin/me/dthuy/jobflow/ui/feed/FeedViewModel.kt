@@ -18,8 +18,9 @@ import me.dthuy.jobflow.ui.components.toUiError
 /**
  * MVI: the cache, the sync, retries and the clock all change what the Job tab shows. The ViewModel keeps a
  * [FeedSnapshot] and publishes `snapshot.toUiState(now)`, so the screen only renders. It shows the cached feed at once
- * and syncs each time the tab is shown. It never polls: after a save the server pushes `feed_ready`, and the sync that
- * push starts (`FeedSyncWorker`) writes the cache this ViewModel follows.
+ * and syncs each time the tab is shown. It does not poll: after a save the server pushes `feed_ready`, and the sync
+ * that push starts (`FeedSyncWorker`) writes the cache this ViewModel follows. A late push is the user's to cover, with
+ * a pull to refresh.
  */
 @HiltViewModel
 class FeedViewModel @Inject constructor(
@@ -69,6 +70,14 @@ class FeedViewModel @Inject constructor(
                 publish()
                 load()
             }
+            FeedIntent.Refresh -> if (snapshot.jobs.isEmpty()) {
+                handleIntent(FeedIntent.Retry)
+            } else if (!snapshot.refreshing) {
+                snapshot = snapshot.copy(refreshing = true)
+                publish()
+                // A sync already running answers this pull: cancelling the visit's first would lose its new count.
+                if (loadJob?.isActive != true) load()
+            }
             is FeedIntent.Hidden -> rotating = intent.changingConfiguration
             FeedIntent.Shown -> {
                 // A rotation keeps this visit's count; marking seen again would answer 0 and lose it.
@@ -102,6 +111,7 @@ class FeedViewModel @Inject constructor(
                     snapshot = page.toSnapshot(newWhileOpen = if (markSeen) 0 else count)
                 },
             )
+            snapshot = snapshot.copy(refreshing = false)
             publish()
         }
     }
@@ -115,6 +125,7 @@ class FeedViewModel @Inject constructor(
         totalCount = overview?.totalCount ?: items.size,
         updatedAt = overview?.lastScanAt,
         offerAlerts = snapshot.offerAlerts,
+        refreshing = snapshot.refreshing,
     )
 }
 
