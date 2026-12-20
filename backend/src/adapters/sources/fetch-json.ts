@@ -9,18 +9,26 @@ export async function fetchJson(url: string, signal: AbortSignal, fetchImpl: typ
   return JSON.parse(await fetchText(url, signal, fetchImpl, "application/json", maxBytes));
 }
 
+/** For a board whose list is a search: the query goes as a JSON body. */
+export async function postJson(url: string, body: unknown, signal: AbortSignal, fetchImpl: typeof fetch = fetch, maxBytes = SOURCE_MAX_BYTES): Promise<unknown> {
+  return JSON.parse(await fetchText(url, signal, fetchImpl, "application/json", maxBytes, JSON.stringify(body)));
+}
+
 export async function fetchText(
   url: string,
   signal: AbortSignal,
   fetchImpl: typeof fetch = fetch,
   accept = "*/*",
-  maxBytes = SOURCE_MAX_BYTES
+  maxBytes = SOURCE_MAX_BYTES,
+  jsonBody?: string
 ): Promise<string> {
   const response = await fetchImpl(url, {
     signal: AbortSignal.any([signal, AbortSignal.timeout(SOURCE_TIMEOUT_MS)]),
     // The hosts are fixed; a redirect could only lead somewhere this code did not choose.
     redirect: "error",
-    headers: { accept }
+    ...(jsonBody === undefined
+      ? { headers: { accept } }
+      : { method: "POST", body: jsonBody, headers: { accept, "content-type": "application/json" } })
   });
   if (!response.ok) {
     await response.body?.cancel();

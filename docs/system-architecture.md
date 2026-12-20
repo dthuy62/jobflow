@@ -94,8 +94,9 @@ each field of the member's that is an empty list or null takes the guest's value
 
 The worker fills the shared job index (`companies`, `jobs`) from the public job-board APIs of
 Greenhouse, Lever, Ashby and SmartRecruiters, through one `JobSource` adapter each, with fixed hosts, a timeout and
-a size cap. Outside production (`JOBFLOW_ENV` not `production`) it also reads VietnamWorks' job sitemap, whose terms
-were not checked (owner, 2026-12-19); each job is validated against `JobDtoSchema` before it is stored. A cron queues one
+a size cap. Outside production (`JOBFLOW_ENV` not `production`) it also reads VietnamWorks' job search, the
+undocumented API its own site calls, whose terms were not checked (owner, 2026-12-20); it keeps employer, cities,
+visible salary and description, never the recruiter's name or email. Each job is validated against `JobDtoSchema` before it is stored. A cron queues one
 scan per company twice a day, at 06:00 and 14:00 Vietnam time; a scan upserts what the board lists, closes what it no longer lists,
 and marks new, edited and reopened jobs (`jobs.match_due_at`). A cron each minute matches the marked
 jobs against every user and clears each mark only after its matches are written, so a failed run is
