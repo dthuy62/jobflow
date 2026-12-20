@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -58,9 +59,17 @@ fun FeedScreen(
     contentPadding: PaddingValues,
     onOpenJob: (jobId: String) -> Unit,
     onEditPreferences: () -> Unit,
+    // Told the feed's first job when there is one; null where nothing should open by itself.
+    onFirstJob: ((jobId: String) -> Unit)? = null,
     viewModel: FeedViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val firstJob = (state as? FeedUiState.Content)?.hero?.id
+    val tellFirstJob by rememberUpdatedState(onFirstJob)
+    // Again when the window gains a second pane, not only when the feed changes.
+    LaunchedEffect(firstJob, onFirstJob != null) {
+        if (firstJob != null) tellFirstJob?.invoke(firstJob)
+    }
     // Android's dialog sits at the screen boundary; the card asks first, and either answer closes it for good.
     val context = LocalContext.current
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {

@@ -4,6 +4,7 @@ import me.dthuy.jobflow.ui.feed.FeedRoute
 import me.dthuy.jobflow.ui.getstarted.EditPreferencesRoute
 import me.dthuy.jobflow.ui.home.HomeRoute
 import me.dthuy.jobflow.ui.inputs.InputsRoute
+import me.dthuy.jobflow.ui.jobdetail.JobDetailRoute
 import me.dthuy.jobflow.ui.settings.SettingsRoute
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -34,5 +35,18 @@ class TopLevelTabsTest {
         assertEquals(false, TopLevelTab.isTabOnTop(stack))
         assertEquals(true, TopLevelTab.isTabOnTop(topLevelStack(SettingsRoute)))
         assertEquals(TopLevelTab.SETTINGS, TopLevelTab.of(stack))
+    }
+
+    @Test
+    fun `a job's detail covers the jobs tab on one pane, and sits beside it on two`() {
+        val stack = topLevelStack(FeedRoute) + JobDetailRoute("7")
+        assertEquals(false, TopLevelTab.isTabOnTop(stack))
+        assertEquals(true, TopLevelTab.isTabOnTop(stack, detailBeside = true))
+        assertEquals(TopLevelTab.JOBS, TopLevelTab.of(stack))
+        // Two panes change nothing for a full-screen task.
+        assertEquals(
+            false,
+            TopLevelTab.isTabOnTop(topLevelStack(SettingsRoute) + EditPreferencesRoute, detailBeside = true),
+        )
     }
 }

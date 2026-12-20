@@ -12,6 +12,7 @@ import me.dthuy.jobflow.R
 import me.dthuy.jobflow.ui.feed.FeedRoute
 import me.dthuy.jobflow.ui.home.HomeRoute
 import me.dthuy.jobflow.ui.inputs.InputsRoute
+import me.dthuy.jobflow.ui.jobdetail.JobDetailRoute
 import me.dthuy.jobflow.ui.settings.SettingsRoute
 
 enum class TopLevelTab(val route: NavKey, val icon: ImageVector, @param:StringRes val label: Int) {
@@ -25,8 +26,14 @@ enum class TopLevelTab(val route: NavKey, val icon: ImageVector, @param:StringRe
         /** The tab the user is in: the topmost tab on [stack], so a screen opened from Settings still belongs to it. */
         fun of(stack: List<NavKey>): TopLevelTab = stack.asReversed().firstNotNullOfOrNull(::tabFor) ?: JOBS
 
-        /** False while a screen opened from a tab, such as the preferences editor, covers it. */
-        fun isTabOnTop(stack: List<NavKey>): Boolean = stack.lastOrNull()?.let(::tabFor) != null
+        /**
+         * False while a screen opened from a tab, such as the preferences editor, covers it. A job's detail covers
+         * the Jobs tab on one pane; with [detailBeside], it sits next to the list and covers nothing.
+         */
+        fun isTabOnTop(stack: List<NavKey>, detailBeside: Boolean = false): Boolean {
+            val top = if (detailBeside && stack.lastOrNull() is JobDetailRoute) stack.dropLast(1) else stack
+            return top.lastOrNull()?.let(::tabFor) != null
+        }
 
         private fun tabFor(route: NavKey): TopLevelTab? = entries.firstOrNull { it.route == route }
     }

@@ -68,6 +68,8 @@ fun JobFlowScaffold(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    // Room kept free at each end of the pinned bar, for a button the caller draws over it, such as back.
+    barInset: Dp = 0.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val layoutDirection = LocalLayoutDirection.current
@@ -94,7 +96,7 @@ fun JobFlowScaffold(
             content()
             Spacer(Modifier.height(contentPadding.calculateBottomPadding() + Spacing.md))
         }
-        PinnedBar(title, subtitle.takeIf { pinned }, pinned, statusBar, barHeight, progress)
+        PinnedBar(title, subtitle.takeIf { pinned }, pinned, statusBar, barHeight, progress, barInset)
     }
 }
 
@@ -238,6 +240,7 @@ private fun PinnedBar(
     statusBar: Dp,
     barHeight: Dp,
     progress: () -> Float,
+    inset: Dp = 0.dp,
 ) {
     val edge = MaterialTheme.colorScheme.background
     Box(
@@ -262,7 +265,7 @@ private fun PinnedBar(
                 .padding(top = statusBar)
                 .fillMaxWidth()
                 .height(barHeight)
-                .padding(horizontal = Spacing.md),
+                .padding(horizontal = Spacing.md + inset),
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {

@@ -22,6 +22,7 @@ import me.dthuy.jobflow.data.remote.JobFlowApi
 import me.dthuy.jobflow.data.remote.dto.toDomain
 import me.dthuy.jobflow.domain.auth.AuthenticationService
 import me.dthuy.jobflow.domain.model.FeedPage
+import me.dthuy.jobflow.domain.model.JobPosting
 import me.dthuy.jobflow.domain.repository.FeedRepository
 
 class FeedRepositoryImpl @Inject constructor(
@@ -50,6 +51,9 @@ class FeedRepositoryImpl @Inject constructor(
     override suspend fun sync(): Either<DataSourceError, FeedPage> = sync(markSeen = false)
 
     override suspend fun syncAndMarkSeen(): Either<DataSourceError, FeedPage> = sync(markSeen = true)
+
+    override suspend fun job(jobId: String): Either<DataSourceError, JobPosting> =
+        Either.catch(onError = ApiErrorMapper::map) { api.getJob(jobId).toDomain() }
 
     private suspend fun sync(markSeen: Boolean): Either<DataSourceError, FeedPage> {
         val owner = authentication.session.value.userId?.value ?: return DataSourceError.SessionExpired.left()

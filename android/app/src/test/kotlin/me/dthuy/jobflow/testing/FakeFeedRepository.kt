@@ -5,8 +5,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import me.dthuy.jobflow.core.common.DataSourceError
 import me.dthuy.jobflow.core.common.Either
+import me.dthuy.jobflow.core.common.left
 import me.dthuy.jobflow.core.common.right
 import me.dthuy.jobflow.domain.model.FeedPage
+import me.dthuy.jobflow.domain.model.JobPosting
 import me.dthuy.jobflow.domain.repository.FeedRepository
 
 /**
@@ -27,6 +29,14 @@ class FakeFeedRepository(vararg answers: Either<DataSourceError, FeedPage>, cach
 
     override suspend fun syncAndMarkSeen(): Either<DataSourceError, FeedPage> = answer(MARK_SEEN, markSeen = true)
 
+    /** What [job] answers; a job never set is not found. */
+    var posting: Either<DataSourceError, JobPosting> = DataSourceError.Unexpected.left()
+
+    override suspend fun job(jobId: String): Either<DataSourceError, JobPosting> {
+        calls += JOB
+        return posting
+    }
+
     private suspend fun answer(call: String, markSeen: Boolean): Either<DataSourceError, FeedPage> {
         calls += call
         val answer = if (queue.size > 1) queue.removeFirst() else queue.first()
@@ -40,6 +50,7 @@ class FakeFeedRepository(vararg answers: Either<DataSourceError, FeedPage>, cach
 
     companion object {
         const val SYNC = "sync"
+        const val JOB = "job"
         const val MARK_SEEN = "syncAndMarkSeen"
     }
 }
