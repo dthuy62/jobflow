@@ -40,3 +40,7 @@ debug.keystore
 _bmad
 /.idea/
 /android/.idea/
+
+# Firebase service account keys never live in the repo (deployment guide)
+*firebase-adminsdk*.json
+fcm*.json
