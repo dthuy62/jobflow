@@ -54,7 +54,7 @@ export function createVietnamWorksSource(fetchImpl?: typeof fetch, pageSize = PA
         }
         // Only the fields read are kept, not the raw page.
         const kept = answer.data.map((raw) => HitSchema.safeParse(raw).data ?? null);
-        held += kept.reduce((sum, hit) => sum + (hit ? (hit.jobDescription?.length ?? 0) + (hit.jobRequirement?.length ?? 0) + hit.jobTitle.length : 0), 0);
+        held += JSON.stringify(kept).length;
         if (held > SOURCE_MAX_BYTES) throw new SourceError("TOO_LARGE", "The job board's answer is too large.");
         hits.push(...kept);
         if (answer.data.length < pageSize || hits.length >= answer.meta.nbHits) break;
