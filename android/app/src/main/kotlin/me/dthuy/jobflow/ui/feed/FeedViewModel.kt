@@ -90,7 +90,9 @@ class FeedViewModel @Inject constructor(
                     val count = page.overview?.newCount ?: 0
                     if (markSeen) {
                         markedSeen = true
-                        newSinceLastSeen = count
+                        // Added, not replaced: a re-show (rotation, back from the background) keeps what this visit
+                        // already counted, while the server's marker still moves for the alerts.
+                        newSinceLastSeen += count
                     }
                     snapshot = page.toSnapshot(newWhileOpen = if (markSeen) 0 else count)
                 },

@@ -1,5 +1,7 @@
 package me.dthuy.jobflow.data.sync
 
+import android.Manifest
+import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker
@@ -13,12 +15,15 @@ import me.dthuy.jobflow.core.common.DataSourceError
 import me.dthuy.jobflow.core.common.left
 import me.dthuy.jobflow.core.common.right
 import me.dthuy.jobflow.data.push.PushNotifications
+import me.dthuy.jobflow.domain.model.FeedOverview
 import me.dthuy.jobflow.domain.model.FeedPage
 import me.dthuy.jobflow.testing.FakeFeedRepository
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 
 @RunWith(RobolectricTestRunner::class)
 class FeedSyncWorkerTest {
@@ -48,16 +53,56 @@ class FeedSyncWorkerTest {
     }
 
     @Test
-    fun `a push during a queued or running sync replaces it, so the newest matches are always read`() {
+    fun `a push while a sync waits replaces it, so the newest matches are always read`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         WorkManagerTestInitHelper.initializeTestWorkManager(context)
         val workManager = WorkManager.getInstance(context)
 
-        repeat(3) { FeedSyncWorker.enqueue(workManager) }
+        FeedSyncWorker.enqueue(workManager)
+        val first = live(workManager).single().id
+        FeedSyncWorker.enqueue(workManager)
 
-        val live = workManager.getWorkInfosForUniqueWork(FeedSyncWorker.UNIQUE_WORK_NAME).get()
-            .filterNot { it.state.isFinished }
-        assertEquals(1, live.size)
+        // KEEP would leave the first one waiting; REPLACE removes it, so only the new one is left.
+        assertNotEquals(first, live(workManager).single().id)
+    }
+
+    @Test
+    fun `a sync after a new-jobs push shows the unseen count the server answered`() = runTest {
+        val repository =
+            FakeFeedRepository(
+                page.copy(overview = FeedOverview(newCount = 7, totalCount = 9, lastScanAt = null)).right(),
+            )
+
+        run(repository, alert = true)
+
+        assertEquals(1, notifications().size)
+    }
+
+    @Test
+    fun `a failed sync shows no alert, so a signed-out phone hears nothing`() = runTest {
+        run(FakeFeedRepository(DataSourceError.SessionExpired.left()), alert = true)
+
+        assertEquals(0, notifications().size)
+    }
+
+    @Test
+    fun `a feed_ready sync shows no alert`() = runTest {
+        run(
+            FakeFeedRepository(
+                page.copy(overview = FeedOverview(newCount = 7, totalCount = 9, lastScanAt = null)).right(),
+            ),
+        )
+
+        assertEquals(0, notifications().size)
+    }
+
+    private fun live(workManager: WorkManager) =
+        workManager.getWorkInfosForUniqueWork(FeedSyncWorker.UNIQUE_WORK_NAME).get().filterNot { it.state.isFinished }
+
+    private fun notifications(): List<android.app.Notification> {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        return shadowOf(manager).allNotifications
     }
 
     @Test
@@ -65,8 +110,16 @@ class FeedSyncWorkerTest {
         assertEquals(ListenableWorker.Result.failure(), run(FakeFeedRepository(DataSourceError.SessionExpired.left())))
     }
 
-    private suspend fun run(repository: FakeFeedRepository, attempts: Int = 0): ListenableWorker.Result =
-        TestListenableWorkerBuilder<FeedSyncWorker>(ApplicationProvider.getApplicationContext<Context>())
+    private suspend fun run(
+        repository: FakeFeedRepository,
+        attempts: Int = 0,
+        alert: Boolean = false,
+    ): ListenableWorker.Result {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        PushNotifications(context).createChannels()
+        return TestListenableWorkerBuilder<FeedSyncWorker>(context)
+            .setInputData(FeedSyncWorker.input(alert))
             .setRunAttemptCount(attempts)
             .setWorkerFactory(
                 object : WorkerFactory() {
@@ -76,4 +129,5 @@ class FeedSyncWorkerTest {
             )
             .build()
             .doWork()
+    }
 }

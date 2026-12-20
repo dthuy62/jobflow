@@ -126,16 +126,30 @@ class FeedViewModelTest {
     }
 
     @Test
-    fun `each time the tab is shown it marks the feed seen, so the alert count starts again`() = runTest(dispatcher) {
-        val repository = FakeFeedRepository(page(item("a")).withNew(3).right(), page(item("a")).withNew(2).right())
+    fun `each time the tab is shown it marks the feed seen, and the tab adds what arrived since`() =
+        runTest(dispatcher) {
+            val repository = FakeFeedRepository(page(item("a")).withNew(3).right(), page(item("a")).withNew(2).right())
+            val vm = FeedViewModel(repository, clock, offer)
+            vm.onIntent(FeedIntent.Shown)
+            runCurrent()
+            vm.onIntent(FeedIntent.Shown)
+            runCurrent()
+
+            assertEquals(listOf(FakeFeedRepository.MARK_SEEN, FakeFeedRepository.MARK_SEEN), repository.calls)
+            assertEquals(Headline.New(5), (vm.state.value as FeedUiState.Content).headline)
+        }
+
+    @Test
+    fun `a rotation keeps the count new at open`() = runTest(dispatcher) {
+        val repository = FakeFeedRepository(page(item("a")).withNew(5).right(), page(item("a")).withNew(0).right())
         val vm = FeedViewModel(repository, clock, offer)
         vm.onIntent(FeedIntent.Shown)
         runCurrent()
+        // The activity is recreated, the ViewModel is not: the screen sends Shown again and the server answers 0.
         vm.onIntent(FeedIntent.Shown)
         runCurrent()
 
-        assertEquals(listOf(FakeFeedRepository.MARK_SEEN, FakeFeedRepository.MARK_SEEN), repository.calls)
-        assertEquals(Headline.New(2), (vm.state.value as FeedUiState.Content).headline)
+        assertEquals(Headline.New(5), (vm.state.value as FeedUiState.Content).headline)
     }
 
     @Test

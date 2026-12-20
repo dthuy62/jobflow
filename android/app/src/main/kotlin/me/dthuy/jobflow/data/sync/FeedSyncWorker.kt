@@ -5,6 +5,7 @@ import androidx.hilt.work.HiltWorker
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
 import androidx.work.NetworkType
@@ -12,6 +13,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import java.time.Duration
@@ -47,7 +49,10 @@ class FeedSyncWorker @AssistedInject constructor(
             }
         },
         onRight = { page ->
-            Timber.tag(TAG).i("Synced %d jobs, %d unseen", page.items.size, page.overview?.newCount ?: 0)
+            val unseen = page.overview?.newCount ?: 0
+            Timber.tag(TAG).i("Synced %d jobs, %d unseen", page.items.size, unseen)
+            // Only after a sync: it proves someone is signed in, and its count is the server's unseen total.
+            if (inputData.getBoolean(KEY_ALERT, false) && unseen > 0) notifications.showNewJobs(unseen)
             Result.success()
         },
     )
@@ -60,13 +65,21 @@ class FeedSyncWorker @AssistedInject constructor(
         private const val TAG = "FeedSync"
         private const val MAX_RETRIES = 3
         private val BACKOFF_DELAY: Duration = Duration.ofSeconds(30)
+        private const val KEY_ALERT = "alert"
+
+        /**
+         * [alert]: after the sync, show the new-jobs notification. shortcut: a feed_ready push that replaces a waiting
+         * new_matches sync drops that alert; both come minutes apart in practice. Merge the flags if they ever do not.
+         */
+        fun input(alert: Boolean): Data = workDataOf(KEY_ALERT to alert)
 
         /**
          * REPLACE: a push while a sync waits or runs starts one fresh sync, which reads the newest matches. A running
          * sync may have read the feed before them; letting it finish (KEEP) would drop the push.
          */
-        fun enqueue(workManager: WorkManager) {
+        fun enqueue(workManager: WorkManager, alert: Boolean = false) {
             val request = OneTimeWorkRequestBuilder<FeedSyncWorker>()
+                .setInputData(input(alert))
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_DELAY)
