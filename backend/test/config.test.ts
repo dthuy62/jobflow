@@ -162,3 +162,18 @@ describe("loadWorkerConfig", () => {
     expect(messageOf(() => loadWorkerConfig(env))).toContain(name);
   });
 });
+
+describe("loadWorkerConfig and the FCM credential", () => {
+  const base = { JOBFLOW_ENV: "development", DATABASE_URL: "postgres://jobflow_app:dev-only-app@127.0.0.1:5432/jobflow" };
+
+  it("needs no FCM credential outside production, and passes the path on when given", () => {
+    expect(loadWorkerConfig(base).fcmServiceAccountFile).toBeUndefined();
+    expect(loadWorkerConfig({ ...base, FCM_SERVICE_ACCOUNT_FILE: "/secrets/fcm.json" }).fcmServiceAccountFile).toBe("/secrets/fcm.json");
+  });
+
+  it("refuses a production worker without one", () => {
+    const production = { JOBFLOW_ENV: "production", DATABASE_URL: "postgres://jobflow_app:a-real-secret@db.internal:5432/jobflow" };
+    expect(() => loadWorkerConfig(production)).toThrow("Invalid configuration: FCM_SERVICE_ACCOUNT_FILE");
+    expect(loadWorkerConfig({ ...production, FCM_SERVICE_ACCOUNT_FILE: "/secrets/fcm.json" }).env).toBe("production");
+  });
+});

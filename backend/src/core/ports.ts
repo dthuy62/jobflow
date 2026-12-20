@@ -1,3 +1,4 @@
+import type { PushMessage } from "./push.js";
 import type { Account, SessionId, UserId, VerifiedIdentity } from "./identity.js";
 import type { MatchableJob, MatchPreferences, MatchReason } from "./matcher.js";
 
@@ -42,13 +43,23 @@ export interface UserRepository {
 export interface DeviceRepository {
   /** Removes this user's row only. Another user's row with the same installation id stays. */
   remove(userId: UserId, installationId: string): Promise<void>;
+  /**
+   * Stores this installation's token for the user. Other users' rows with the same token go, since only one phone
+   * holds it, and the user keeps at most `max` devices, the least recently registered going first.
+   */
+  upsert(userId: UserId, installationId: string, fcmToken: string, max: number): Promise<void>;
+  /** The user's FCM tokens. */
+  tokens(userId: UserId): Promise<string[]>;
+  /** Forgets a token FCM no longer accepts, whoever it was registered for. */
+  removeToken(fcmToken: string): Promise<void>;
 }
 
 /** Stores each user's preferences as one document. The HTTP layer validates it with the contract. */
 export interface PreferencesRepository {
   /** Undefined until the user first saves. */
   find(userId: UserId): Promise<unknown>;
-  replace(userId: UserId, preferences: object): Promise<void>;
+  /** Returns the saved version: its `updated_at` as text, the version full matching records. */
+  replace(userId: UserId, preferences: object): Promise<string>;
 }
 
 /** A job as a source states it, before the index gives it an id. */
@@ -154,14 +165,22 @@ export interface MatchStore {
   /**
    * Replaces the user's matches from before `read`, keeping when each one was first matched, and records the version.
    * Matches written after `read`, by job matching running meanwhile, stay, and jobs whose last change `read`'s snapshot
-   * does not see are left to job matching. Writes nothing when `version` is no longer saved.
+   * does not see are left to job matching. Writes nothing, and returns false, when `version` is no longer saved.
    */
-  replaceMatches(userId: UserId, version: string, read: MatchRead, matches: readonly MatchRow[]): Promise<void>;
+  replaceMatches(userId: UserId, version: string, read: MatchRead, matches: readonly MatchRow[]): Promise<boolean>;
   /**
    * For these jobs and these users, as of their preferences `version`, makes `rows` the whole of their matches: a row
    * that still matches keeps when it was first matched, and one that no longer does goes. Users who have saved other
    * preferences since are left to their full match. Then trims each user to the cap.
    */
+  /**
+   * The users to alert after a scan, as of `at`: those with a device and a match on an open job that arrived after
+   * both their last alert and their last look at the feed. `count` is every unseen match on an open job, the feed's
+   * newCount, since the alert replaces the one before it. Changes nothing; `markAlerted` records the alerts.
+   */
+  newMatchAlerts(): Promise<{ readonly at: string; readonly alerts: { readonly userId: UserId; readonly count: number }[] }>;
+  /** Records the users as alerted up to `at`, the time `newMatchAlerts` returned. */
+  markAlerted(userIds: readonly UserId[], at: string): Promise<void>;
   writeJobMatches(
     jobIds: readonly string[],
     users: readonly { readonly userId: UserId; readonly version: string }[],
@@ -201,4 +220,9 @@ export interface FeedReader {
   status(userId: UserId, open: boolean, markSeen: boolean): Promise<{ readonly matching: boolean; readonly overview: FeedOverview | null }>;
   /** A job in the contract's JobDto shape, open or closed, or undefined. Jobs are public postings, not user data. */
   job(jobId: string): Promise<Readonly<Record<string, unknown>> | undefined>;
+}
+
+/** Sends one push to one device. Throws on a failure worth retrying (rate limit, server error, network). */
+export interface PushSender {
+  send(token: string, message: PushMessage): Promise<"sent" | "invalid-token">;
 }

@@ -104,6 +104,8 @@ export async function createTestServer(overrides: Partial<ServerDeps> = {}): Pro
     auth: createStubAuth(),
     preferences: createPgPreferencesRepository(healthyPool),
     feed: createPgFeedReader(healthyPool),
+    devices: createPgDeviceRepository(healthyPool as never),
+    matchSoon: async () => undefined,
     logStream,
     observeRoute: (route) => routes.push(route),
     ...overrides

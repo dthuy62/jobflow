@@ -12,8 +12,10 @@ docker compose logs worker
 
 This starts PostgreSQL, runs the migrations once with the owner role, then starts the API and
 the worker with the app role. The worker logs a heartbeat every minute, scans the seed
-companies' public job boards at 17 minutes past each hour (so it needs outbound HTTPS), and
-every minute matches the jobs scans found new or changed, and users whose preferences changed. All ports bind to
+companies' public job boards at 06:00 and 14:00 Vietnam time (so it needs outbound HTTPS),
+every minute matches the jobs scans found new or changed and users whose preferences changed,
+and 45 minutes after each scan queues new-match alerts. Without `FCM_SERVICE_ACCOUNT_FILE` it
+only logs the pushes it would send. All ports bind to
 `127.0.0.1`. To rebuild the image alone, use `docker compose build migrate`, the one service
 that builds it.
 
@@ -60,7 +62,11 @@ docker compose down
   never hold the owner's URL. This step also installs pg-boss, in the `pgboss` schema, and creates
   each queue, so run it before starting a release that adds a job. A pg-boss upgrade can queue
   index builds, which this step waits for, up to 30 minutes; it fails if one fails.
-- Run the worker with `node backend/dist/worker.js`, with `DATABASE_URL` and `JOBFLOW_ENV`. It
+- Run the worker with `node backend/dist/worker.js`, with `DATABASE_URL`, `JOBFLOW_ENV` and
+  `FCM_SERVICE_ACCOUNT_FILE`: the path to a Firebase service account JSON key that may send
+  Cloud Messaging (Firebase console, Project settings, Service accounts, for the production
+  project). Only the worker holds it, never the API, and it is never committed. A production
+  worker refuses to start without it. It
   exits 1 if it cannot run, so give it a restart policy. On SIGTERM it waits up to 30 seconds for
   running jobs, so allow it longer than that before a kill; a job cut off is retried.
 - After restoring the database from a dump (`pg_dump`/`pg_restore`, or logical replication into

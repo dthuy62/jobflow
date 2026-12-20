@@ -64,10 +64,10 @@ export function createPgMatchStore(pool: Pick<Pool, "query" | "connect">): Match
     },
 
     async replaceMatches(userId, version, { readAt, snapshot }, matches) {
-      await inTransaction(pool, async (client) => {
+      return inTransaction(pool, async (client) => {
         // Preferences saved since this match read them have their own match coming; the lock holds a save off until commit.
         const current = await client.query("SELECT 1 FROM preferences WHERE user_id = $1 AND updated_at::text = $2 FOR SHARE", [userId, version]);
-        if (current.rowCount === 0) return;
+        if (current.rowCount === 0) return false;
         // A job whose last change this match's snapshot does not see changed after this match read it: job matching
         // owns it, so it is neither deleted nor written here.
         await client.query(
@@ -89,7 +89,36 @@ export function createPgMatchStore(pool: Pick<Pool, "query" | "connect">): Match
            ON CONFLICT (user_id) DO UPDATE SET matched_version = EXCLUDED.matched_version`,
           [userId, version]
         );
+        return true;
       });
+    },
+
+    async newMatchAlerts() {
+      const { rows } = await pool.query<{ at: string; user_id: UserId | null; count: number | null }>(
+        `WITH due AS (
+           SELECT m.user_id,
+                  count(*) FILTER (WHERE m.matched_at > COALESCE(f.opened_at, '-infinity'))::int AS unseen,
+                  bool_or(m.matched_at > GREATEST(COALESCE(f.opened_at, '-infinity'), COALESCE(f.notified_at, '-infinity'))) AS fresh
+           FROM feed_matches m
+           JOIN jobs j ON j.id = m.job_id AND NOT j.closed
+           JOIN users u ON u.id = m.user_id AND u.deleted_at IS NULL
+           LEFT JOIN feed_state f ON f.user_id = m.user_id
+           WHERE EXISTS (SELECT 1 FROM devices d WHERE d.user_id = m.user_id)
+           GROUP BY m.user_id
+         )
+         SELECT now()::text AS at, due.user_id, due.unseen AS count
+         FROM (SELECT 1) one LEFT JOIN due ON due.fresh`
+      );
+      const at = (rows[0] as { at: string }).at;
+      return { at, alerts: rows.flatMap(({ user_id, count }) => (user_id && count ? [{ userId: user_id, count }] : [])) };
+    },
+
+    async markAlerted(userIds, at) {
+      await pool.query(
+        `INSERT INTO feed_state (user_id, notified_at) SELECT unnest($1::uuid[]), $2::timestamptz
+         ON CONFLICT (user_id) DO UPDATE SET notified_at = GREATEST(feed_state.notified_at, EXCLUDED.notified_at)`,
+        [userIds, at]
+      );
     },
 
     async writeJobMatches(jobIds, users, rows, cap) {
