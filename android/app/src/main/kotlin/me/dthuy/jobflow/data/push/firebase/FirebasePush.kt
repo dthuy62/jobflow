@@ -9,6 +9,7 @@ import kotlinx.coroutines.tasks.await
 import me.dthuy.jobflow.core.common.Either
 import me.dthuy.jobflow.core.common.catch
 import me.dthuy.jobflow.core.common.getOrNull
+import me.dthuy.jobflow.data.push.PushArrivals
 import me.dthuy.jobflow.data.push.PushMessage
 import me.dthuy.jobflow.data.push.PushTokenSource
 import me.dthuy.jobflow.data.push.RegisterDeviceWorker
@@ -28,6 +29,7 @@ class JobFlowMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         val push = PushMessage.parse(message.data) ?: return
+        PushArrivals.record()
         // The alert waits for the sync: a phone signed out while offline still gets this user's pushes.
         FeedSyncWorker.enqueue(WorkManager.getInstance(applicationContext), alert = push is PushMessage.NewMatches)
     }

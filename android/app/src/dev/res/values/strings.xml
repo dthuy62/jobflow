@@ -1,4 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">[DEV] JobFlow</string>
+    <!-- Developer group in Settings: the dev flavor only. -->
+    <string name="developer_section">Developer</string>
+    <string name="dev_push_title">Send test notification</string>
+    <string name="dev_push_subtitle">Through the server\'s queue, worker and FCM to this account\'s phones</string>
+    <string name="dev_push_send">Send</string>
+    <string name="dev_push_new_jobs">New jobs</string>
+    <string name="dev_push_silent">Silent refresh</string>
+    <string name="dev_push_idle">Not sent yet</string>
+    <string name="dev_push_sending">Sending…</string>
+    <string name="dev_push_waiting">Queued… waiting for this phone</string>
+    <string name="dev_push_received">Received on this phone</string>
+    <plurals name="dev_push_sent_not_received">
+        <item quantity="one">Sent to %d device, not received here</item>
+        <item quantity="other">Sent to %d devices, not received here</item>
+    </plurals>
+    <string name="dev_push_no_device">No phone of this account is registered for push</string>
+    <string name="dev_push_still_queued">Still queued on the server. Is the worker running?</string>
+    <string name="dev_push_failed">Failed: %1$s</string>
+    <string name="dev_push_notifications_off">Notifications are off: New jobs arrives but shows nothing</string>
+    <string name="dev_push_open_settings">Open settings</string>
 </resources>

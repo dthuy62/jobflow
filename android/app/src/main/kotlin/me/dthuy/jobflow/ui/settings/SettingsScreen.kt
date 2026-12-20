@@ -53,6 +53,7 @@ fun SettingsScreen(
         onCheckAgain = viewModel::onCheckAgain,
         onAuthIntent = authViewModel::onIntent,
         requestGoogleToken = { requestGoogleIdToken(context, webClientId) },
+        developer = { DeveloperGroup() },
     )
 }
 
@@ -67,6 +68,8 @@ fun SettingsContent(
     onAuthIntent: (AuthIntent) -> Unit,
     requestGoogleToken: suspend () -> Either<AuthError, IdToken?>,
     modifier: Modifier = Modifier,
+    // The dev flavor's test push; a slot, so previews and screenshots need no ViewModel.
+    developer: @Composable () -> Unit = {},
 ) {
     var confirmingMerge by rememberSaveable { mutableStateOf(false) }
     val signIn = { onAuthIntent(AuthIntent.SignInWithGoogle(requestGoogleToken)) }
@@ -109,6 +112,7 @@ fun SettingsContent(
             )
         }
         HealthGroup(state.health, onCheckAgain = onCheckAgain)
+        developer()
     }
 }
 
