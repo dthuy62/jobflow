@@ -3,6 +3,7 @@ package me.dthuy.jobflow.screenshots
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -90,6 +91,10 @@ class WindowSizesScreenshotTest {
         }
         TopLevelTab.entries.forEach {
             tab = it
+            // With the clock held, a state write from the test thread reaches the composition only once applied
+            // and a frame runs; without both, the previous tab would be captured again.
+            Snapshot.sendApplyNotifications()
+            compose.mainClock.advanceTimeByFrame()
             compose.mainClock.advanceTimeBy(SETTLE_MILLIS)
             compose.onRoot().captureRoboImage("src/test/screenshots/sizes/${size}_${it.name.lowercase()}.png")
         }
