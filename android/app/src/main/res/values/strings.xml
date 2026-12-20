@@ -102,7 +102,6 @@
 
     <!-- Health -->
     <string name="health_section_system">System health</string>
-    <string name="health_section_details">Details</string>
     <string name="health_title_not_checked">Not checked</string>
     <string name="health_title_loading">Checking</string>
     <string name="health_title_ready">Ready</string>

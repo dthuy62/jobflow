@@ -1,65 +1,70 @@
 package me.dthuy.jobflow.ui.health
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import me.dthuy.jobflow.R
-import me.dthuy.jobflow.ui.components.JobFlowButton
-import me.dthuy.jobflow.ui.components.JobFlowCard
+import me.dthuy.jobflow.ui.components.JobFlowButtonSize
 import me.dthuy.jobflow.ui.components.JobFlowDetailRow
-import me.dthuy.jobflow.ui.components.JobFlowSectionHeader
+import me.dthuy.jobflow.ui.components.JobFlowListItem
+import me.dthuy.jobflow.ui.components.JobFlowListPosition
 import me.dthuy.jobflow.ui.components.JobFlowStatusTag
+import me.dthuy.jobflow.ui.components.JobFlowTonalButton
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import me.dthuy.jobflow.ui.theme.JobFlowTone
-import me.dthuy.jobflow.ui.theme.Spacing
 
+/**
+ * System health as one grouped list: a status row, the server and database once a check has run, and a row with the
+ * last check and its button. A debugging aid, so it stays as quiet as the rest of Settings.
+ */
 @Composable
-fun HealthSummaryCard(health: HealthUiState) {
-    JobFlowCard(containerColor = health.kind.tone().container) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            JobFlowSectionHeader(stringResource(R.string.health_section_system))
-            JobFlowStatusTag(
-                text = health.kind.title(),
-                tone = JobFlowTone(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.onSurface),
+fun HealthGroup(health: HealthUiState, onCheckAgain: () -> Unit, modifier: Modifier = Modifier) {
+    // A finished check, not one in flight: details and "Check again" appear only once there is a result.
+    val checked = health.checkedAtLabel != null
+    Column(modifier) {
+        JobFlowListItem(position = JobFlowListPosition.First) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.health_section_system),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    text = health.kind.message(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            JobFlowStatusTag(text = health.kind.title(), tone = health.kind.tone())
+        }
+        if (checked) {
+            JobFlowListItem(position = JobFlowListPosition.Middle) {
+                JobFlowDetailRow(stringResource(R.string.health_server), health.kind.serverLabel())
+            }
+            JobFlowListItem(position = JobFlowListPosition.Middle) {
+                JobFlowDetailRow(stringResource(R.string.health_database), health.databaseStatus.orUnknown())
+            }
+        }
+        JobFlowListItem(position = JobFlowListPosition.Last) {
+            Text(
+                text = stringResource(
+                    R.string.health_last_checked,
+                    health.checkedAtLabel ?: stringResource(R.string.health_not_checked_yet),
+                ),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            JobFlowTonalButton(
+                text = stringResource(if (checked) R.string.health_check_again else R.string.health_check),
+                onClick = onCheckAgain,
+                size = JobFlowButtonSize.ExtraSmall,
+                loading = health.kind == HealthUiKind.LOADING,
             )
         }
-        Text(text = health.kind.message(), style = MaterialTheme.typography.titleLarge)
-    }
-}
-
-@Composable
-fun HealthDetailsCard(health: HealthUiState, onCheckAgain: () -> Unit) {
-    JobFlowCard {
-        JobFlowSectionHeader(stringResource(R.string.health_section_details))
-        JobFlowDetailRow(stringResource(R.string.health_server), health.kind.serverLabel())
-        JobFlowDetailRow(stringResource(R.string.health_database), health.databaseStatus.orUnknown())
-        Text(
-            text = stringResource(
-                R.string.health_last_checked,
-                health.checkedAtLabel ?: stringResource(R.string.health_not_checked_yet),
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        JobFlowButton(
-            text = stringResource(
-                if (health.kind == HealthUiKind.NOT_CHECKED) R.string.health_check else R.string.health_check_again,
-            ),
-            onClick = onCheckAgain,
-            loading = health.kind == HealthUiKind.LOADING,
-        )
     }
 }
 
@@ -116,16 +121,11 @@ private fun HealthUiKind.tone(): JobFlowTone = when (this) {
 
 @Preview
 @Composable
-private fun HealthCardsPreview() {
+private fun HealthGroupPreview() {
     val health = HealthUiState(
         kind = HealthUiKind.DEGRADED,
         checkedAtLabel = "09:05",
         databaseStatus = "failed",
     )
-    JobFlowTheme {
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            HealthSummaryCard(health)
-            HealthDetailsCard(health, onCheckAgain = {})
-        }
-    }
+    JobFlowTheme { HealthGroup(health, onCheckAgain = {}) }
 }

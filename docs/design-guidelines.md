@@ -40,7 +40,7 @@ Rules:
   violet shadow.
 - Font: Google Sans Flex, weights 400 to 700, on the Material 3 type scale.
 - Spacing: 4, 8, 12, 16, 20, 24, 32 only. Screen margin 16, between cards 12,
-  inside a card padding 16.
+  inside a card padding 12.
 - Size: compact Vivid, from the canvas's scale note. Buttons 40 (Small) in cards,
   48 (Medium) only for a screen's main call to action; icon buttons 40; composer
   44; chips 32; list rows 64 with logo tiles 40; touch targets 48.

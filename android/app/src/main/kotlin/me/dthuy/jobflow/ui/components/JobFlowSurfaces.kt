@@ -51,7 +51,8 @@ fun Modifier.jobFlowGlass(shape: Shape, color: Color): Modifier = this
 private const val GLASS_EDGE = 0.85f
 
 /**
- * A grouped block of content, a Material card: radius 20, padding 16, 12 between rows. On the gradient it keeps the
+ * A grouped block of content, a Material card: radius 20, padding 12 (the adaptive design's density), 12 between
+ * rows. On the gradient it keeps the
  * default translucent panel, lifted by a faint violet shadow.
  */
 @Composable
@@ -70,7 +71,7 @@ fun JobFlowCard(
         color = containerColor,
     ) {
         Column(
-            modifier = Modifier.padding(Spacing.md),
+            modifier = Modifier.padding(Spacing.ms),
             verticalArrangement = Arrangement.spacedBy(Spacing.ms),
             content = content,
         )

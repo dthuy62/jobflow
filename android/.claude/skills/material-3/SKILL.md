@@ -15,7 +15,7 @@ Use the app's own pieces first: `ui/theme/Spacing`, `MaterialTheme.shapes`, `Mat
 ## Spacing
 
 - A 4 dp grid. Screen margin 16 on compact windows, 24 on medium and wider.
-- Between cards or grouped blocks 12; inside a card padding 16 and 12 between its rows.
+- Between cards or grouped blocks 12; inside a card padding 12 and 12 between its rows (the adaptive UI design).
 - Between chips 8. Between a label and its value 4.
 - Wide windows constrain content (`Modifier.adaptiveContentWidth()`), they do not stretch it.
 
