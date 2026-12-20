@@ -210,7 +210,8 @@ describe("the feed, with real PostgreSQL and the app role", () => {
       trackerStatus: null
     });
     expect(page.overview).toMatchObject({ newCount: 1, totalCount: 1 });
-    // Opening the feed resets the new count.
+    // Showing the feed (markSeen=true) resets the new count.
+    await feed(guest.tokens.accessToken, "?markSeen=true");
     expect((await feed(guest.tokens.accessToken)).overview?.newCount).toBe(0);
   });
 
@@ -219,7 +220,7 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     // Countries unknown on these jobs: half of one of four weights.
     await savePreferences(guest.tokens.accessToken, { roles: ["Staff Nurse"], remotePolicies: ["remote", "onsite"], countries: ["VN"] });
     await matchAllPending();
-    expect((await feed(guest.tokens.accessToken)).items.map(({ matchScore }) => matchScore)).toEqual([88, 88]);
+    expect((await feed(guest.tokens.accessToken, "?markSeen=true")).items.map(({ matchScore }) => matchScore)).toEqual([88, 88]);
 
     board = [
       posting("1"),
@@ -255,12 +256,13 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     expect(first.overview?.newCount).toBe(total);
     expect((await feed(token, `?limit=1&cursor=${first.nextCursor}`)).overview).toBeNull();
     expect((await feed(token, "?markSeen=false")).overview?.newCount).toBe(total);
-    // markSeen=true returns the full count and resets it; the default is markSeen=true.
+    // markSeen=true returns the full count and resets it.
     expect((await feed(token, "?markSeen=true")).overview?.newCount).toBe(total);
     expect((await feed(token, "?markSeen=false")).overview?.newCount).toBe(0);
+    // Without markSeen nothing is marked seen: a caller that forgets it cannot reset the count.
     await pool.query("UPDATE feed_state SET opened_at = '-infinity' WHERE user_id = $1", [userIdOf(guest)]);
     expect((await feed(token)).overview?.newCount).toBe(total);
-    expect((await feed(token, "?markSeen=false")).overview?.newCount).toBe(0);
+    expect((await feed(token)).overview?.newCount).toBe(total);
   });
 
   it("pages through every match once, with an opaque cursor and the overview only on the first page", async () => {
