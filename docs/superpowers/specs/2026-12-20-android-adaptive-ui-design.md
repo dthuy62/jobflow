@@ -95,6 +95,9 @@ stress case.
   medium 480–900, expanded ≥ 900 dp.
 - Read once near the root (`MainTabs`) and passed down as plain values (for example a `PageDensity` of `Regular` or
   `Compact`, and a `TabNavigation` of `Bar` or `Rail`), so screens and previews stay free of window APIs.
+- Height (step 2, builder's call): `PageHeight` (`Tall`, `Short` under 700 dp, `VeryShort` under 480 dp) comes from
+  the window's own height (`LocalWindowInfo.containerSize`) in `TabShell`, because the 700 dp line is not a size-class
+  breakpoint. Screens read it through `LocalPageHeight`, which defaults to `Tall`, so previews need nothing.
 
 ### Navigation
 
