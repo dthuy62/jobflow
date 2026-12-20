@@ -14,8 +14,10 @@ This starts PostgreSQL, runs the migrations once with the owner role, then start
 the worker with the app role. The worker logs a heartbeat every minute, scans the seed
 companies' public job boards at 06:00 and 14:00 Vietnam time (so it needs outbound HTTPS),
 every minute matches the jobs scans found new or changed and users whose preferences changed,
-and 45 minutes after each scan queues new-match alerts. Without `FCM_SERVICE_ACCOUNT_FILE` it
-only logs the pushes it would send. All ports bind to
+and 45 minutes after each scan queues new-match alerts. It only logs the pushes it would send
+unless you set `JOBFLOW_FCM_KEY` to the path of a Firebase service account JSON key for the
+**dev** project, kept outside the repository (for example `~/.config/jobflow/fcm-dev.json`,
+mode 600). Compose mounts it read-only into the worker alone, never the API. All ports bind to
 `127.0.0.1`. To rebuild the image alone, use `docker compose build migrate`, the one service
 that builds it.
 
