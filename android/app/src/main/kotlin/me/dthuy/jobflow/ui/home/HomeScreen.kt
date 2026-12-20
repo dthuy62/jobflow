@@ -20,7 +20,7 @@ fun HomeContent(contentPadding: PaddingValues, onOpenInputs: () -> Unit, modifie
     JobFlowScaffold(title = stringResource(R.string.home_title), contentPadding = contentPadding, modifier = modifier) {
         JobFlowCard {
             JobFlowSectionHeader(stringResource(R.string.home_next_action))
-            Text(text = stringResource(R.string.home_next_action_title), style = MaterialTheme.typography.titleLarge)
+            Text(text = stringResource(R.string.home_next_action_title), style = MaterialTheme.typography.titleMedium)
             Text(text = stringResource(R.string.home_next_action_body), style = MaterialTheme.typography.bodyMedium)
             JobFlowButton(text = stringResource(R.string.home_open_inputs), onClick = onOpenInputs)
         }

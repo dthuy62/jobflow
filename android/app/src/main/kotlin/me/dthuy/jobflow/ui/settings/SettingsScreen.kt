@@ -1,7 +1,11 @@
 package me.dthuy.jobflow.ui.settings
 
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,12 +26,10 @@ import me.dthuy.jobflow.ui.auth.AuthKind
 import me.dthuy.jobflow.ui.auth.AuthState
 import me.dthuy.jobflow.ui.auth.AuthViewModel
 import me.dthuy.jobflow.ui.auth.requestGoogleIdToken
-import me.dthuy.jobflow.ui.components.JobFlowCard
+import me.dthuy.jobflow.ui.components.JobFlowListItem
+import me.dthuy.jobflow.ui.components.JobFlowListPosition
 import me.dthuy.jobflow.ui.components.JobFlowScaffold
-import me.dthuy.jobflow.ui.components.JobFlowSectionHeader
-import me.dthuy.jobflow.ui.components.JobFlowTonalButton
-import me.dthuy.jobflow.ui.health.HealthDetailsCard
-import me.dthuy.jobflow.ui.health.HealthSummaryCard
+import me.dthuy.jobflow.ui.health.HealthGroup
 
 @Composable
 fun SettingsScreen(
@@ -86,16 +88,20 @@ fun SettingsContent(
             onContinueAsGuest = { onAuthIntent(AuthIntent.ContinueAsGuest) },
             onSignOut = { onAuthIntent(AuthIntent.SignOut) },
         )
-        JobFlowCard {
-            JobFlowSectionHeader(stringResource(R.string.settings_preferences_section))
-            JobFlowTonalButton(
-                stringResource(R.string.feed_edit_preferences),
-                onEditPreferences,
-                Modifier.fillMaxWidth(),
+        // One tappable row instead of a card holding a full-width button.
+        JobFlowListItem(position = JobFlowListPosition.Only, onClick = onEditPreferences) {
+            Text(
+                text = stringResource(R.string.feed_edit_preferences),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        HealthSummaryCard(state.health)
-        HealthDetailsCard(state.health, onCheckAgain = onCheckAgain)
+        HealthGroup(state.health, onCheckAgain = onCheckAgain)
     }
 }
 
