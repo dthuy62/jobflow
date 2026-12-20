@@ -14,6 +14,7 @@ import me.dthuy.jobflow.core.mvi.MviViewModel
 import me.dthuy.jobflow.core.network.NetworkMonitor
 import me.dthuy.jobflow.domain.auth.AuthError
 import me.dthuy.jobflow.domain.auth.AuthenticationService
+import me.dthuy.jobflow.domain.auth.Session
 import me.dthuy.jobflow.domain.auth.SignInMethod
 
 /**
@@ -40,6 +41,9 @@ class AuthViewModel @Inject constructor(
             ->
             authState(session, running = busy || signing, failed, notice)
         }.onEach { state -> setState { state } }.launchIn(viewModelScope)
+        // This ViewModel outlives a session: each new session may end again and owes its own notice.
+        authentication.session.onEach { if (it !is Session.SignedOut) sessionNotice.value = true }
+            .launchIn(viewModelScope)
     }
 
     override fun handleIntent(intent: AuthIntent) {

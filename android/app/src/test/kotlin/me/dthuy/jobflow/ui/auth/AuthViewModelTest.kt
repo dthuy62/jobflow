@@ -167,6 +167,17 @@ class AuthViewModelTest {
     }
 
     @Test
+    fun `a session that ends later still says why`() = runTest {
+        val service = FakeAuthenticationService(Session.SignedOut(canStartGuest = true))
+        val vm = AuthViewModel(service, network)
+        vm.onIntent(AuthIntent.ContinueAsGuest)
+
+        service.publish(Session.SignedOut(canStartGuest = false, expired = true))
+
+        assertEquals(R.string.auth_session_expired, vm.state.value.error?.message)
+    }
+
+    @Test
     fun `a new try ends the session notice, so closing the sheet shows nothing`() = runTest {
         val vm =
             AuthViewModel(FakeAuthenticationService(Session.SignedOut(canStartGuest = false, expired = true)), network)
