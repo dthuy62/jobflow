@@ -1,8 +1,8 @@
 package me.dthuy.jobflow.domain.preferences
 
 /**
- * The 34 provinces since 1 July 2025 (Resolution 202/2025/QH15), each with the names people still type: the provinces
- * merged into it and well-known former districts. A legacy name resolves to the province it now belongs to.
+ * The 34 provinces since 1 July 2025 (Resolution 202/2025/QH15), each with the names people still type for it: former
+ * districts and well-known cities. Merged provinces are in [FORMER_PROVINCES].
  */
 internal val PROVINCES: Map<String, List<String>> = mapOf(
     "Hà Nội" to listOf(
@@ -12,8 +12,7 @@ internal val PROVINCES: Map<String, List<String>> = mapOf(
     "TP. Hồ Chí Minh" to listOf(
         "hồ chí minh", "ho chi minh city", "hcm", "hcmc", "tphcm", "tp.hcm", "sài gòn", "saigon", "thủ đức",
         "bình thạnh", "gò vấp", "phú nhuận", "tân bình", "tân phú", "bình tân", "bình chánh", "củ chi", "hóc môn",
-        "nhà bè", "cần giờ", "bình dương", "thủ dầu một", "dĩ an", "thuận an", "bà rịa", "vũng tàu",
-        "bà rịa vũng tàu", "brvt",
+        "nhà bè", "cần giờ",
     ) + (1..12).flatMap { listOf("quận $it", "q$it", "district $it") },
     "Huế" to listOf("thừa thiên huế", "hue"),
     "Lai Châu" to emptyList(),
@@ -25,28 +24,65 @@ internal val PROVINCES: Map<String, List<String>> = mapOf(
     "Nghệ An" to listOf("vinh"),
     "Hà Tĩnh" to emptyList(),
     "Cao Bằng" to emptyList(),
-    "Tuyên Quang" to listOf("hà giang"),
-    "Lào Cai" to listOf("yên bái", "sa pa", "sapa"),
-    "Thái Nguyên" to listOf("bắc kạn"),
-    "Phú Thọ" to listOf("vĩnh phúc", "hòa bình", "việt trì"),
-    "Bắc Ninh" to listOf("bắc giang"),
-    "Hưng Yên" to listOf("thái bình"),
-    "Hải Phòng" to listOf("hải dương"),
-    "Ninh Bình" to listOf("hà nam", "nam định"),
-    "Quảng Trị" to listOf("quảng bình", "đồng hới"),
-    "Đà Nẵng" to listOf("danang", "quảng nam", "hội an", "tam kỳ"),
-    "Quảng Ngãi" to listOf("kon tum"),
-    "Gia Lai" to listOf("bình định", "quy nhơn", "pleiku"),
-    "Khánh Hòa" to listOf("ninh thuận", "nha trang", "cam ranh"),
-    "Lâm Đồng" to listOf("đắk nông", "bình thuận", "đà lạt", "dalat", "phan thiết"),
-    "Đắk Lắk" to listOf("phú yên", "buôn ma thuột", "tuy hòa"),
-    "Đồng Nai" to listOf("bình phước", "biên hòa"),
-    "Tây Ninh" to listOf("long an"),
-    "Cần Thơ" to listOf("sóc trăng", "hậu giang"),
-    "Vĩnh Long" to listOf("bến tre", "trà vinh"),
-    "Đồng Tháp" to listOf("tiền giang", "mỹ tho"),
-    "Cà Mau" to listOf("bạc liêu"),
-    "An Giang" to listOf("kiên giang", "phú quốc", "long xuyên"),
+    "Tuyên Quang" to emptyList(),
+    "Lào Cai" to listOf("sa pa", "sapa"),
+    "Thái Nguyên" to emptyList(),
+    "Phú Thọ" to listOf("việt trì"),
+    "Bắc Ninh" to emptyList(),
+    "Hưng Yên" to emptyList(),
+    "Hải Phòng" to emptyList(),
+    "Ninh Bình" to emptyList(),
+    "Quảng Trị" to emptyList(),
+    "Đà Nẵng" to listOf("danang"),
+    "Quảng Ngãi" to emptyList(),
+    "Gia Lai" to listOf("pleiku"),
+    "Khánh Hòa" to listOf("nha trang", "cam ranh"),
+    "Lâm Đồng" to listOf("đà lạt", "dalat"),
+    "Đắk Lắk" to listOf("buôn ma thuột"),
+    "Đồng Nai" to listOf("biên hòa"),
+    "Tây Ninh" to emptyList(),
+    "Cần Thơ" to emptyList(),
+    "Vĩnh Long" to emptyList(),
+    "Đồng Tháp" to emptyList(),
+    "Cà Mau" to emptyList(),
+    "An Giang" to listOf("long xuyên"),
+)
+
+/**
+ * The 29 provinces merged into another on 1 July 2025, with their cities. Sent as typed, not as the merged province:
+ * the server matches a former province to itself and the province it joined, but not to the others merged with it
+ * (Bình Dương finds Ho Chi Minh City jobs, not Vũng Tàu ones). Same list as the server's `vocabulary.ts`.
+ */
+internal val FORMER_PROVINCES: Map<String, List<String>> = mapOf(
+    "Bình Dương" to listOf("thủ dầu một", "dĩ an", "thuận an"),
+    "Bà Rịa - Vũng Tàu" to listOf("bà rịa vũng tàu", "bà rịa", "vũng tàu", "brvt"),
+    "Quảng Nam" to listOf("hội an", "tam kỳ"),
+    "Hải Dương" to emptyList(),
+    "Sóc Trăng" to emptyList(),
+    "Hậu Giang" to emptyList(),
+    "Bắc Giang" to emptyList(),
+    "Thái Bình" to emptyList(),
+    "Hà Nam" to emptyList(),
+    "Nam Định" to emptyList(),
+    "Vĩnh Phúc" to emptyList(),
+    "Hòa Bình" to emptyList(),
+    "Bắc Kạn" to emptyList(),
+    "Hà Giang" to emptyList(),
+    "Yên Bái" to emptyList(),
+    "Quảng Bình" to listOf("đồng hới"),
+    "Kon Tum" to emptyList(),
+    "Bình Định" to listOf("quy nhơn"),
+    "Ninh Thuận" to emptyList(),
+    "Đắk Nông" to emptyList(),
+    "Bình Thuận" to listOf("phan thiết"),
+    "Phú Yên" to listOf("tuy hòa"),
+    "Bình Phước" to emptyList(),
+    "Long An" to emptyList(),
+    "Bến Tre" to emptyList(),
+    "Trà Vinh" to emptyList(),
+    "Tiền Giang" to listOf("mỹ tho"),
+    "Bạc Liêu" to emptyList(),
+    "Kiên Giang" to listOf("phú quốc"),
 )
 
 internal val COUNTRIES: Map<String, List<String>> = mapOf(
