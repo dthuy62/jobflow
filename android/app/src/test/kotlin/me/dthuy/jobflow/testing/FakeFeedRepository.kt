@@ -1,5 +1,6 @@
 package me.dthuy.jobflow.testing
 
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import me.dthuy.jobflow.core.common.DataSourceError
@@ -17,15 +18,19 @@ class FakeFeedRepository(vararg answers: Either<DataSourceError, FeedPage>, cach
     val cache = MutableStateFlow<Either<DataSourceError, FeedPage?>>(cached.right())
     val calls = mutableListOf<String>()
 
+    /** How long the server takes to answer, in ms; it acts on a call (its seen marker moves) as the call starts. */
+    var latency = 0L
+
     override fun observeFeed(): Flow<Either<DataSourceError, FeedPage?>> = cache
 
     override suspend fun sync(): Either<DataSourceError, FeedPage> = answer(SYNC, markSeen = false)
 
     override suspend fun syncAndMarkSeen(): Either<DataSourceError, FeedPage> = answer(MARK_SEEN, markSeen = true)
 
-    private fun answer(call: String, markSeen: Boolean): Either<DataSourceError, FeedPage> {
+    private suspend fun answer(call: String, markSeen: Boolean): Either<DataSourceError, FeedPage> {
         calls += call
         val answer = if (queue.size > 1) queue.removeFirst() else queue.first()
+        delay(latency)
         if (answer is Either.Right) {
             val page = answer.value
             cache.value = (if (markSeen) page.copy(overview = page.overview?.copy(newCount = 0)) else page).right()

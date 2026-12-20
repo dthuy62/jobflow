@@ -160,6 +160,26 @@ class FeedViewModelTest {
     }
 
     @Test
+    fun `a pull during the visit's first sync waits for it, so the new count is kept`() = runTest(dispatcher) {
+        val repository = FakeFeedRepository(
+            page(item("a")).withNew(5).right(),
+            page(item("a")).withNew(0).right(),
+            cached = page(item("a")),
+        ).apply { latency = SECOND }
+        val vm = FeedViewModel(repository, clock, offer)
+        vm.onIntent(FeedIntent.Shown)
+        advanceTimeBy(SECOND / 2)
+
+        vm.onIntent(FeedIntent.Refresh)
+        advanceTimeBy(SECOND)
+        runCurrent()
+
+        val state = vm.state.value as FeedUiState.Content
+        assertEquals(Headline.New(5), state.headline)
+        assertEquals(false, state.refreshing)
+    }
+
+    @Test
     fun `a failed refresh stops the indicator and keeps the jobs under a banner`() = runTest(dispatcher) {
         val repository = FakeFeedRepository(page(item("a")).right(), DataSourceError.NetworkUnavailable.left())
         val vm = FeedViewModel(repository, clock, offer)
@@ -294,5 +314,6 @@ class FeedViewModelTest {
     private companion object {
         const val HOUR = 3_600L
         const val TEN_MINUTES = 600_000L
+        const val SECOND = 1_000L
     }
 }

@@ -75,7 +75,8 @@ class FeedViewModel @Inject constructor(
             } else if (!snapshot.refreshing) {
                 snapshot = snapshot.copy(refreshing = true)
                 publish()
-                load()
+                // A sync already running answers this pull: cancelling the visit's first would lose its new count.
+                if (loadJob?.isActive != true) load()
             }
             is FeedIntent.Hidden -> rotating = intent.changingConfiguration
             FeedIntent.Shown -> {
