@@ -14,10 +14,7 @@ import me.dthuy.jobflow.ui.auth.AuthKind
 import me.dthuy.jobflow.ui.auth.AuthState
 import me.dthuy.jobflow.ui.auth.toUiError
 import me.dthuy.jobflow.ui.catalog.CatalogScreen
-import me.dthuy.jobflow.ui.health.HealthUiKind
-import me.dthuy.jobflow.ui.health.HealthUiState
 import me.dthuy.jobflow.ui.home.HomeContent
-import me.dthuy.jobflow.ui.home.HomeState
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import me.dthuy.jobflow.ui.welcome.WelcomeContent
 import me.dthuy.jobflow.ui.welcome.rememberWelcomeState
@@ -35,17 +32,15 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = RobolectricDeviceQualifiers.Pixel5)
 class ScreenshotTest {
-    private val ready = HomeState(health = HealthUiState(kind = HealthUiKind.READY, databaseStatus = "ok"))
-
     @Test
     fun design_system() = snap("design_system") { CatalogScreen() }
 
     @Test
-    fun home_ready() = snap("home_ready") { HomeContent(ready, PaddingValues(), {}, {}, {}) }
+    fun home() = snap("home") { HomeContent(PaddingValues(), {}) }
 
     @Test
     @Config(qualifiers = RobolectricDeviceQualifiers.MediumTablet)
-    fun home_ready_tablet() = snap("home_ready_tablet") { HomeContent(ready, PaddingValues(), {}, {}, {}) }
+    fun home_tablet() = snap("home_tablet") { HomeContent(PaddingValues(), {}) }
 
     @Test
     fun welcome() = snap("welcome") { Welcome(newInstall, expanded = false) }

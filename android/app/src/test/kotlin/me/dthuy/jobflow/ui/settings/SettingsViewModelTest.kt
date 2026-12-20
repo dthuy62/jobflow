@@ -37,14 +37,24 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `check again forces a refresh`() = runTest {
+    fun `nothing is checked until the user asks`() = runTest {
+        val health = FakeHealthRepository()
+        val vm = SettingsViewModel(health)
+        backgroundScope.launch(dispatcher) { vm.uiState.collect {} }
+
+        assertEquals(HealthUiKind.NOT_CHECKED, vm.uiState.value.health.kind)
+        assertEquals(0, health.refreshes)
+    }
+
+    @Test
+    fun `check asks the server`() = runTest {
         val health = FakeHealthRepository()
         val vm = SettingsViewModel(health)
         backgroundScope.launch(dispatcher) { vm.uiState.collect {} }
 
         vm.onCheckAgain()
 
-        assertEquals(listOf(true), health.refreshes)
+        assertEquals(1, health.refreshes)
         assertEquals(HealthUiKind.READY, vm.uiState.value.health.kind)
     }
 }

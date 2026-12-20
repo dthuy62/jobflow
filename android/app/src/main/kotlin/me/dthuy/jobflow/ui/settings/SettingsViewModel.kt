@@ -38,7 +38,7 @@ class SettingsViewModel @Inject constructor(private val repository: HealthReposi
         if (refreshing.value) return
         viewModelScope.launch {
             refreshing.value = true
-            repository.refresh(force = true)
+            repository.refresh()
             refreshing.value = false
         }
     }

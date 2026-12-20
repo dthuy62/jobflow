@@ -11,7 +11,7 @@ tracks the Android engineering baseline only.
       ([ADR 9](decisions/0009-retrofit-kotlinx-serialization-network-layer.md))
 - [x] `Either` error model with one mapper per SDK, feature translations, UI mappers and a mirrored `ApiErrorCode` (ADR 16)
       ([ADR 10](decisions/0010-use-either-and-two-boundary-error-mapping.md))
-- [x] Health on Home and Settings with a three-hour cache and a show-once unhealthy dialog
+- [x] Health in Settings, checked only on a tap (a debugging aid; no cache, not on Home)
 - [x] Root CI workflows for Android and the wrapper
 
 ## Next

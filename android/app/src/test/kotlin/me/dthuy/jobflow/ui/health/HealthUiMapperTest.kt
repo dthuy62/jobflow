@@ -20,8 +20,8 @@ class HealthUiMapperTest {
     private val checkedAt = Instant.parse("2026-10-30T02:05:00Z")
 
     @Test
-    fun `no snapshot is loading`() {
-        assertEquals(HealthUiKind.LOADING, (null as HealthSnapshot?).toHealthUiState(zone).kind)
+    fun `no snapshot is not checked yet, never a check that seems to run`() {
+        assertEquals(HealthUiKind.NOT_CHECKED, (null as HealthSnapshot?).toHealthUiState(zone).kind)
     }
 
     @Test

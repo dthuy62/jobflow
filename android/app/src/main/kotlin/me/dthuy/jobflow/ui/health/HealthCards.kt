@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,7 +17,6 @@ import me.dthuy.jobflow.ui.components.JobFlowCard
 import me.dthuy.jobflow.ui.components.JobFlowDetailRow
 import me.dthuy.jobflow.ui.components.JobFlowSectionHeader
 import me.dthuy.jobflow.ui.components.JobFlowStatusTag
-import me.dthuy.jobflow.ui.components.JobFlowTonalButton
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import me.dthuy.jobflow.ui.theme.JobFlowTone
 import me.dthuy.jobflow.ui.theme.Spacing
@@ -42,15 +40,6 @@ fun HealthSummaryCard(health: HealthUiState) {
 }
 
 @Composable
-fun ReadinessCard(health: HealthUiState) {
-    JobFlowCard {
-        JobFlowSectionHeader(stringResource(R.string.health_section_readiness))
-        JobFlowDetailRow(stringResource(R.string.health_server), health.kind.serverLabel())
-        JobFlowDetailRow(stringResource(R.string.health_database), health.databaseStatus.orUnknown())
-    }
-}
-
-@Composable
 fun HealthDetailsCard(health: HealthUiState, onCheckAgain: () -> Unit) {
     JobFlowCard {
         JobFlowSectionHeader(stringResource(R.string.health_section_details))
@@ -65,7 +54,9 @@ fun HealthDetailsCard(health: HealthUiState, onCheckAgain: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         JobFlowButton(
-            text = stringResource(R.string.health_check_again),
+            text = stringResource(
+                if (health.kind == HealthUiKind.NOT_CHECKED) R.string.health_check else R.string.health_check_again,
+            ),
             onClick = onCheckAgain,
             loading = health.kind == HealthUiKind.LOADING,
         )
@@ -73,29 +64,9 @@ fun HealthDetailsCard(health: HealthUiState, onCheckAgain: () -> Unit) {
 }
 
 @Composable
-fun UnhealthyDialog(health: HealthUiState, onDismiss: () -> Unit, onOpenDetails: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.health_dialog_title)) },
-        text = { Text(health.kind.message()) },
-        confirmButton = {
-            JobFlowButton(
-                text = stringResource(R.string.health_dialog_details),
-                onClick = onOpenDetails,
-            )
-        },
-        dismissButton = {
-            JobFlowTonalButton(
-                text = stringResource(R.string.health_dialog_dismiss),
-                onClick = onDismiss,
-            )
-        },
-    )
-}
-
-@Composable
 fun HealthUiKind.title(): String = stringResource(
     when (this) {
+        HealthUiKind.NOT_CHECKED -> R.string.health_title_not_checked
         HealthUiKind.LOADING -> R.string.health_title_loading
         HealthUiKind.READY -> R.string.health_title_ready
         HealthUiKind.DEGRADED -> R.string.health_title_degraded
@@ -108,6 +79,7 @@ fun HealthUiKind.title(): String = stringResource(
 @Composable
 fun HealthUiKind.message(): String = stringResource(
     when (this) {
+        HealthUiKind.NOT_CHECKED -> R.string.health_message_not_checked
         HealthUiKind.LOADING -> R.string.health_message_loading
         HealthUiKind.READY -> R.string.health_message_ready
         HealthUiKind.DEGRADED -> R.string.health_message_degraded
@@ -120,10 +92,11 @@ fun HealthUiKind.message(): String = stringResource(
 @Composable
 private fun HealthUiKind.serverLabel(): String = stringResource(
     when (this) {
+        HealthUiKind.NOT_CHECKED, HealthUiKind.LOADING -> R.string.health_status_unknown
         HealthUiKind.UNREACHABLE -> R.string.health_server_unreachable
         HealthUiKind.SIGN_IN_REQUIRED -> R.string.health_server_sign_in_required
         HealthUiKind.INVALID_RESPONSE -> R.string.health_server_invalid_response
-        HealthUiKind.LOADING, HealthUiKind.READY, HealthUiKind.DEGRADED -> R.string.health_server_reachable
+        HealthUiKind.READY, HealthUiKind.DEGRADED -> R.string.health_server_reachable
     },
 )
 
@@ -132,7 +105,7 @@ private fun String?.orUnknown(): String = this ?: stringResource(R.string.health
 
 @Composable
 private fun HealthUiKind.tone(): JobFlowTone = when (this) {
-    HealthUiKind.LOADING -> JobFlowTheme.tokens.role
+    HealthUiKind.NOT_CHECKED, HealthUiKind.LOADING -> JobFlowTheme.tokens.role
     HealthUiKind.READY -> JobFlowTheme.tokens.interview
     HealthUiKind.DEGRADED -> JobFlowTheme.tokens.warning
     HealthUiKind.UNREACHABLE,

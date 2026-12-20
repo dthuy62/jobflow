@@ -23,11 +23,11 @@ class FakeHealthRepository(var next: HealthSnapshot = readySnapshot()) : HealthR
     private val _latest = MutableStateFlow<HealthSnapshot?>(null)
     override val latest: StateFlow<HealthSnapshot?> = _latest
 
-    val refreshes = mutableListOf<Boolean>()
+    var refreshes = 0
     var gate: CompletableDeferred<Unit>? = null
 
-    override suspend fun refresh(force: Boolean): HealthSnapshot {
-        refreshes += force
+    override suspend fun refresh(): HealthSnapshot {
+        refreshes++
         gate?.await()
         return next.also { _latest.value = it }
     }

@@ -28,7 +28,7 @@ app/src/main/kotlin/me/dthuy/jobflow
 ├── data/        remote (JobFlowApi, DTOs), auth, local, repository/impl
 ├── di/          Hilt modules
 ├── navigation/  NavGraph, tabs, glass bottom bar
-└── ui/          theme, components, health (shared), home (MVI), inputs, settings (MVVM-lite)
+└── ui/          theme, components, health (shared), home (stateless), inputs, settings (MVVM-lite)
 ```
 
 ## Working with AI agents

@@ -45,7 +45,7 @@ when a concrete pain appears:
 | Level | Shape                                                                                                    | Example       |
 |-------|----------------------------------------------------------------------------------------------------------|---------------|
 | 0     | screen, ViewModel, repository interface; one model shared by `ui/` and `domain/`; no use case, no mapper | `ui/settings` |
-| 1     | add a use case for real or shared logic; split entity/DTO from the domain model when shapes differ       | `ui/home`     |
+| 1     | add a use case for real or shared logic; split entity/DTO from the domain model when shapes differ       | `ui/feed`     |
 | 2     | value objects and invariants in `domain/` when business rules need guarding                              | none yet      |
 | 3     | Gradle modules, only when build time, ownership or compiler-enforced boundaries justify it               | none yet      |
 

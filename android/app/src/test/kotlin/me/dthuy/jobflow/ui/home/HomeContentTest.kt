@@ -15,7 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** Navigation starts in the UI (ADR 18), so it is tested here rather than in the ViewModel. */
+/** Navigation starts in the UI (ADR 18); Home has no ViewModel, so this is all there is to test. */
 @RunWith(RobolectricTestRunner::class)
 class HomeContentTest {
     @get:Rule
@@ -24,24 +24,14 @@ class HomeContentTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test
-    fun `open inputs calls the navigation callback without an intent`() {
+    fun `open inputs calls the navigation callback`() {
         var opened = 0
-        val intents = mutableListOf<HomeIntent>()
         compose.setContent {
-            JobFlowTheme {
-                HomeContent(
-                    state = HomeState(),
-                    contentPadding = PaddingValues(),
-                    onIntent = { intents += it },
-                    onOpenSettings = {},
-                    onOpenInputs = { opened++ },
-                )
-            }
+            JobFlowTheme { HomeContent(contentPadding = PaddingValues(), onOpenInputs = { opened++ }) }
         }
 
         compose.onNodeWithText(context.getString(R.string.home_open_inputs)).performScrollTo().performClick()
 
         assertEquals(1, opened)
-        assertEquals(emptyList<HomeIntent>(), intents)
     }
 }
