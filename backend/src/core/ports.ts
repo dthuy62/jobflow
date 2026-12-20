@@ -1,3 +1,4 @@
+import type { PushMessage } from "./push.js";
 import type { Account, SessionId, UserId, VerifiedIdentity } from "./identity.js";
 import type { MatchableJob, MatchPreferences, MatchReason } from "./matcher.js";
 
@@ -164,9 +165,9 @@ export interface MatchStore {
   /**
    * Replaces the user's matches from before `read`, keeping when each one was first matched, and records the version.
    * Matches written after `read`, by job matching running meanwhile, stay, and jobs whose last change `read`'s snapshot
-   * does not see are left to job matching. Writes nothing when `version` is no longer saved.
+   * does not see are left to job matching. Writes nothing, and returns false, when `version` is no longer saved.
    */
-  replaceMatches(userId: UserId, version: string, read: MatchRead, matches: readonly MatchRow[]): Promise<void>;
+  replaceMatches(userId: UserId, version: string, read: MatchRead, matches: readonly MatchRow[]): Promise<boolean>;
   /**
    * For these jobs and these users, as of their preferences `version`, makes `rows` the whole of their matches: a row
    * that still matches keeps when it was first matched, and one that no longer does goes. Users who have saved other
@@ -211,4 +212,9 @@ export interface FeedReader {
   status(userId: UserId, open: boolean, markSeen: boolean): Promise<{ readonly matching: boolean; readonly overview: FeedOverview | null }>;
   /** A job in the contract's JobDto shape, open or closed, or undefined. Jobs are public postings, not user data. */
   job(jobId: string): Promise<Readonly<Record<string, unknown>> | undefined>;
+}
+
+/** Sends one push to one device. Throws on a failure worth retrying (rate limit, server error, network). */
+export interface PushSender {
+  send(token: string, message: PushMessage): Promise<"sent" | "invalid-token">;
 }

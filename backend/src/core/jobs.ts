@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PushMessagePayload, type PushMessage } from "./push.js";
 
 export interface RetryPolicy {
   readonly limit: number;
@@ -67,5 +68,11 @@ export const matchUserJob: JobDefinition<{ userId: string; version: string }> = 
   schema: z.strictObject({ userId: Uuid, version: z.string().min(1).max(64) })
 };
 
+/** Sends one push to every device of a user. */
+export const pushSend: JobDefinition<{ userId: string; message: PushMessage }> = {
+  name: "push.send",
+  schema: z.strictObject({ userId: Uuid, message: PushMessagePayload })
+};
+
 /** Every job the system runs. The migrate step creates their queues; nothing creates a queue at run time. */
-export const ALL_JOBS: readonly JobDefinition<never>[] = [systemHeartbeat, scanAll, scanCompanyJob, matchDueJobsJob, matchPending, matchUserJob] as JobDefinition<never>[];
+export const ALL_JOBS: readonly JobDefinition<never>[] = [systemHeartbeat, scanAll, scanCompanyJob, matchDueJobsJob, matchPending, matchUserJob, pushSend] as JobDefinition<never>[];

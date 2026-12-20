@@ -64,10 +64,10 @@ export function createPgMatchStore(pool: Pick<Pool, "query" | "connect">): Match
     },
 
     async replaceMatches(userId, version, { readAt, snapshot }, matches) {
-      await inTransaction(pool, async (client) => {
+      return inTransaction(pool, async (client) => {
         // Preferences saved since this match read them have their own match coming; the lock holds a save off until commit.
         const current = await client.query("SELECT 1 FROM preferences WHERE user_id = $1 AND updated_at::text = $2 FOR SHARE", [userId, version]);
-        if (current.rowCount === 0) return;
+        if (current.rowCount === 0) return false;
         // A job whose last change this match's snapshot does not see changed after this match read it: job matching
         // owns it, so it is neither deleted nor written here.
         await client.query(
@@ -89,6 +89,7 @@ export function createPgMatchStore(pool: Pick<Pool, "query" | "connect">): Match
            ON CONFLICT (user_id) DO UPDATE SET matched_version = EXCLUDED.matched_version`,
           [userId, version]
         );
+        return true;
       });
     },
 

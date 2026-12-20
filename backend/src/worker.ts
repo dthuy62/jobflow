@@ -1,4 +1,7 @@
+import { createFcmPushSender, readServiceAccount } from "./adapters/fcm-push-sender.js";
+import { createLogPushSender } from "./adapters/log-push-sender.js";
 import { createPgBossQueue } from "./adapters/pg-boss-queue.js";
+import { createPgDeviceRepository } from "./adapters/pg-device-repository.js";
 import { createPgJobIndex } from "./adapters/pg-job-index.js";
 import { createPgMatchStore } from "./adapters/pg-match-store.js";
 import { createJobSources } from "./adapters/sources/index.js";
@@ -6,7 +9,8 @@ import { DEV_ONLY_COMPANIES, SEED_COMPANIES } from "./adapters/sources/seed-comp
 import { loadWorkerConfig } from "./config.js";
 import { matchDueJobs, matchUser, scanCompany } from "./core/feed.js";
 import type { UserId } from "./core/identity.js";
-import { matchDueJobsJob, matchPending, matchUserJob, matchUserKey, scanAll, scanCompanyJob, systemHeartbeat } from "./core/jobs.js";
+import { matchDueJobsJob, matchPending, matchUserJob, matchUserKey, pushSend, scanAll, scanCompanyJob, systemHeartbeat } from "./core/jobs.js";
+import { sendPush } from "./core/push.js";
 import { createPool } from "./db/pool.js";
 import { createWorkerLogger, describeFailure, describeJobFailure } from "./logging.js";
 
@@ -26,6 +30,8 @@ async function main(): Promise<void> {
   const store = createPgMatchStore(pool);
   const devOnly = config.env !== "production";
   const sources = createJobSources({ devOnly });
+  const devices = createPgDeviceRepository(pool);
+  const sender = config.fcmServiceAccountFile ? createFcmPushSender({ serviceAccount: readServiceAccount(config.fcmServiceAccountFile) }) : createLogPushSender(logger);
 
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, () => {
@@ -71,8 +77,14 @@ async function main(): Promise<void> {
         await queue.enqueue(matchUserJob, { userId, version }, { idempotencyKey: matchUserKey(userId, version, new Date()) });
       }
     });
-    await queue.register(matchUserJob, async ({ userId }) => {
-      await matchUser({ index, store }, userId as UserId);
+    await queue.register(matchUserJob, async ({ userId, version }) => {
+      // Only a match that wrote tells the app: one for replaced preferences leaves that to the newer version's match.
+      if (await matchUser({ index, store }, userId as UserId)) {
+        await queue.enqueue(pushSend, { userId, message: { type: "feed_ready" } }, { idempotencyKey: `feed_ready:${userId}:${version}` });
+      }
+    });
+    await queue.register(pushSend, async ({ userId, message }) => {
+      await sendPush({ devices, sender }, userId as UserId, message);
     });
     await queue.schedule(systemHeartbeat, HEARTBEAT_CRON, {});
     await queue.schedule(scanAll, SCAN_CRON, {});

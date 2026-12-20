@@ -384,10 +384,14 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     const old = await store.preferences(userIdOf(guest));
     await savePreferences(guest.tokens.accessToken, { roles: ["Accountant"] });
     const [job] = await index.openJobs(null, 1);
-    await store.replaceMatches(userIdOf(guest), old?.version as string, old as Read, [
+    const wrote = await store.replaceMatches(userIdOf(guest), old?.version as string, old as Read, [
       { jobId: job?.id as string, score: 100, reasons: [{ code: "role", values: ["Staff Nurse"] }] }
     ]);
+    expect(wrote).toBe(false);
     expect(await feed(guest.tokens.accessToken)).toMatchObject({ items: [], state: "matching" });
+    // The full match of the version saved now writes, and says so: that is when the app is told the feed is ready.
+    expect(await matchUser({ index, store }, userIdOf(guest))).toBe(true);
+    expect(await matchUser({ index, store }, userIdOf(guest))).toBe(false);
   });
 
   it("matches a scanned job on the next run when matching failed, and only then clears its mark", async () => {
