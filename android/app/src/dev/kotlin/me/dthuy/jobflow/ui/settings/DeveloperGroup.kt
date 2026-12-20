@@ -146,6 +146,7 @@ private fun DevPushStatus.message(): String = when (this) {
             pluralStringResource(R.plurals.dev_push_sent_not_received, devices.toInt(), devices.toInt())
         }
     DevPushStatus.StillQueued -> stringResource(R.string.dev_push_still_queued)
+    DevPushStatus.StillSending -> stringResource(R.string.dev_push_still_sending)
     is DevPushStatus.Failed -> stringResource(R.string.dev_push_failed, code)
     is DevPushStatus.Error -> stringResource(error.message)
 }
@@ -153,7 +154,9 @@ private fun DevPushStatus.message(): String = when (this) {
 @Composable
 private fun DevPushStatus.color(): Color = when (this) {
     DevPushStatus.Received -> MaterialTheme.colorScheme.primary
-    is DevPushStatus.Failed, is DevPushStatus.Error, DevPushStatus.StillQueued, is DevPushStatus.SentNotReceived ->
+    is DevPushStatus.Failed, is DevPushStatus.Error, DevPushStatus.StillQueued, DevPushStatus.StillSending,
+    is DevPushStatus.SentNotReceived,
+    ->
         MaterialTheme.colorScheme.error
     else -> MaterialTheme.colorScheme.onSurfaceVariant
 }

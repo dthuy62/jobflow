@@ -18,6 +18,7 @@
     </plurals>
     <string name="dev_push_no_device">No phone of this account is registered for push</string>
     <string name="dev_push_still_queued">Still queued on the server. Is the worker running?</string>
+    <string name="dev_push_still_sending">The worker is still sending to FCM</string>
     <string name="dev_push_failed">Failed: %1$s</string>
     <string name="dev_push_notifications_off">Notifications are off: New jobs arrives but shows nothing</string>
     <string name="dev_push_open_settings">Open settings</string>

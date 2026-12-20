@@ -83,6 +83,17 @@ class DeveloperViewModelTest {
     }
 
     @Test
+    fun `a push the worker is still sending is not blamed on the worker`() = runTest(dispatcher) {
+        repository.outcome = DevPushOutcome(DevPushState.SENDING, sent = 0, error = null).right()
+        val vm = DeveloperViewModel(repository)
+
+        vm.onSend()
+        advanceTimeBy(20_100)
+
+        assertEquals(DevPushStatus.StillSending, vm.uiState.value.status)
+    }
+
+    @Test
     fun `a send the server refused shows the error and waits for nothing`() = runTest(dispatcher) {
         repository.sendResult = DataSourceError.NetworkUnavailable.left()
         val vm = DeveloperViewModel(repository)

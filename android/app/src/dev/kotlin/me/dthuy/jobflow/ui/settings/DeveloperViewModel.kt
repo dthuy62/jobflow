@@ -36,6 +36,8 @@ sealed interface DevPushStatus {
 
     data object StillQueued : DevPushStatus
 
+    data object StillSending : DevPushStatus
+
     data class Failed(val code: String) : DevPushStatus
 
     data class Error(val error: UiError) : DevPushStatus
@@ -89,6 +91,7 @@ class DeveloperViewModel @Inject constructor(private val repository: DevPushRepo
     private fun explain(outcome: DevPushOutcome): DevPushStatus = when {
         outcome.error != null -> DevPushStatus.Failed(outcome.error)
         outcome.state == DevPushState.SENT -> DevPushStatus.SentNotReceived(outcome.sent)
+        outcome.state == DevPushState.SENDING -> DevPushStatus.StillSending
         else -> DevPushStatus.StillQueued
     }
 
