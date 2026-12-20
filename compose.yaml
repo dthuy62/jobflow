@@ -56,6 +56,10 @@ services:
     environment:
       JOBFLOW_ENV: development
       DATABASE_URL: postgres://jobflow_app:dev-only-app@postgres:5432/jobflow
+      # Set JOBFLOW_FCM_KEY to a dev Firebase key outside the repo to send pushes; unset, pushes are only logged.
+      FCM_SERVICE_ACCOUNT_FILE: ${JOBFLOW_FCM_KEY:+/run/secrets/fcm.json}
+    volumes:
+      - ${JOBFLOW_FCM_KEY:-/dev/null}:/run/secrets/fcm.json:ro
     depends_on:
       migrate:
         condition: service_completed_successfully
