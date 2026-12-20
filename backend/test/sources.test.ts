@@ -82,7 +82,7 @@ describe("job sources", () => {
 
   it("Ashby and Greenhouse: read the country from the location, since the board states none", async () => {
     const ashby = fakeFetch({ jobs: [{ id: "1", title: "Designer", jobUrl: "https://jobs.ashbyhq.com/x/1", location: "Remote (United States | Canada)" }] });
-    expect((await createAshbySource(ashby.fetchImpl).fetchJobs("x", "X", signal)).jobs[0]?.acceptedCountries).toEqual(["CA", "US"]);
+    expect((await createAshbySource(ashby.fetchImpl).fetchJobs("x", "X", signal)).jobs[0]?.acceptedCountries.sort()).toEqual(["CA", "US"]);
     const greenhouse = fakeFetch({ jobs: [{ id: 1, title: "Nurse", absolute_url: "https://boards.greenhouse.io/x/jobs/1", location: { name: "San Francisco, CA" } }] });
     expect((await createGreenhouseSource(greenhouse.fetchImpl).fetchJobs("x", "X", signal)).jobs[0]?.acceptedCountries).toEqual([]);
   });

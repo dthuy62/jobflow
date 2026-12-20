@@ -40,11 +40,13 @@ location `Đà Nẵng`, 51 jobs matched and 1 was in Da Nang. The other 50 were 
 Greenhouse (8,855 jobs) state no country, so `countries` read every one as unknown.
 
 - Ashby and Greenhouse jobs take their accepted countries from the location text: a country's English name, or
-  `US`, `USA`, `UK` in capitals ("Remote (United States)", "London, UK", "Da Nang, Vietnam"). A place naming no
-  country ("San Francisco, CA", "Remote, Global") stays unknown. Georgia is never read as a country, nor are New
-  Mexico and New Jersey. Where Lever and SmartRecruiters state a country, the text agrees on all 907 jobs.
-- Result: jobs with no country fall from 8,855 to 3,860, and the 51 matches above to 22. The other preferences
-  keep their matches. Still unknown: a city alone ("London", "Paris") and a region ("AMER", "EMEA").
+  `US`, `USA`, `UK` in capitals ("Remote (United States)", "London, UK", "Da Nang, Vietnam").
+- A wrong or partial country hides the job from users elsewhere, so when in doubt the job stays unknown: a place
+  naming no country ("San Francisco, CA", "Remote, Global"); a list where any place names none ("San Francisco, CA;
+  London, UK"); a town in a US state, whatever it is named after ("Lebanon, NH"). Georgia and Jersey are never read
+  as countries. Where Lever and SmartRecruiters state a country, the text agrees on all 898 jobs it reads.
+- Result: jobs with no country fall from 8,855 to 4,018, and the 51 matches above to 25. The other preferences
+  keep their matches. Still unknown: a city alone ("London", "Paris"), a US state code, and a region ("AMER", "EMEA").
 - VietnamWorks: a job whose employer left its name empty is kept as "Unnamed employer" (25 jobs), and a link
   with an underscore is accepted (3 jobs). These were the 28 jobs each scan skipped.
 - **Workday** was allowed too, but its career-site JSON answers 429 to a server client that names itself, so it is
