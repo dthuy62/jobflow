@@ -4,12 +4,14 @@ import type { Pool } from "pg";
 import type { Config } from "./config.js";
 import type { AuthService } from "./core/auth-service.js";
 import type { UserId } from "./core/identity.js";
+import type { JobQueue } from "./core/jobs.js";
 import type { DeviceRepository, FeedReader, PreferencesRepository } from "./core/ports.js";
 import { registerAuth } from "./http/auth-plugin.js";
 import { clientErrorHandler, frameworkErrorHandler, registerErrorHandlers } from "./http/error-handler.js";
 import { guestLimit, registerIpLimit, registerUserLimit } from "./http/rate-limits.js";
 import { registerAuthRoutes } from "./http/routes/auth.js";
 import { registerDeviceRoutes } from "./http/routes/devices.js";
+import { registerDevPushRoutes } from "./http/routes/dev-push.js";
 import { registerDocsRoutes } from "./http/routes/docs.js";
 import { registerFeedRoutes } from "./http/routes/feed.js";
 import { registerHealthRoutes } from "./http/routes/health.js";
@@ -31,16 +33,18 @@ export interface ServerDeps {
   readonly feed: FeedReader;
   readonly devices: DeviceRepository;
   /** Queues a full match for the preferences version just saved. The minute sweep covers a failure. */
-  readonly matchSoon: (userId: UserId, version: string) => Promise<void>;
+  readonly matchSoon: (userId: UserId, version: string) => Promise<unknown>;
   /** Where logs go. Defaults to stdout; tests read them from here. */
   readonly logStream?: Writable;
+  /** Enables the development-only test push routes, in development only. */
+  readonly jobs?: Pick<JobQueue, "enqueue" | "status">;
   readonly registerTestRoutes?: (scope: FastifyInstance) => void;
   /** Lets a test see every route as it registers, to check that none escapes default deny. */
   readonly observeRoute?: (route: RouteOptions) => void;
 }
 
 export async function createServer(deps: ServerDeps): Promise<FastifyInstance> {
-  const { config, pool, auth, preferences, feed, devices, matchSoon, logStream, registerTestRoutes, observeRoute } = deps;
+  const { config, pool, auth, preferences, feed, devices, matchSoon, jobs, logStream, registerTestRoutes, observeRoute } = deps;
   const server = Fastify({
     logger: {
       level: config.env === "test" && !logStream ? "silent" : "info",
@@ -96,6 +100,7 @@ export async function createServer(deps: ServerDeps): Promise<FastifyInstance> {
       registerFeedRoutes(scope, feed);
       registerDeviceRoutes(scope, devices);
       registerAuthRoutes(scope, { auth, guestLimit: guestLimit(server) });
+      if (config.env === "development" && jobs) registerDevPushRoutes(scope, jobs);
       registerTestRoutes?.(scope);
     },
     { prefix: "/api/v1" }

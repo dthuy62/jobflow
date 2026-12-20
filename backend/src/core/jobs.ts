@@ -19,15 +19,27 @@ export interface JobDefinition<T> {
   readonly expireSeconds?: number;
 }
 
-export type JobHandler<T> = (payload: T, signal: AbortSignal) => Promise<void>;
+/** What a handler returns is kept as the job's output, for `JobQueue.status`. */
+export type JobHandler<T> = (payload: T, signal: AbortSignal) => Promise<unknown>;
+
+/** A job as the queue last saw it. `error` is the last failure's code, never its text. */
+export interface JobStatus<T> {
+  readonly state: "queued" | "running" | "done" | "failed";
+  readonly payload: T;
+  readonly output: unknown;
+  readonly error: string | null;
+}
 
 export interface JobQueue {
   /**
    * Validates first, so a bad payload never reaches the queue. An `idempotencyKey` enqueues once
    * for as long as the job's row is kept, including after it failed. So a retry the user asks for
    * needs a new key, such as one with an attempt number, and a key can run again after retention.
+   * Returns the job's id, or undefined when the key dropped a repeat.
    */
-  enqueue<T>(job: JobDefinition<T>, payload: T, options?: { readonly idempotencyKey?: string }): Promise<void>;
+  enqueue<T>(job: JobDefinition<T>, payload: T, options?: { readonly idempotencyKey?: string }): Promise<string | undefined>;
+  /** Undefined for an id the queue does not hold for this job, including one it no longer keeps. */
+  status<T>(job: JobDefinition<T>, id: string): Promise<JobStatus<T> | undefined>;
 }
 
 export const systemHeartbeat: JobDefinition<Record<string, never>> = {

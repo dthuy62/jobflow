@@ -38,7 +38,7 @@ describe("sendPush", () => {
     const devices = fakeDevices(["dead", "alive"]);
     const sent: string[] = [];
     const sender: PushSender = { send: async (token) => (token === "dead" ? "invalid-token" : (sent.push(token), "sent")) };
-    await sendPush({ devices, sender }, USER, ready);
+    await expect(sendPush({ devices, sender }, USER, ready)).resolves.toEqual({ sent: 1, removedTokens: 1 });
     expect(devices.removed).toEqual(["dead"]);
     expect(sent).toEqual(["alive"]);
   });

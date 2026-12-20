@@ -27,8 +27,10 @@ const withDefaults: JobDefinition<{ value: string }> = { name: "test.defaults", 
 const overrun: JobDefinition<{ value: string }> = { ...job("test.overrun"), retry: { limit: 0, delaySeconds: 1, backoff: false }, expireSeconds: 1 };
 const aborted = job("test.aborted");
 const failingRow = job("test.failing-row");
+const reported = job("test.reported");
+const failingCode: JobDefinition<{ value: string }> = { ...job("test.failing-code"), retry: { limit: 0, delaySeconds: 1, backoff: false } };
 const nonJson: JobDefinition<{ at: Date }> = { name: "test.non-json", schema: z.strictObject({ at: z.date() }) };
-const TEST_JOBS = [received, retried, invalid, idempotent, slow, failing, mismatched, scheduled, stored, withDefaults, overrun, aborted, failingRow, { name: nonJson.name, schema: nonJson.schema }] as JobDefinition<never>[];
+const TEST_JOBS = [received, retried, invalid, idempotent, slow, failing, mismatched, scheduled, stored, withDefaults, overrun, aborted, failingRow, reported, failingCode, { name: nonJson.name, schema: nonJson.schema }] as JobDefinition<never>[];
 
 describe("the queue, with real PostgreSQL and the app role", () => {
   let database: TestDatabase;
@@ -160,6 +162,39 @@ describe("the queue, with real PostgreSQL and the app role", () => {
     expect(JSON.stringify(rows)).not.toContain("s3cret");
   });
 
+  it("enqueue returns the job's id, and status gives its state, payload and what the handler returned", async () => {
+    await queue.register(reported, async () => ({ sent: 2 }));
+    const id = await queue.enqueue(reported, { value: "x" });
+    expect(id).toEqual(expect.any(String));
+    await eventually(async () => {
+      expect(await queue.status(reported, id as string)).toEqual({ state: "done", payload: { value: "x" }, output: { sent: 2 }, error: null });
+    });
+  });
+
+  it("a repeat of an idempotencyKey returns no id", async () => {
+    await queue.enqueue(stored, { value: "a" }, { idempotencyKey: "repeat" });
+    await expect(queue.enqueue(stored, { value: "a" }, { idempotencyKey: "repeat" })).resolves.toBeUndefined();
+  });
+
+  it("the status of a failed job keeps the failure's code, never its text", async () => {
+    await queue.register(failingCode, async () => {
+      throw Object.assign(new Error("s3cret-cv-text"), { code: "403 PERMISSION_DENIED SENDER_ID_MISMATCH" });
+    });
+    const id = (await queue.enqueue(failingCode, { value: "s3cret-cv-text" })) as string;
+    await eventually(async () => {
+      expect((await queue.status(failingCode, id))?.state).toBe("failed");
+    });
+    const status = await queue.status(failingCode, id);
+    expect(status?.error).toBe("403 PERMISSION_DENIED SENDER_ID_MISMATCH");
+    expect(JSON.stringify({ ...status, payload: undefined })).not.toContain("s3cret");
+  });
+
+  it("the status of an unknown id, or of another job's id, is undefined", async () => {
+    const id = (await queue.enqueue(stored, { value: "x" })) as string;
+    await expect(queue.status(reported, id)).resolves.toBeUndefined();
+    await expect(queue.status(stored, "00000000-0000-4000-8000-000000000000")).resolves.toBeUndefined();
+  });
+
   it("an enqueued job stores the default retry and expiry settings", async () => {
     await queue.enqueue(withDefaults, { value: "x" });
     const [row] = await ownerQuery("select retry_limit, retry_delay, retry_backoff, expire_seconds from pgboss.job where name = 'test.defaults'");
@@ -194,7 +229,7 @@ describe("the queue, with real PostgreSQL and the app role", () => {
     ["the literal text of an escape", "C:\\u0000\\path"],
     ["a whole emoji", "good 😀 text"]
   ])("a payload with %s is accepted", async (_name, value) => {
-    await expect(queue.enqueue(stored, { value })).resolves.toBeUndefined();
+    await expect(queue.enqueue(stored, { value })).resolves.toEqual(expect.any(String));
   });
 
   it("a handler that overruns its expiry leaves a warning in the log, with no payload", async () => {
@@ -255,7 +290,7 @@ describe("the queue, with real PostgreSQL and the app role", () => {
 
   it("a client can enqueue, but cannot run or schedule jobs", async () => {
     const client = await createPgBossQueue(database.appUrl, { logger, role: "client" });
-    await expect(client.enqueue(received, { value: "from-api" })).resolves.toBeUndefined();
+    await expect(client.enqueue(received, { value: "from-api" })).resolves.toEqual(expect.any(String));
     await expect(client.register(received, async () => undefined)).rejects.toThrow(/worker/);
     await expect(client.schedule(received, "* * * * *", { value: "x" })).rejects.toThrow(/worker/);
     await client.stop();
