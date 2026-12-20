@@ -25,7 +25,9 @@ async function main(): Promise<void> {
       devices: createPgDeviceRepository(pool)
     }),
     preferences: createPgPreferencesRepository(pool),
-    feed: createPgFeedReader(pool)
+    feed: createPgFeedReader(pool),
+    devices: createPgDeviceRepository(pool),
+    matchSoon: async () => undefined
   });
 
   for (const signal of ["SIGINT", "SIGTERM"] as const) {

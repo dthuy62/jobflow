@@ -1,6 +1,7 @@
 import { FeedPageDtoSchema, GuestResponseDtoSchema, JobDtoSchema, SsoResponseDtoSchema, type PreferencesDto } from "@jobflow/contract";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createPgDeviceRepository } from "../src/adapters/pg-device-repository.js";
 import { createPgFeedReader } from "../src/adapters/pg-feed-reader.js";
 import { createPgJobIndex } from "../src/adapters/pg-job-index.js";
 import { createPgMatchStore } from "../src/adapters/pg-match-store.js";
@@ -104,7 +105,9 @@ describe("the feed, with real PostgreSQL and the app role", () => {
       pool,
       auth: createRealAuth(pool),
       preferences: createPgPreferencesRepository(pool),
-      feed: createPgFeedReader(pool)
+      feed: createPgFeedReader(pool),
+      devices: createPgDeviceRepository(pool),
+      matchSoon: async () => undefined
     });
     await index.addCompanies([{ source: "greenhouse", slug: "example", name: "Example Hospital" }]);
     await index.addCompanies([{ source: "greenhouse", slug: "example", name: "Renamed" }]);

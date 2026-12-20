@@ -42,6 +42,15 @@ export interface UserRepository {
 export interface DeviceRepository {
   /** Removes this user's row only. Another user's row with the same installation id stays. */
   remove(userId: UserId, installationId: string): Promise<void>;
+  /**
+   * Stores this installation's token for the user. Other users' rows with the same token go, since only one phone
+   * holds it, and the user keeps at most `max` devices, the least recently registered going first.
+   */
+  upsert(userId: UserId, installationId: string, fcmToken: string, max: number): Promise<void>;
+  /** The user's FCM tokens. */
+  tokens(userId: UserId): Promise<string[]>;
+  /** Forgets a token FCM no longer accepts, whoever it was registered for. */
+  removeToken(fcmToken: string): Promise<void>;
 }
 
 /** Stores each user's preferences as one document. The HTTP layer validates it with the contract. */
