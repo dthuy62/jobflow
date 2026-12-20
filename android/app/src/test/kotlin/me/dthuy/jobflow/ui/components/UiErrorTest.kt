@@ -3,6 +3,7 @@ package me.dthuy.jobflow.ui.components
 import me.dthuy.jobflow.core.common.ApiErrorCode
 import me.dthuy.jobflow.core.common.DataSourceError
 import me.dthuy.jobflow.core.common.ErrorAction
+import me.dthuy.jobflow.core.common.ErrorCode
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -34,6 +35,11 @@ class UiErrorTest {
     fun `transient failures offer retry`() {
         assertEquals(ErrorAction.Retry, DataSourceError.NetworkUnavailable.toUiError().action)
         assertEquals(ErrorAction.Retry, DataSourceError.ServerUnavailable.toUiError().action)
+    }
+
+    @Test
+    fun `a failure keeps its number for the user to quote`() {
+        assertEquals(ErrorCode.SERVER_UNAVAILABLE, DataSourceError.ServerUnavailable.toUiError().code)
     }
 
     @Test

@@ -65,6 +65,7 @@ fun UiError.toFeedError(): FeedError = FeedError(
         ErrorAction.SignIn -> WayOut(R.string.feed_sign_in, FeedIntent.SignIn)
         ErrorAction.None -> null
     },
+    code = code,
 )
 
 /** A domain feed item as a row; [score] comes from the evaluations API, not the feed. */

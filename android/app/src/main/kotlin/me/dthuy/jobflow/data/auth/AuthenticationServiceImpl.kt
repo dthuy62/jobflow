@@ -14,6 +14,7 @@ import kotlinx.coroutines.sync.withLock
 import me.dthuy.jobflow.core.common.ApplicationScope
 import me.dthuy.jobflow.core.common.DataSourceError
 import me.dthuy.jobflow.core.common.Either
+import me.dthuy.jobflow.core.common.ErrorCode
 import me.dthuy.jobflow.core.common.catch
 import me.dthuy.jobflow.core.common.flatMap
 import me.dthuy.jobflow.core.common.getOrNull
@@ -117,7 +118,7 @@ class AuthenticationServiceImpl @Inject constructor(
     private suspend fun current(): Either<AuthError, StoredSession?> = Either.catch(
         onError = {
             Timber.w(it, "Could not read the session")
-            AuthError.SignInFailed
+            AuthError.SignInFailed(ErrorCode.STORAGE_FAILED)
         },
     ) { store.readOrThrow() }
 
@@ -126,7 +127,7 @@ class AuthenticationServiceImpl @Inject constructor(
     private suspend fun keep(session: StoredSession): Either<AuthError, Unit> = Either.catch(
         onError = {
             Timber.w(it, "Could not keep the session")
-            AuthError.SignInFailed
+            AuthError.SignInFailed(ErrorCode.STORAGE_FAILED)
         },
     ) { store.save(session) }
 

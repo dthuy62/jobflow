@@ -3,6 +3,7 @@ package me.dthuy.jobflow.ui.feed
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import java.time.Instant
+import me.dthuy.jobflow.core.common.ErrorCode
 import me.dthuy.jobflow.core.mvi.UiIntent
 import me.dthuy.jobflow.core.mvi.UiState
 
@@ -55,7 +56,7 @@ sealed interface Updated {
 
 /** An error's message and the one button it offers, if any. */
 @Immutable
-data class FeedError(@param:StringRes val message: Int, val wayOut: WayOut?)
+data class FeedError(@param:StringRes val message: Int, val wayOut: WayOut?, val code: ErrorCode? = null)
 
 /** A button label and the intent it sends. */
 @Immutable

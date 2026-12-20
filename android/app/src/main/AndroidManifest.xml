@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- NetworkMonitor reads the active network; declared here, not left to a library's manifest. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- New-job alerts. Asked from the Job tab, Android 13 and up. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Below Android 12 a sync after a push runs as a short foreground service. -->

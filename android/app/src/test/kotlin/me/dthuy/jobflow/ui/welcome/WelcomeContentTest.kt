@@ -100,11 +100,10 @@ class WelcomeContentTest {
     }
 
     @Test
-    fun `a failed sign-in shows its message in the sheet`() {
+    fun `a failed sign-in shows its message and number in a snackbar`() {
         show(newInstall.copy(error = AuthError.Network.toUiError()))
 
-        compose.onNodeWithText(text(R.string.welcome_open)).performClick()
-
-        compose.onNodeWithText(text(R.string.error_auth_network)).assertExists()
+        val shown = context.getString(R.string.error_with_code, text(R.string.error_auth_network), 10001)
+        compose.onNodeWithText(shown).assertExists()
     }
 }

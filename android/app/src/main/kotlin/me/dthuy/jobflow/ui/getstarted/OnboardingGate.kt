@@ -23,6 +23,7 @@ import me.dthuy.jobflow.R
 import me.dthuy.jobflow.core.common.ErrorAction
 import me.dthuy.jobflow.core.common.UiError
 import me.dthuy.jobflow.ui.components.JobFlowButton
+import me.dthuy.jobflow.ui.components.text
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import me.dthuy.jobflow.ui.theme.Spacing
 import me.dthuy.jobflow.ui.theme.screenBackground
@@ -38,11 +39,11 @@ fun OnboardingGate(userId: String?, content: @Composable () -> Unit) {
     val viewModel: OnboardingViewModel = hiltViewModel(key = "onboarding-$userId")
     val state by viewModel.state.collectAsStateWithLifecycle()
     Crossfade(state.status, animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(), label = "onboarding") {
-        when (val status = it) {
+        when (it) {
             // The check is one quick call; the plain background matches the one shown while the session loads.
             OnboardingStatus.Checking -> Box(Modifier.fillMaxSize().screenBackground(JobFlowTheme.tokens))
             is OnboardingStatus.CheckFailed -> LoadFailedContent(
-                error = status.error,
+                error = it.error,
                 onRetry = { viewModel.onIntent(OnboardingIntent.RetryCheck) },
             )
             OnboardingStatus.Required -> GetStartedContent(
@@ -67,7 +68,7 @@ internal fun LoadFailedContent(error: UiError, onRetry: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = stringResource(error.message),
+            text = error.text(),
             style = MaterialTheme.typography.bodyLarge,
             textAlign = TextAlign.Center,
         )

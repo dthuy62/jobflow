@@ -58,6 +58,12 @@ class ScreenshotTest {
         Welcome(newInstall.copy(canContinueAsGuest = false, error = AuthError.Network.toUiError()), expanded = true)
     }
 
+    // With a guest button the Google one is lifted while drawing; the snackbar must still clear it.
+    @Test
+    fun welcome_open_error() = snap("welcome_open_error") {
+        Welcome(newInstall.copy(error = AuthError.Network.toUiError()), expanded = true)
+    }
+
     @Test
     @Config(qualifiers = RobolectricDeviceQualifiers.MediumTablet)
     fun welcome_open_tablet() = snap("welcome_open_tablet") { Welcome(newInstall, expanded = true) }

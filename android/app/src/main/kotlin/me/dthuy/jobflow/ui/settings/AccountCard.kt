@@ -14,6 +14,7 @@ import me.dthuy.jobflow.ui.components.JobFlowButton
 import me.dthuy.jobflow.ui.components.JobFlowCard
 import me.dthuy.jobflow.ui.components.JobFlowSectionHeader
 import me.dthuy.jobflow.ui.components.JobFlowTonalButton
+import me.dthuy.jobflow.ui.components.text
 
 // shortcut: placeholder layout to exercise sign-in, replace it when the account design is ready.
 @Composable
@@ -21,7 +22,7 @@ fun AccountCard(state: AuthState, onSignIn: () -> Unit, onContinueAsGuest: () ->
     JobFlowCard {
         JobFlowSectionHeader(stringResource(R.string.account_section))
         Text(text = stringResource(state.kind.message()), style = MaterialTheme.typography.bodyMedium)
-        state.error?.let { Text(text = stringResource(it.message), color = MaterialTheme.colorScheme.error) }
+        state.error?.let { Text(text = it.text(), color = MaterialTheme.colorScheme.error) }
         if (state.canSignIn) {
             JobFlowButton(
                 stringResource(R.string.account_sign_in),

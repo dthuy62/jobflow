@@ -3,6 +3,8 @@ package me.dthuy.jobflow.data.auth
 import kotlinx.serialization.Serializable
 import me.dthuy.jobflow.core.common.ApiErrorCode
 import me.dthuy.jobflow.core.common.DataSourceError
+import me.dthuy.jobflow.core.common.ErrorCode
+import me.dthuy.jobflow.core.common.errorCode
 import me.dthuy.jobflow.domain.auth.AuthError
 import retrofit2.Call
 import retrofit2.http.Body
@@ -64,12 +66,15 @@ data class LogoutRequest(val installationId: String? = null)
 fun DataSourceError.toAuthError(): AuthError = when (this) {
     DataSourceError.NetworkUnavailable -> AuthError.Network
     is DataSourceError.ApiRejected ->
-        if (code == ApiErrorCode.RATE_LIMITED) AuthError.TooManyAttempts else AuthError.SignInFailed
+        if (code == ApiErrorCode.RATE_LIMITED) AuthError.TooManyAttempts else AuthError.SignInFailed(failedCode())
     DataSourceError.SessionExpired,
     DataSourceError.ServerUnavailable,
     DataSourceError.Incompatible,
     DataSourceError.StorageFull,
     DataSourceError.StorageUnavailable,
     DataSourceError.Unexpected,
-    -> AuthError.SignInFailed
+    -> AuthError.SignInFailed(failedCode())
 }
+
+// A refusal whose message is its own, such as a 401 during sign-in, still needs a number here.
+private fun DataSourceError.failedCode(): ErrorCode = errorCode ?: ErrorCode.API_REJECTED
