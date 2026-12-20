@@ -79,8 +79,10 @@ digest, or a hybrid): scan twice a day and alert once after each scan.
 | **`google-auth-library` + FCM HTTP v1 over `fetch`** | Official Google auth, small; the send itself is one HTTPS call | 
 | Sign the OAuth JWT with `jose` (already a dependency) | No new dependency, but hand-written credential exchange is easy to get subtly wrong |
 
-Builder's call: `google-auth-library`. Its only job is turning the service
-account into an access token with the `firebase.messaging` scope.
+Builder's call, made when building: `jose`, already a dependency, signs the
+JWT bearer grant. `google-auth-library` was not installed in the workspace and
+would add a dependency tree for one token exchange; the exchange is short and
+its tests pin the claims, the token reuse and the error handling.
 
 ## Design
 
@@ -176,8 +178,9 @@ interface PushSender {
 ```
 
 - `FcmPushSender`: FCM HTTP v1, `POST
-  https://fcm.googleapis.com/v1/projects/{FIREBASE_PROJECT_ID}/messages:send`,
-  bearer token from `google-auth-library`, plain `fetch` with a timeout. The
+  https://fcm.googleapis.com/v1/projects/{project_id}/messages:send`, the
+  project from the service account, bearer token from the JWT bearer grant
+  signed with `jose`, plain `fetch` with a timeout. The
   SSRF-guarded fetch is not needed: the host is fixed, not user input.
 - `LogPushSender`: logs the message type and a token fingerprint. Used when no
   credential is configured, so development runs without Firebase secrets.

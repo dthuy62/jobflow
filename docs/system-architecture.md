@@ -96,16 +96,27 @@ The worker fills the shared job index (`companies`, `jobs`) from the public job-
 Greenhouse, Lever, Ashby and SmartRecruiters, through one `JobSource` adapter each, with fixed hosts, a timeout and
 a size cap. Outside production (`JOBFLOW_ENV` not `production`) it also reads VietnamWorks' job sitemap, whose terms
 were not checked (owner, 2026-12-19); each job is validated against `JobDtoSchema` before it is stored. A cron queues one
-scan per company each hour; a scan upserts what the board lists, closes what it no longer lists,
+scan per company twice a day, at 06:00 and 14:00 Vietnam time; a scan upserts what the board lists, closes what it no longer lists,
 and marks new, edited and reopened jobs (`jobs.match_due_at`). A cron each minute matches the marked
 jobs against every user and clears each mark only after its matches are written, so a failed run is
 picked up by the next. The stage-1 matcher (`core/matcher.ts`, no AI) reads text without Vietnamese marks,
 knows the 34 provinces with their former names and families of job titles in Vietnamese and English
 (`core/vocabulary.ts`), and keeps
-at most 500 matches per user in `feed_matches`. A cron each minute queues a full match for any
-user whose saved preferences are newer than their last match (`feed_state.matched_version`);
-until it runs, the feed says `matching`. A guest merge drops the guest's matches; the member is
-matched again. Rules: `docs/superpowers/specs/2026-12-15-feed-stage1-design.md`.
+at most 500 matches per user in `feed_matches`. Saving preferences makes the API queue a full
+match at once (it holds a send-only pg-boss client and never runs jobs); a cron each minute also
+queues one for any user whose saved preferences are newer than their last match
+(`feed_state.matched_version`), which covers a guest merge and a queue that was down. Until it
+runs, the feed says `matching`. A guest merge drops the guest's matches; the member is matched
+again. Rules: `docs/superpowers/specs/2026-12-15-feed-stage1-design.md`.
+
+Push goes out from the worker only, through the `push.send` job and the `PushSender` port: FCM
+HTTP v1 with the service account in `FCM_SERVICE_ACCOUNT_FILE`, or, outside production without
+it, a sender that only logs. The app registers its token with `PUT /me/devices/{installationId}`;
+a token FCM rejects is deleted. A full match that wrote sends `feed_ready` (the app syncs). 45
+minutes after each scan, `feed.notify-new-matches` sends `new_matches` with the unseen total to
+users with a device who got a match since both their last alert (`feed_state.notified_at`) and
+their last look at the feed (`opened_at`, moved only by `GET /feed?markSeen=true`). Payloads
+carry a type and a count, nothing else. Rules: `docs/superpowers/specs/2026-12-20-fcm-push-design.md`.
 
 ## Wrapper (frozen)
 

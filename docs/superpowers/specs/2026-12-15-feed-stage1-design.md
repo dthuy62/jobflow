@@ -73,8 +73,9 @@ descriptions, are capped at 4 MiB each, and a posting with a field over 1,000 ch
 job is validated against the contract's `JobDtoSchema` before it is stored; one that
 still fails is skipped and counted in the log, never stored.
 
-**Scans.** A cron job every hour queues one scan per company, keyed by company and
-hour, so a slow hour cannot pile up. A scan upserts the jobs it sees, marks open jobs
+**Scans.** A cron job twice a day, at 06:00 and 14:00 Vietnam time (owner, 2026-12-20:
+postings stay open for days or weeks; see the FCM push design), queues one scan per
+company, keyed by company and hour, so a slow run cannot pile up. A scan upserts the jobs it sees, marks open jobs
 it did not see as closed, and marks the jobs that are new, reopened, or edited in what
 the matcher reads (`jobs.match_due_at`); it does not match them itself. A failed fetch
 changes nothing, and so does a board where no posting can be read (see Owner
