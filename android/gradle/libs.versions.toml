@@ -6,7 +6,7 @@ hilt = "2.60.1"
 hiltNavigationCompose = "1.4.0"
 composeBom = "2026.09.00"
 # Ahead of the BOM's 1.4.0 for the public Material 3 Expressive APIs (LoadingIndicator, expressive motion).
-material3 = "1.5.0-rc01"
+material3 = "1.5.0"
 activityCompose = "1.13.0"
 coreKtx = "1.19.1"
 lifecycle = "2.11.0"

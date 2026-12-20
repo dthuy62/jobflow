@@ -6,6 +6,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
@@ -17,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
-import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
@@ -90,20 +90,14 @@ private fun MainTabs(openJobs: Int) {
     LaunchedEffect(openJobs) {
         if (openJobs > 0) selectTab(TopLevelTab.JOBS)
     }
-    // The bottom bar blurs whatever is drawn into this layer, so the pages scroll under real frosted glass.
-    val background = MaterialTheme.colorScheme.background
-    val backdrop = rememberLayerBackdrop {
-        drawRect(background)
-        drawContent()
-    }
-
-    Scaffold(
-        containerColor = background,
-        bottomBar = { TabBar(backStack, selectTab, backdrop) },
-    ) { innerPadding ->
+    TabShell(
+        selectedTab = TopLevelTab.of(backStack),
+        showTabBar = TopLevelTab.isTabOnTop(backStack),
+        onSelectTab = selectTab,
+    ) { innerPadding, layer ->
         NavDisplay(
             backStack = backStack,
-            modifier = Modifier.fillMaxSize().layerBackdrop(backdrop),
+            modifier = layer,
             onBack = { backStack.removeLastOrNull() },
             // Order matters: saved-state holder first, then the ViewModel store. Without the second one,
             // hiltViewModel() inside an entry would be scoped to the Activity and never cleared on pop.
@@ -138,14 +132,36 @@ private fun MainTabs(openJobs: Int) {
     }
 }
 
+/**
+ * The frame around the tabs: the tab bar over the pages, which scroll under real frosted glass. [content] gets the
+ * padding that clears the bar and the modifier that draws it into the glass layer. Stateless, so screenshots show the
+ * whole frame at every window size.
+ */
+@Composable
+internal fun TabShell(
+    selectedTab: TopLevelTab,
+    showTabBar: Boolean,
+    onSelectTab: (TopLevelTab) -> Unit,
+    content: @Composable (contentPadding: PaddingValues, layer: Modifier) -> Unit,
+) {
+    // The bar blurs whatever is drawn into this layer.
+    val background = MaterialTheme.colorScheme.background
+    val backdrop = rememberLayerBackdrop {
+        drawRect(background)
+        drawContent()
+    }
+    Scaffold(
+        containerColor = background,
+        bottomBar = { TabBar(selectedTab, showTabBar, onSelectTab, backdrop) },
+    ) { innerPadding ->
+        content(innerPadding, Modifier.fillMaxSize().layerBackdrop(backdrop))
+    }
+}
+
 /** The bottom bar. Hidden under full-screen flows opened from a tab; it slides, so the change reads as one motion. */
 @Composable
-private fun TabBar(backStack: List<NavKey>, onSelectTab: (TopLevelTab) -> Unit, backdrop: Backdrop) {
-    AnimatedVisibility(
-        visible = TopLevelTab.isTabOnTop(backStack),
-        enter = slideInVertically { it },
-        exit = slideOutVertically { it },
-    ) {
-        JobFlowBottomNavigation(selectedTab = TopLevelTab.of(backStack), onSelectTab = onSelectTab, backdrop = backdrop)
+private fun TabBar(selectedTab: TopLevelTab, visible: Boolean, onSelectTab: (TopLevelTab) -> Unit, backdrop: Backdrop) {
+    AnimatedVisibility(visible = visible, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+        JobFlowBottomNavigation(selectedTab = selectedTab, onSelectTab = onSelectTab, backdrop = backdrop)
     }
 }
