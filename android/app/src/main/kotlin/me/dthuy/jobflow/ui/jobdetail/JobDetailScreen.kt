@@ -1,6 +1,6 @@
 package me.dthuy.jobflow.ui.jobdetail
 
-import androidx.browser.customtabs.CustomTabsIntent
+import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateStartPadding
@@ -23,13 +23,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.text.NumberFormat
 import java.time.Instant
 import me.dthuy.jobflow.R
 import me.dthuy.jobflow.core.common.ErrorAction
+import me.dthuy.jobflow.core.common.openWebPage
 import me.dthuy.jobflow.domain.model.Job
 import me.dthuy.jobflow.domain.model.JobRemotePolicy
 import me.dthuy.jobflow.domain.model.Salary
@@ -62,8 +62,10 @@ fun JobDetailScreen(
         contentPadding = contentPadding,
         onBack = onBack,
         onOpenPosting = { url ->
-            // Only a web page: the link comes from a job board, through the server.
-            if (url.startsWith("https://")) CustomTabsIntent.Builder().build().launchUrl(context, url.toUri())
+            // The link comes from a job board, through the server; a phone can also have no browser.
+            if (!context.openWebPage(url)) {
+                Toast.makeText(context, R.string.job_detail_cannot_open, Toast.LENGTH_SHORT).show()
+            }
         },
         onRetry = viewModel::onRetry,
         modifier = modifier,

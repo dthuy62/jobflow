@@ -72,6 +72,15 @@ class JobDetailViewModelTest {
     }
 
     @Test
+    fun `the reasons go when the job leaves the cached feed`() = runTest {
+        val feed = FakeFeedRepository(cached = cached)
+        val vm = JobDetailViewModel("1", feed)
+        feed.cache.value = cached.copy(items = emptyList()).right()
+        assertEquals(emptyList<String>(), vm.uiState.value.reasons)
+        assertEquals("Cached title", vm.uiState.value.job?.title)
+    }
+
+    @Test
     fun `retry asks again only after a failure`() = runTest {
         val feed = FakeFeedRepository().apply { posting = DataSourceError.NetworkUnavailable.left() }
         val vm = JobDetailViewModel("1", feed)

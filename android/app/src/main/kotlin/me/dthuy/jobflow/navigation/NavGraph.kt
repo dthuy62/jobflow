@@ -26,6 +26,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -107,6 +110,8 @@ fun AppNavigation(openJobs: Int = 0, authViewModel: AuthViewModel = hiltViewMode
 private fun MainTabs(openJobs: Int) {
     val backStack = rememberNavBackStack(FeedRoute)
     val directive = jobsPaneDirective()
+    var firstJob by rememberSaveable { mutableStateOf<String?>(null) }
+    FillDetailPane(backStack, directive.showsTwoPanes, firstJob)
     val selectTab: (TopLevelTab) -> Unit = { tab ->
         backStack.clear()
         backStack.addAll(topLevelStack(tab.route))
@@ -141,8 +146,7 @@ private fun MainTabs(openJobs: Int) {
                     FeedScreen(
                         contentPadding = innerPadding,
                         onOpenJob = backStack::openJob,
-                        // With two panes the first job opens by itself, so half the window is never empty.
-                        onFirstJob = if (directive.showsTwoPanes) backStack::openFirstJob else null,
+                        onFirstJob = { firstJob = it },
                         onEditPreferences = { backStack.add(EditPreferencesRoute) },
                     )
                 }
@@ -244,9 +248,32 @@ private fun MutableList<NavKey>.openJob(jobId: String) {
     add(JobDetailRoute(jobId))
 }
 
-/** Only while the list has no job beside it: a job the user chose, or a full-screen task, stays. */
-private fun MutableList<NavKey>.openFirstJob(jobId: String) {
-    if (lastOrNull() == FeedRoute) add(JobDetailRoute(jobId))
+/**
+ * With two panes the feed's first job opens by itself whenever the list has nothing beside it, so half the window is
+ * never empty. When the window drops to one pane, that job leaves again: a job nobody chose must not cover the list.
+ */
+@Composable
+private fun FillDetailPane(backStack: MutableList<NavKey>, twoPanes: Boolean, firstJob: String?) {
+    var opened by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(twoPanes, firstJob, backStack.lastOrNull()) {
+        opened = backStack.fillDetailPane(twoPanes, firstJob, opened)
+    }
+}
+
+/** One step of [FillDetailPane]: [opened] is the job it opened by itself; the answer is that job after this step. */
+internal fun MutableList<NavKey>.fillDetailPane(twoPanes: Boolean, firstJob: String?, opened: String?): String? {
+    val top = lastOrNull()
+    return when {
+        twoPanes && top == FeedRoute && firstJob != null -> {
+            add(JobDetailRoute(firstJob))
+            firstJob
+        }
+        !twoPanes && opened != null && top == JobDetailRoute(opened) -> {
+            removeLastOrNull()
+            null
+        }
+        else -> opened
+    }
 }
 
 /**

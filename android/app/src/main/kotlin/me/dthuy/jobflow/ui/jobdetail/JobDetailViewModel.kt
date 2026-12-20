@@ -52,13 +52,13 @@ class JobDetailViewModel @AssistedInject constructor(
     init {
         viewModelScope.launch {
             repository.observeFeed().collect { cached ->
-                val item = cached.getOrNull()?.items?.firstOrNull { it.job.jobId == jobId } ?: return@collect
-                // The server's copy is newer than the cache: once it is here, the cache only adds the reasons.
+                // A failed read keeps what is shown; a feed without this job has no reasons for it.
+                val page = cached.getOrNull() ?: return@collect
+                val item = page.items.firstOrNull { it.job.jobId == jobId }
+                // The server's copy is newer than the cache: once it is here, the cache only gives the reasons.
                 _uiState.update {
-                    it.copy(
-                        job = if (it.description is JobDescription.Ready) it.job else item.job,
-                        reasons = item.reasons,
-                    )
+                    val job = if (it.description is JobDescription.Ready) it.job else item?.job ?: it.job
+                    it.copy(job = job, reasons = item?.reasons.orEmpty())
                 }
             }
         }

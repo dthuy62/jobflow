@@ -1,5 +1,6 @@
 package me.dthuy.jobflow.navigation
 
+import androidx.navigation3.runtime.NavKey
 import me.dthuy.jobflow.ui.feed.FeedRoute
 import me.dthuy.jobflow.ui.getstarted.EditPreferencesRoute
 import me.dthuy.jobflow.ui.home.HomeRoute
@@ -48,5 +49,34 @@ class TopLevelTabsTest {
             false,
             TopLevelTab.isTabOnTop(topLevelStack(SettingsRoute) + EditPreferencesRoute, detailBeside = true),
         )
+    }
+
+    @Test
+    fun `with two panes the first job fills the pane beside a bare list`() {
+        val stack = mutableListOf<NavKey>(FeedRoute)
+        assertEquals("1", stack.fillDetailPane(twoPanes = true, firstJob = "1", opened = null))
+        assertEquals(listOf(FeedRoute, JobDetailRoute("1")), stack)
+        // Nothing opens on one pane, with no job, or over another screen.
+        assertEquals(
+            null,
+            mutableListOf<NavKey>(FeedRoute).fillDetailPane(twoPanes = false, firstJob = "1", opened = null),
+        )
+        assertEquals(
+            null,
+            mutableListOf<NavKey>(FeedRoute).fillDetailPane(twoPanes = true, firstJob = null, opened = null),
+        )
+        val editing = mutableListOf(FeedRoute, EditPreferencesRoute)
+        editing.fillDetailPane(twoPanes = true, firstJob = "1", opened = null)
+        assertEquals(listOf(FeedRoute, EditPreferencesRoute), editing)
+    }
+
+    @Test
+    fun `a job that opened by itself leaves when the window drops to one pane, a chosen job stays`() {
+        val auto = mutableListOf(FeedRoute, JobDetailRoute("1"))
+        assertEquals(null, auto.fillDetailPane(twoPanes = false, firstJob = "1", opened = "1"))
+        assertEquals(listOf<NavKey>(FeedRoute), auto)
+        val chosen = mutableListOf(FeedRoute, JobDetailRoute("2"))
+        chosen.fillDetailPane(twoPanes = false, firstJob = "1", opened = "1")
+        assertEquals(listOf(FeedRoute, JobDetailRoute("2")), chosen)
     }
 }

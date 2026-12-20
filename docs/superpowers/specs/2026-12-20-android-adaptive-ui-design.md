@@ -146,6 +146,14 @@ stress case.
   list, like the preference editor today (ADR 21); `TopLevelTab.isTabOnTop` learns that a detail beside the list does
   not cover the tab. (Builder's call.)
 
+- Built in step 4:
+  - The detail shows no match score: the cached feed holds reasons only, and the AI score has no API yet.
+  - "Two panes" means side by side (`maxHorizontalPartitions > 1`). The library's directive also allows two rows on
+    any phone 900 dp tall or more, which the list and detail never use; the tabletop layout is step 5.
+  - Beside the list, choosing another job replaces the one shown, so back leaves the detail in one step.
+  - material3-adaptive 1.3.0 (`adaptive-navigation3`) and `androidx.browser` 1.10.0 join the version catalog.
+  - On a short window the pinned bar shows the job's title on one line, so a long title is cut there.
+
 ### Foldables
 
 - Tabletop (half open, horizontal fold): navigation stays a bottom bar; list-detail stacks the list under the fold and

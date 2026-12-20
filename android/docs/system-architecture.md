@@ -180,6 +180,10 @@ entry. The bottom bar draws a blurred copy of the page behind it (kyant backdrop
 `contentPadding` and scroll under it. It hides under full-screen tasks such as the preferences editor
 ([ADR 21](decisions/0021-hide-the-tab-bar-under-full-screen-tasks.md)).
 
+A job row adds `JobDetailRoute(jobId)` on top of `FeedRoute`. `NavDisplay`'s `ListDetailSceneStrategy` shows the two
+as one pane on a phone (the detail covers the list and the bar hides) and side by side from 600 dp wide, where the
+first job opens by itself. `TopLevelTab.isTabOnTop(stack, detailBeside)` keeps the rail showing beside a detail.
+
 ## Working with AI agents
 
 Agents start from `AGENTS.md` and load skills (`.claude/skills/`) and path-scoped rules (`.claude/rules/`) on demand.
