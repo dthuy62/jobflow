@@ -39,6 +39,33 @@ describe("/api/v1/me/preferences without a database", () => {
     expect(logs()).toContain("preferences storage failed");
     await server.close();
   });
+
+  it("queues a match for the version just saved", async () => {
+    const queued: [string, string][] = [];
+    const { server } = await createTestServer({
+      preferences: { find: async () => undefined, replace: async () => "2026-12-20 06:00:00.123456+00" },
+      matchSoon: async (userId, version) => {
+        queued.push([userId, version]);
+      }
+    });
+    const response = await server.inject({ method: "PUT", url: URL_PATH, headers: asUser(), payload: SAVED });
+    expect(response.statusCode).toBe(200);
+    expect(queued).toEqual([["user-1", "2026-12-20 06:00:00.123456+00"]]);
+    await server.close();
+  });
+
+  it("still saves when the match cannot be queued, and logs it: the minute sweep matches later", async () => {
+    const { server, logs } = await createTestServer({
+      preferences: { find: async () => undefined, replace: async () => "v1" },
+      matchSoon: async () => {
+        throw new Error("queue down");
+      }
+    });
+    const response = await server.inject({ method: "PUT", url: URL_PATH, headers: asUser(), payload: SAVED });
+    expect(response.statusCode).toBe(200);
+    expect(logs()).toContain("match enqueue failed");
+    await server.close();
+  });
 });
 
 describe("/api/v1/me/preferences, with real PostgreSQL and the app role", () => {

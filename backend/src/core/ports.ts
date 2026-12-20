@@ -57,7 +57,8 @@ export interface DeviceRepository {
 export interface PreferencesRepository {
   /** Undefined until the user first saves. */
   find(userId: UserId): Promise<unknown>;
-  replace(userId: UserId, preferences: object): Promise<void>;
+  /** Returns the saved version: its `updated_at` as text, the version full matching records. */
+  replace(userId: UserId, preferences: object): Promise<string>;
 }
 
 /** A job as a source states it, before the index gives it an id. */

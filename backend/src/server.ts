@@ -92,7 +92,7 @@ export async function createServer(deps: ServerDeps): Promise<FastifyInstance> {
     async (scope) => {
       registerHealthRoutes(scope, pool);
       registerMeRoutes(scope);
-      registerPreferencesRoutes(scope, preferences);
+      registerPreferencesRoutes(scope, { preferences, matchSoon });
       registerFeedRoutes(scope, feed);
       registerDeviceRoutes(scope, devices);
       registerAuthRoutes(scope, { auth, guestLimit: guestLimit(server) });
