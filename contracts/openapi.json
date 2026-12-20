@@ -3575,7 +3575,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DevPush"
+                  "$ref": "#/components/schemas/DevPushDto"
                 },
                 "examples": {
                   "dev-push.queued": {
@@ -3738,7 +3738,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DevPush"
+                  "$ref": "#/components/schemas/DevPushDto"
                 },
                 "examples": {
                   "dev-push.queued": {
@@ -4856,7 +4856,7 @@
         ],
         "additionalProperties": false
       },
-      "DevPush": {
+      "DevPushDto": {
         "type": "object",
         "properties": {
           "id": {
