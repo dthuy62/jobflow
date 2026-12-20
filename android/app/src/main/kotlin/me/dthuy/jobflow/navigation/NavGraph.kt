@@ -11,6 +11,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -50,7 +51,7 @@ private enum class Root { LOADING, WELCOME, MAIN }
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun AppNavigation(authViewModel: AuthViewModel = hiltViewModel()) {
+fun AppNavigation(openJobs: Int = 0, authViewModel: AuthViewModel = hiltViewModel()) {
     val auth by authViewModel.state.collectAsStateWithLifecycle()
     val root = when (auth.kind) {
         AuthKind.LOADING -> Root.LOADING
@@ -69,7 +70,7 @@ fun AppNavigation(authViewModel: AuthViewModel = hiltViewModel()) {
             // Reading the session takes a moment; a plain background is calmer than a flash of Welcome.
             Root.LOADING -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
             Root.WELCOME -> WelcomeScreen(viewModel = authViewModel)
-            Root.MAIN -> OnboardingGate(userId?.value) { MainTabs() }
+            Root.MAIN -> OnboardingGate(userId?.value) { MainTabs(openJobs) }
         }
     }
 }
@@ -79,11 +80,15 @@ fun AppNavigation(authViewModel: AuthViewModel = hiltViewModel()) {
  * they never reference each other, they only receive callbacks like `onOpenSettings`.
  */
 @Composable
-private fun MainTabs() {
+private fun MainTabs(openJobs: Int) {
     val backStack = rememberNavBackStack(FeedRoute)
     val selectTab: (TopLevelTab) -> Unit = { tab ->
         backStack.clear()
         backStack.addAll(topLevelStack(tab.route))
+    }
+    // A tapped new-jobs notification: the Job tab, wherever the user was.
+    LaunchedEffect(openJobs) {
+        if (openJobs > 0) selectTab(TopLevelTab.JOBS)
     }
     // The bottom bar blurs whatever is drawn into this layer, so the pages scroll under real frosted glass.
     val background = MaterialTheme.colorScheme.background

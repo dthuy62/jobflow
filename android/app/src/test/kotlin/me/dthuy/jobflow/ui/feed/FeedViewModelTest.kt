@@ -21,6 +21,7 @@ import me.dthuy.jobflow.domain.model.FeedOverview
 import me.dthuy.jobflow.domain.model.FeedPage
 import me.dthuy.jobflow.domain.model.Job
 import me.dthuy.jobflow.domain.model.JobRemotePolicy
+import me.dthuy.jobflow.testing.FakeAlertsOffer
 import me.dthuy.jobflow.testing.FakeFeedRepository
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -34,6 +35,7 @@ class FeedViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val now = Instant.parse("2026-12-16T10:00:00Z")
     private val clock = Clock.fixed(now, ZoneOffset.UTC)
+    private val offer = FakeAlertsOffer()
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -43,7 +45,8 @@ class FeedViewModelTest {
 
     @Test
     fun `a ready page shows its jobs with the new count and scan time`() = runTest(dispatcher) {
-        val vm = FeedViewModel(FakeFeedRepository(page(item("a"), item("b")).right()), clock)
+        val vm = FeedViewModel(FakeFeedRepository(page(item("a"), item("b")).right()), clock, offer)
+        vm.onIntent(FeedIntent.Shown)
         runCurrent()
 
         val state = vm.state.value as FeedUiState.Content
@@ -60,7 +63,8 @@ class FeedViewModelTest {
                 item("old"),
             ).copy(overview = FeedOverview(newCount = 5, totalCount = 1, lastScanAt = null))
             val repository = FakeFeedRepository(DataSourceError.NetworkUnavailable.left(), cached = cached)
-            val vm = FeedViewModel(repository, clock)
+            val vm = FeedViewModel(repository, clock, offer)
+            vm.onIntent(FeedIntent.Shown)
             runCurrent()
 
             val state = vm.state.value as FeedUiState.Content
@@ -72,29 +76,29 @@ class FeedViewModelTest {
 
     @Test
     fun `matches found while the feed was matching add to those new at open`() = runTest(dispatcher) {
-        val repository = FakeFeedRepository(
-            page(isMatching = true).withNew(5).right(),
-            page(item("a")).withNew(12).right(),
-        )
-        val vm = FeedViewModel(repository, clock)
+        val repository = FakeFeedRepository(page(isMatching = true).withNew(5).right())
+        val vm = FeedViewModel(repository, clock, offer)
+        vm.onIntent(FeedIntent.Shown)
         runCurrent()
-        advanceTimeBy(POLL)
+        // What the sync after a feed_ready push writes to the cache.
+        repository.cache.value = page(item("a")).withNew(12).right()
         runCurrent()
 
         assertEquals(Headline.New(17), (vm.state.value as FeedUiState.Content).headline)
-        assertEquals(listOf(FakeFeedRepository.MARK_SEEN, FakeFeedRepository.SYNC), repository.calls)
+        assertEquals(listOf(FakeFeedRepository.MARK_SEEN), repository.calls)
     }
 
     @Test
-    fun `a retry after a failed poll keeps the count new at open`() = runTest(dispatcher) {
+    fun `a retry after a failed sync keeps the count new at open`() = runTest(dispatcher) {
         val repository = FakeFeedRepository(
             page(item("a"), isMatching = true).withNew(5).right(),
             DataSourceError.NetworkUnavailable.left(),
             page(item("a")).withNew(0).right(),
         )
-        val vm = FeedViewModel(repository, clock)
+        val vm = FeedViewModel(repository, clock, offer)
+        vm.onIntent(FeedIntent.Shown)
         runCurrent()
-        advanceTimeBy(POLL)
+        vm.onIntent(FeedIntent.Retry)
         runCurrent()
         vm.onIntent(FeedIntent.Retry)
         runCurrent()
@@ -103,41 +107,65 @@ class FeedViewModelTest {
     }
 
     @Test
-    fun `a matching page polls until the feed is ready`() = runTest(dispatcher) {
-        val repository = FakeFeedRepository(page(isMatching = true).right(), page(item("a")).right())
-        val vm = FeedViewModel(repository, clock)
+    fun `a matching feed waits for the push instead of asking again`() = runTest(dispatcher) {
+        val repository = FakeFeedRepository(page(isMatching = true).right())
+        val vm = FeedViewModel(repository, clock, offer)
+        vm.onIntent(FeedIntent.Shown)
         runCurrent()
         assertEquals(FeedUiState.Matching, vm.state.value)
 
-        advanceTimeBy(POLL)
-        runCurrent()
-
-        assertTrue(vm.state.value is FeedUiState.Content)
-        assertEquals(2, repository.calls.size)
-        advanceTimeBy(POLL * 3)
-        runCurrent()
-        assertEquals(2, repository.calls.size)
-    }
-
-    @Test
-    fun `preferences saved elsewhere start the matching poll again`() = runTest(dispatcher) {
-        val repository = FakeFeedRepository(page(item("a")).right(), page(item("b")).right())
-        val vm = FeedViewModel(repository, clock)
+        advanceTimeBy(TEN_MINUTES)
         runCurrent()
         assertEquals(1, repository.calls.size)
 
-        // What the editor's sync writes after a save: the server is matching the new preferences.
-        repository.cache.value = page(isMatching = true).right()
+        // The sync after feed_ready writes the cache; the screen follows it.
+        repository.cache.value = page(item("a")).right()
+        runCurrent()
+        assertEquals("a", (vm.state.value as FeedUiState.Content).hero.id)
+        assertEquals(1, repository.calls.size)
+    }
+
+    @Test
+    fun `each time the tab is shown it marks the feed seen, so the alert count starts again`() = runTest(dispatcher) {
+        val repository = FakeFeedRepository(page(item("a")).withNew(3).right(), page(item("a")).withNew(2).right())
+        val vm = FeedViewModel(repository, clock, offer)
+        vm.onIntent(FeedIntent.Shown)
+        runCurrent()
+        vm.onIntent(FeedIntent.Shown)
         runCurrent()
 
-        assertEquals(listOf(FakeFeedRepository.MARK_SEEN, FakeFeedRepository.SYNC), repository.calls)
-        assertEquals("b", (vm.state.value as FeedUiState.Content).hero.id)
+        assertEquals(listOf(FakeFeedRepository.MARK_SEEN, FakeFeedRepository.MARK_SEEN), repository.calls)
+        assertEquals(Headline.New(2), (vm.state.value as FeedUiState.Content).headline)
+    }
+
+    @Test
+    fun `nothing loads until the tab is shown`() = runTest(dispatcher) {
+        val repository = FakeFeedRepository(page(item("a")).right())
+        FeedViewModel(repository, clock, offer)
+        runCurrent()
+
+        assertEquals(emptyList<String>(), repository.calls)
+    }
+
+    @Test
+    fun `the jobs offer new-job alerts until the user answers once`() = runTest(dispatcher) {
+        val vm = FeedViewModel(FakeFeedRepository(page(item("a")).right()), clock, offer)
+        vm.onIntent(FeedIntent.Shown)
+        runCurrent()
+        assertTrue((vm.state.value as FeedUiState.Content).offerAlerts)
+
+        vm.onIntent(FeedIntent.AlertsAnswered)
+        runCurrent()
+
+        assertEquals(false, (vm.state.value as FeedUiState.Content).offerAlerts)
+        assertEquals(false, offer.isOpen.value)
     }
 
     @Test
     fun `a failed first load shows the error and retry loads again`() = runTest(dispatcher) {
         val repository = FakeFeedRepository(DataSourceError.NetworkUnavailable.left(), page(item("a")).right())
-        val vm = FeedViewModel(repository, clock)
+        val vm = FeedViewModel(repository, clock, offer)
+        vm.onIntent(FeedIntent.Shown)
         runCurrent()
         assertTrue(vm.state.value is FeedUiState.Failed)
 
@@ -151,7 +179,8 @@ class FeedViewModelTest {
     @Test
     fun `a failed reload keeps the jobs under a banner`() = runTest(dispatcher) {
         val repository = FakeFeedRepository(page(item("a")).right(), DataSourceError.ServerUnavailable.left())
-        val vm = FeedViewModel(repository, clock)
+        val vm = FeedViewModel(repository, clock, offer)
+        vm.onIntent(FeedIntent.Shown)
         runCurrent()
 
         vm.onIntent(FeedIntent.Retry)
@@ -199,6 +228,6 @@ class FeedViewModelTest {
 
     private companion object {
         const val HOUR = 3_600L
-        const val POLL = 10_000L
+        const val TEN_MINUTES = 600_000L
     }
 }

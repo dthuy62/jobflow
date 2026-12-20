@@ -19,7 +19,7 @@ tracks the Android engineering baseline only.
 - [ ] Story 2.5: CV and profile editing (a feature error type, e.g. validation)
 - [x] Room 3 feed cache (`JobEntity`, `FeedItemEntity`, `FeedDao`) and a `toLocalError()` mapper
 - [x] Stale-while-error state on the first screen that reads the cache (the Job tab)
-- [x] Background feed sync every 3 hours, 15 minutes in debug (`FeedSyncWorker`, WorkManager)
+- [x] Push: FCM token registration (`RegisterDeviceWorker`), feed sync on each push (`FeedSyncWorker`, expedited), "N new jobs" notification and a one-time permission card
 - [ ] Stories 3.3 and 3.5: portal editing and scan readiness
 - [ ] Install and smoke-test a minified release build (R8 is on, `proguard-rules.pro` is empty)
 - [ ] Production endpoint, and the auth layer (issue #35)

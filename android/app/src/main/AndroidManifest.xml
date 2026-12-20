@@ -3,6 +3,11 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- New-job alerts. Asked from the Job tab, Android 13 and up. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Below Android 12 a sync after a push runs as a short foreground service. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <application
         android:name=".MainApplication"
@@ -24,6 +29,18 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <service
+            android:name=".data.push.firebase.JobFlowMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <!-- The service WorkManager runs expedited work in below Android 12; a feed sync is data sync. -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
         <!-- WorkManager starts on demand with MainApplication's Hilt worker factory, not at app start. -->
         <provider
             android:name="androidx.startup.InitializationProvider"
