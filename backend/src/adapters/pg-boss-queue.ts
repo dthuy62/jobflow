@@ -102,12 +102,14 @@ export async function createPgBossQueue(connectionString: string, { logger, role
       const entry = await boss.getJobById<unknown>(job.name, id);
       if (!entry) return undefined;
       const output = entry.output as { message?: unknown } | null;
-      const failed = entry.state === "failed" || entry.state === "retry" || entry.state === "cancelled";
-      const code = failed && typeof output?.message === "string" ? FAILURE_CODE.exec(output.message)?.[1] : undefined;
+      const done = entry.state === "completed";
+      // Until it is done, output is the last failure, which pg-boss keeps while a retry runs: only its code comes out.
+      const code = !done && typeof output?.message === "string" ? FAILURE_CODE.exec(output.message)?.[1] : undefined;
+      const failed = entry.state === "failed" || entry.state === "cancelled";
       return {
         state: STATES[entry.state] ?? "queued",
         payload: job.schema.parse(entry.data),
-        output: failed ? null : (output ?? null),
+        output: done ? (output ?? null) : null,
         error: code ?? (failed ? "unknown" : null)
       };
     },

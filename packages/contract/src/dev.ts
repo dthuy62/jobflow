@@ -15,7 +15,10 @@ export const DevPushRequestSchema = named(
 
 export type DevPushRequest = z.infer<typeof DevPushRequestSchema>;
 
-/** A test push as the queue last saw it. `error` is FCM's status and codes, or the failure's code; never a token. */
+/**
+ * A test push as the queue last saw it. `error` is FCM's status and codes, or the failure's code; never a token. A
+ * `queued` or `sending` push with an `error` failed and is being retried, which takes about a minute to turn `failed`.
+ */
 export const DevPushDtoSchema = named(
   "DevPushDto",
   z.strictObject({

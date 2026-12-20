@@ -189,6 +189,26 @@ describe("the queue, with real PostgreSQL and the app role", () => {
     expect(JSON.stringify({ ...status, payload: undefined })).not.toContain("s3cret");
   });
 
+  it("a retried job running again keeps its last failure's code and shows no old output", async () => {
+    let attempts = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    await queue.register(retried, async () => {
+      attempts += 1;
+      if (attempts === 1) throw Object.assign(new Error("s3cret-cv-text"), { code: "503 UNAVAILABLE" });
+      await gate;
+      return { sent: 1 };
+    });
+    const id = (await queue.enqueue(retried, { value: "x" })) as string;
+    await eventually(() => expect(attempts).toBe(2));
+    const running = await queue.status(retried, id);
+    release();
+    expect(running).toEqual({ state: "running", payload: { value: "x" }, output: null, error: "503 UNAVAILABLE" });
+    await eventually(async () => {
+      expect(await queue.status(retried, id)).toEqual({ state: "done", payload: { value: "x" }, output: { sent: 1 }, error: null });
+    });
+  });
+
   it("the status of an unknown id, or of another job's id, is undefined", async () => {
     const id = (await queue.enqueue(stored, { value: "x" })) as string;
     await expect(queue.status(reported, id)).resolves.toBeUndefined();

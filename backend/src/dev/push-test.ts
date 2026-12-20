@@ -63,8 +63,9 @@ export async function runPushTest(
     }
     if (status?.state === "failed") return { ok: false, line: `Failed: ${status.error ?? "unknown"}. See docker compose logs worker.` };
     if (Date.now() >= deadline) {
-      const lastTry = status?.error ? ` (last try: ${status.error})` : "";
-      return { ok: false, line: `Still ${status?.state ?? "queued"} after ${Math.round(timeoutMs / 1000)} s${lastTry}. Is the worker running? Job ${id}.` };
+      // A failure being retried takes about a minute to turn final, so its code is already the answer.
+      if (status?.error) return { ok: false, line: `FCM keeps answering ${status.error}; the worker is retrying. Job ${id}.` };
+      return { ok: false, line: `Still ${status?.state ?? "queued"} after ${Math.round(timeoutMs / 1000)} s. Is the worker running? Job ${id}.` };
     }
     await new Promise((resolve) => setTimeout(resolve, pollMs));
   }

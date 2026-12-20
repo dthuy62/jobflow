@@ -71,10 +71,16 @@ describe("runPushTest", () => {
     expect(result).toEqual({ ok: false, line: "Failed: 403 PERMISSION_DENIED SENDER_ID_MISMATCH. See docker compose logs worker." });
   });
 
-  it("gives the job's id when it is still waiting, with its last failure", async () => {
-    const { queue } = fakeQueue([{ state: "queued", output: null, error: "503 UNAVAILABLE" }]);
+  it("names FCM's answer, not the worker, when the worker keeps retrying a failure", async () => {
+    const { queue } = fakeQueue([{ state: "queued", output: null, error: "403 PERMISSION_DENIED SENDER_ID_MISMATCH" }]);
     const result = await runPushTest({ pool: fakePool(USER), queue }, parsePushTestArgs([]), noWait);
-    expect(result).toEqual({ ok: false, line: `Still queued after 0 s (last try: 503 UNAVAILABLE). Is the worker running? Job ${ID}.` });
+    expect(result).toEqual({ ok: false, line: `FCM keeps answering 403 PERMISSION_DENIED SENDER_ID_MISMATCH; the worker is retrying. Job ${ID}.` });
+  });
+
+  it("asks whether the worker runs when nothing has happened yet", async () => {
+    const { queue } = fakeQueue([{ state: "queued", output: null, error: null }]);
+    const result = await runPushTest({ pool: fakePool(USER), queue }, parsePushTestArgs([]), noWait);
+    expect(result).toEqual({ ok: false, line: `Still queued after 0 s. Is the worker running? Job ${ID}.` });
   });
 
   it("queues nothing when no device is registered, or the named user has none", async () => {

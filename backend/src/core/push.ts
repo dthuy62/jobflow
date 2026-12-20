@@ -15,6 +15,7 @@ export type PushMessage = z.infer<typeof PushMessagePayload>;
  * Sends to every device of the user. A token FCM no longer accepts is forgotten. A passing failure on one token does
  * not stop the others; it is thrown at the end, so the queue retries (and devices already reached get it twice, which
  * a sync or a replacing alert makes harmless). Returns how many it sent and how many dead tokens it dropped.
+ * shortcut: a dead token dropped on an attempt that then fails is not counted by the retry; fine for the dev report.
  */
 export async function sendPush(
   deps: { readonly devices: DeviceRepository; readonly sender: PushSender },
