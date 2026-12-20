@@ -190,6 +190,47 @@ describe("job sources", () => {
     expect(JSON.stringify(jobs)).not.toMatch(/Ms Vân|hr@example\.com/);
   });
 
+  it("VietnamWorks: an odd salary loses its bad part, never the job", async () => {
+    const hit = (jobId: number, salary: Record<string, unknown>) => ({
+      jobId,
+      jobTitle: "Dev",
+      jobUrl: `https://www.vietnamworks.com/dev-${jobId}-jv`,
+      companyName: "Acme",
+      isSalaryVisible: true,
+      salaryPeriodId: 1,
+      ...salary
+    });
+    const { fetchImpl } = fakeFetch({
+      meta: { nbHits: 3 },
+      data: [
+        hit(1, { salaryMin: 800, salaryMax: 0, salaryCurrency: "usd" }),
+        hit(2, { salaryMin: -1, salaryMax: 2000, salaryCurrency: "VNĐ" }),
+        hit(3, { salaryMin: -5, salaryMax: 0, salaryCurrency: "" })
+      ]
+    });
+    const { jobs } = await createVietnamWorksSource(fetchImpl).fetchJobs("jobs", "VietnamWorks", signal);
+    expect(jobs.map(({ salary }) => salary)).toEqual([
+      { min: 800, max: null, currency: "USD", period: "month" },
+      { min: null, max: 2000, currency: null, period: "month" },
+      null
+    ]);
+  });
+
+  it("VietnamWorks: refuses a search whose pages add up to more than one board may hold", async () => {
+    const text = "x".repeat(20_000);
+    const page = JSON.stringify({
+      meta: { nbHits: 1000 },
+      data: Array.from({ length: 100 }, (_, i) => ({ jobId: i + 1, jobTitle: "Dev", jobUrl: `https://www.vietnamworks.com/dev-${i + 1}-jv`, companyName: "Acme", jobDescription: text, jobRequirement: text }))
+    });
+    let calls = 0;
+    const fetchImpl = (async () => {
+      calls++;
+      return new Response(page);
+    }) as typeof fetch;
+    await expect(createVietnamWorksSource(fetchImpl).fetchJobs("jobs", "VietnamWorks", signal)).rejects.toMatchObject({ code: "TOO_LARGE" });
+    expect(calls).toBeLessThan(10);
+  });
+
   it("VietnamWorks: refuses a search over the cap from its first page", async () => {
     const { fetchImpl, calls } = fakeFetch({ meta: { nbHits: MAX_POSTINGS_PER_BOARD + 1, nbPages: 200 }, data: [] });
     await expect(createVietnamWorksSource(fetchImpl).fetchJobs("jobs", "VietnamWorks", signal)).rejects.toMatchObject({ code: "TOO_MANY_POSTINGS" });

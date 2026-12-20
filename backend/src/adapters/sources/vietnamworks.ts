@@ -2,7 +2,7 @@ import { htmlToText } from "@jobflow/safety";
 import { z } from "zod";
 import { MAX_POSTINGS_PER_BOARD } from "../../core/feed.js";
 import { SourceError, type JobSource, type SourcedJob } from "../../core/ports.js";
-import { postJson } from "./fetch-json.js";
+import { postJson, SOURCE_MAX_BYTES } from "./fetch-json.js";
 
 const SEARCH_URL = "https://ms.vietnamworks.com/job-search/v1.0/search";
 /** The most the search returns per page. */
@@ -42,6 +42,10 @@ export function createVietnamWorksSource(fetchImpl?: typeof fetch, pageSize = PA
   return {
     async fetchJobs(_slug, _companyName, signal) {
       const hits: (Hit | null)[] = [];
+      // One board is held to SOURCE_MAX_BYTES in all, as a single-answer board is.
+      let held = 0;
+      // shortcut: paging a live, re-ranked search can skip a hit at a page boundary when a job leaves mid-scan, and the
+      // scan then closes it until the next one; read by a stable sort if the API offers one before any public release.
       for (let page = 0; page * pageSize < MAX_POSTINGS_PER_BOARD; page++) {
         const answer = PageSchema.parse(await postJson(SEARCH_URL, { query: "", page, hitsPerPage: pageSize }, signal, fetchImpl, VIETNAMWORKS_PAGE_MAX_BYTES));
         // Refused before paging through it, as a board over the cap is refused whole.
@@ -49,7 +53,10 @@ export function createVietnamWorksSource(fetchImpl?: typeof fetch, pageSize = PA
           throw new SourceError("TOO_MANY_POSTINGS", `The board lists ${answer.meta.nbHits} postings, over ${MAX_POSTINGS_PER_BOARD}.`);
         }
         // Only the fields read are kept, not the raw page.
-        hits.push(...answer.data.map((raw) => HitSchema.safeParse(raw).data ?? null));
+        const kept = answer.data.map((raw) => HitSchema.safeParse(raw).data ?? null);
+        held += kept.reduce((sum, hit) => sum + (hit ? (hit.jobDescription?.length ?? 0) + (hit.jobRequirement?.length ?? 0) + hit.jobTitle.length : 0), 0);
+        if (held > SOURCE_MAX_BYTES) throw new SourceError("TOO_LARGE", "The job board's answer is too large.");
+        hits.push(...kept);
         if (answer.data.length < pageSize || hits.length >= answer.meta.nbHits) break;
       }
       const jobs = hits.flatMap((hit): SourcedJob[] => (hit && JOB_URL.test(hit.jobUrl) ? [toJob(hit)] : []));
@@ -61,8 +68,10 @@ export function createVietnamWorksSource(fetchImpl?: typeof fetch, pageSize = PA
 function toJob(hit: Hit): SourcedJob {
   const cities = [...new Set((hit.workingLocations ?? []).map(({ cityNameVI }) => cityNameVI?.trim()).filter(Boolean))];
   const shown = hit.isSalaryVisible === true;
-  const min = shown && hit.salaryMin ? hit.salaryMin : null;
-  const max = shown && hit.salaryMax ? hit.salaryMax : null;
+  // The board writes 0 for "not given"; a negative amount or an odd currency loses only that part, never the job.
+  const min = shown && hit.salaryMin && hit.salaryMin > 0 ? hit.salaryMin : null;
+  const max = shown && hit.salaryMax && hit.salaryMax > 0 ? hit.salaryMax : null;
+  const currency = hit.salaryCurrency?.toUpperCase();
   return {
     source: "vietnamworks",
     externalId: String(hit.jobId),
@@ -71,7 +80,7 @@ function toJob(hit: Hit): SourcedJob {
     location: cities.length ? cities.join(", ") : null,
     remotePolicy: "unknown",
     // The search only says "/tháng" for period 1; other periods are left unknown rather than guessed.
-    salary: min || max ? { min, max, currency: hit.salaryCurrency ?? null, period: hit.salaryPeriodId === 1 ? "month" : null } : null,
+    salary: min || max ? { min, max, currency: currency && /^[A-Z]{3}$/.test(currency) ? currency : null, period: hit.salaryPeriodId === 1 ? "month" : null } : null,
     url: hit.jobUrl,
     acceptedCountries: ["VN"],
     acceptedTimezones: [],
