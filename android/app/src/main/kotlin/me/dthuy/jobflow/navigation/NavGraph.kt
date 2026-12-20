@@ -7,6 +7,8 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
@@ -15,9 +17,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -155,17 +160,43 @@ internal fun TabShell(
         drawRect(background)
         drawContent()
     }
-    // The window's own height (split screen and freeform included), not the screen's.
-    val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    // The window's own size (split screen and freeform included), not the screen's.
+    val window = LocalWindowInfo.current.containerSize
+    val (windowWidth, windowHeight) = with(LocalDensity.current) { window.width.toDp() to window.height.toDp() }
+    // Material's medium width: from here the tabs move to a rail on the start edge.
+    val rail = windowWidth >= RAIL_MIN_WIDTH
+    val layoutDirection = LocalLayoutDirection.current
     CompositionLocalProvider(LocalPageHeight provides PageHeight.of(windowHeight)) {
         Scaffold(
             containerColor = background,
-            bottomBar = { TabBar(selectedTab, showTabBar, onSelectTab, backdrop) },
+            bottomBar = { if (!rail) TabBar(selectedTab, showTabBar, onSelectTab, backdrop) },
         ) { innerPadding ->
-            content(innerPadding, Modifier.fillMaxSize().layerBackdrop(backdrop))
+            Box {
+                val padding = if (rail) {
+                    PaddingValues(
+                        start = innerPadding.calculateStartPadding(layoutDirection) + NavigationRailSpace,
+                        top = innerPadding.calculateTopPadding(),
+                        end = innerPadding.calculateEndPadding(layoutDirection),
+                        bottom = innerPadding.calculateBottomPadding(),
+                    )
+                } else {
+                    innerPadding
+                }
+                content(padding, Modifier.fillMaxSize().layerBackdrop(backdrop))
+                if (rail) {
+                    JobFlowNavigationRail(
+                        selectedTab = selectedTab,
+                        onSelectTab = onSelectTab,
+                        backdrop = backdrop,
+                        modifier = Modifier.align(Alignment.CenterStart),
+                    )
+                }
+            }
         }
     }
 }
+
+private val RAIL_MIN_WIDTH = 600.dp
 
 /** The bottom bar. Hidden under full-screen flows opened from a tab; it slides, so the change reads as one motion. */
 @Composable

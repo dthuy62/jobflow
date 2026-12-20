@@ -8,17 +8,22 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +54,9 @@ import kotlinx.coroutines.launch
 // The selected tab sits in a brighter glass droplet (UX design, Glass navigation).
 private val NavIndicator = Color.White.copy(alpha = 0.9f)
 private val BarInset = 4.dp
+private val ItemSize = 56.dp
+private val BarThickness = 56.dp
+private val RailEdge = 12.dp
 
 @Composable
 fun JobFlowBottomNavigation(
@@ -57,15 +65,6 @@ fun JobFlowBottomNavigation(
     backdrop: Backdrop,
     modifier: Modifier = Modifier,
 ) {
-    val destinations = remember { TopLevelTab.entries.toList() }
-    val selectedIndex = destinations.indexOf(selectedTab).coerceAtLeast(0)
-
-    // Tabs of 56 by 48 in a 56 tall bar (UX design, Glass navigation).
-    val itemWidth = 56.dp
-    val itemSpacing = 0.dp
-    val barHeight = 56.dp
-    val totalWidth = itemWidth * destinations.size + itemSpacing * (destinations.size - 1) + BarInset * 2
-
     Box(
         modifier =
         modifier
@@ -74,117 +73,144 @@ fun JobFlowBottomNavigation(
             .padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier =
-            Modifier
-                .glassBar(backdrop)
-                .width(totalWidth)
-                .height(barHeight),
-        ) {
-            ElasticNavIndicator(
-                selectedIndex = selectedIndex,
-                itemWidth = itemWidth,
-                itemSpacing = itemSpacing,
-                modifier =
-                Modifier
-                    .padding(vertical = BarInset)
-                    .width(itemWidth)
-                    .fillMaxHeight(),
-            )
+        GlassTabs(selectedTab, onSelectTab, backdrop, vertical = false)
+    }
+}
 
+/**
+ * The same glass pill as [JobFlowBottomNavigation], standing on the start edge for windows from 600 dp wide, where
+ * the hand holds the sides. It never hides. Content pads [NavigationRailSpace] at the start to stay clear of it.
+ */
+@Composable
+fun JobFlowNavigationRail(
+    selectedTab: TopLevelTab,
+    onSelectTab: (TopLevelTab) -> Unit,
+    backdrop: Backdrop,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier =
+        modifier
+            .fillMaxHeight()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))
+            .padding(start = RailEdge),
+        contentAlignment = Alignment.Center,
+    ) {
+        GlassTabs(selectedTab, onSelectTab, backdrop, vertical = true)
+    }
+}
+
+/** The start padding content needs beside the rail: its edge gap, the pill and the same gap again. */
+val NavigationRailSpace = RailEdge + BarThickness + RailEdge
+
+/** The pill itself: tabs in a row for the bar, in a column for the rail, with the droplet moving along that axis. */
+@Composable
+private fun GlassTabs(
+    selectedTab: TopLevelTab,
+    onSelectTab: (TopLevelTab) -> Unit,
+    backdrop: Backdrop,
+    vertical: Boolean,
+) {
+    val destinations = remember { TopLevelTab.entries.toList() }
+    val selectedIndex = destinations.indexOf(selectedTab).coerceAtLeast(0)
+    // Tabs of 56 in a 56 thick pill (UX design, Glass navigation).
+    val length = ItemSize * destinations.size + BarInset * 2
+    Box(
+        modifier = Modifier
+            .glassBar(backdrop)
+            .then(if (vertical) Modifier.size(BarThickness, length) else Modifier.size(length, BarThickness)),
+    ) {
+        ElasticNavIndicator(
+            selectedIndex = selectedIndex,
+            vertical = vertical,
+            modifier = if (vertical) {
+                Modifier.padding(horizontal = BarInset).fillMaxWidth()
+            } else {
+                Modifier.padding(vertical = BarInset).fillMaxHeight()
+            },
+        )
+        val items = @Composable {
+            destinations.forEach { tab ->
+                JobFlowBottomNavItem(
+                    tab = tab,
+                    selected = tab == selectedTab,
+                    vertical = vertical,
+                    onClick = { if (tab != selectedTab) onSelectTab(tab) },
+                )
+            }
+        }
+        if (vertical) {
+            Column(Modifier.padding(vertical = BarInset).fillMaxWidth()) { items() }
+        } else {
             Row(
-                modifier =
-                Modifier
-                    .padding(horizontal = BarInset)
-                    .fillMaxHeight(),
-                horizontalArrangement = Arrangement.spacedBy(itemSpacing),
+                Modifier.padding(horizontal = BarInset).fillMaxHeight(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                destinations.forEach { tab ->
-                    JobFlowBottomNavItem(
-                        tab = tab,
-                        selected = tab == selectedTab,
-                        onClick = {
-                            if (tab != selectedTab) {
-                                onSelectTab(tab)
-                            }
-                        },
-                    )
-                }
+                items()
             }
         }
     }
 }
 
+/** The droplet: its two ends chase the selected tab at different speeds, along x for the bar and y for the rail. */
 @Composable
-private fun ElasticNavIndicator(
-    selectedIndex: Int,
-    itemWidth: androidx.compose.ui.unit.Dp,
-    itemSpacing: androidx.compose.ui.unit.Dp,
-    modifier: Modifier = Modifier,
-) {
+private fun ElasticNavIndicator(selectedIndex: Int, vertical: Boolean, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
-    val itemWidthPx = with(density) { itemWidth.toPx() }
-    val itemStepPx = with(density) { (itemWidth + itemSpacing).toPx() }
+    val itemPx = with(density) { ItemSize.toPx() }
 
-    val targetLeft = selectedIndex * itemStepPx + with(density) { BarInset.toPx() }
-    val targetRight = targetLeft + itemWidthPx
+    val targetStart = selectedIndex * itemPx + with(density) { BarInset.toPx() }
+    val targetEnd = targetStart + itemPx
 
-    val left = remember { Animatable(targetLeft) }
-    val right = remember { Animatable(targetRight) }
+    val start = remember { Animatable(targetStart) }
+    val end = remember { Animatable(targetEnd) }
     var previousIndex by remember { mutableStateOf(selectedIndex) }
 
-    LaunchedEffect(selectedIndex, itemWidthPx, itemStepPx) {
-        val movingRight = selectedIndex > previousIndex
+    LaunchedEffect(selectedIndex, itemPx) {
+        val forward = selectedIndex > previousIndex
         previousIndex = selectedIndex
         val leadEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
         val followEasing = FastOutSlowInEasing
 
         coroutineScope {
             launch {
-                left.animateTo(
-                    targetValue = targetLeft,
-                    animationSpec =
-                    tween(
-                        durationMillis = 350,
-                        easing = if (movingRight) followEasing else leadEasing,
-                    ),
+                start.animateTo(
+                    targetValue = targetStart,
+                    animationSpec = tween(durationMillis = 350, easing = if (forward) followEasing else leadEasing),
                 )
             }
             launch {
-                right.animateTo(
-                    targetValue = targetRight,
-                    animationSpec =
-                    tween(
-                        durationMillis = 350,
-                        easing = if (movingRight) leadEasing else followEasing,
-                    ),
+                end.animateTo(
+                    targetValue = targetEnd,
+                    animationSpec = tween(durationMillis = 350, easing = if (forward) leadEasing else followEasing),
                 )
             }
         }
     }
 
+    val extent = with(density) { (end.value - start.value).toDp() }
     Box(
         modifier =
         modifier
-            .offset { IntOffset(left.value.roundToInt(), 0) }
-            .width(with(density) { (right.value - left.value).toDp() })
+            .offset {
+                val at = start.value.roundToInt()
+                if (vertical) IntOffset(0, at) else IntOffset(at, 0)
+            }
+            .then(if (vertical) Modifier.height(extent) else Modifier.width(extent))
             .background(NavIndicator, CircleShape),
     )
 }
 
 @Composable
-private fun JobFlowBottomNavItem(tab: TopLevelTab, selected: Boolean, onClick: () -> Unit) {
+private fun JobFlowBottomNavItem(tab: TopLevelTab, selected: Boolean, vertical: Boolean, onClick: () -> Unit) {
     val tint by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
         animationSpec = tween(durationMillis = 260),
         label = "bottomNavIconTint",
     )
+    // 56 along the pill and its full thickness across, so the touch target is at least 48 both ways.
     Box(
         modifier =
-        Modifier
-            .width(56.dp)
-            .fillMaxHeight() // Touch target height constraint >= 48dp satisfied
+        (if (vertical) Modifier.height(ItemSize).fillMaxWidth() else Modifier.width(ItemSize).fillMaxHeight())
             .clickable(
                 role = Role.Tab,
                 onClick = onClick,

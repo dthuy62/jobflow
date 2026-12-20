@@ -106,6 +106,10 @@ stress case.
   as the floating bar (content blurred through it, `layerBackdrop`); content pads by the rail's width at the start
   instead of the bar's height at the bottom; the floating bar is not shown. Tabletop posture keeps the bar (bottom half is the hand's).
 - The tab back stack logic (`topLevelStack`, `TopLevelTab`) does not change; only the component that shows it does.
+- Built in step 3 (builder's call): the rail is the floating bar's own glass pill turned upright
+  (`JobFlowNavigationRail`, sharing `GlassTabs` with `JobFlowBottomNavigation`), not `WideNavigationRail`, so bar and
+  rail are one component with the same droplet indicator. `TabShell` picks it from the window's own width, as step 2
+  does for height, so material3-adaptive is still not needed.
 
 ### Page header and density
 
