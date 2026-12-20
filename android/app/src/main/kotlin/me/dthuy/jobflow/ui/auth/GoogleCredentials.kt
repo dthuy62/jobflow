@@ -77,6 +77,6 @@ private fun Throwable.googleFailed(): Either<AuthError, Nothing> {
  * Closing must never show an error, so a missing or unknown message counts as the user's.
  */
 private val GetCredentialCancellationException.isClosedByUser: Boolean
-    get() = message?.contains(CLOSED_BY_USER, ignoreCase = true) ?: true
+    get() = message?.contains(FAILED_AFTER_PICK, ignoreCase = true) != true
 
-private const val CLOSED_BY_USER = "cancel"
+private const val FAILED_AFTER_PICK = "reauth failed"

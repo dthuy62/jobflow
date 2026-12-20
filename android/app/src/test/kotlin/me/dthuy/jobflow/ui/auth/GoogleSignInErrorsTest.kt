@@ -18,9 +18,12 @@ class GoogleSignInErrorsTest {
 
     @Test
     fun `closing the sheet is no token and no error, online or offline`() {
-        // No message, and the text Google sends when the user closes the sheet.
-        listOf(GetCredentialCancellationException(), GetCredentialCancellationException("[16] Cancelled by user."))
-            .forEach { assertEquals(Either.Right(null), it.toGoogleSignInResult()) }
+        // No message, the text Google sends when the user closes the sheet, and a wording this build does not know.
+        listOf(
+            GetCredentialCancellationException(),
+            GetCredentialCancellationException("[16] Cancelled by user."),
+            GetCredentialCancellationException("[16] Something new."),
+        ).forEach { assertEquals(Either.Right(null), it.toGoogleSignInResult()) }
     }
 
     @Test

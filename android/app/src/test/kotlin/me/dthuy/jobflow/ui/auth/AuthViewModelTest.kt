@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import me.dthuy.jobflow.R
 import me.dthuy.jobflow.core.common.Either
 import me.dthuy.jobflow.domain.auth.AuthError
 import me.dthuy.jobflow.domain.auth.IdToken
@@ -149,6 +150,30 @@ class AuthViewModelTest {
         vm.signIn { Either.Right(null) }
 
         assertEquals(AuthError.Network.toUiError(), vm.state.value.error)
+    }
+
+    @Test
+    fun `why the session ended shows once, then not after a shown failure`() = runTest {
+        val vm =
+            AuthViewModel(FakeAuthenticationService(Session.SignedOut(canStartGuest = false, expired = true)), network)
+        assertEquals(R.string.auth_session_expired, vm.state.value.error?.message)
+
+        vm.onIntent(AuthIntent.ErrorShown)
+        assertNull(vm.state.value.error)
+        vm.signIn { Either.Left(AuthError.Network) }
+        vm.onIntent(AuthIntent.ErrorShown)
+
+        assertNull(vm.state.value.error)
+    }
+
+    @Test
+    fun `a new try ends the session notice, so closing the sheet shows nothing`() = runTest {
+        val vm =
+            AuthViewModel(FakeAuthenticationService(Session.SignedOut(canStartGuest = false, expired = true)), network)
+
+        vm.signIn { Either.Right(null) }
+
+        assertNull(vm.state.value.error)
     }
 
     @Test

@@ -28,10 +28,17 @@ class AuthViewModel @Inject constructor(
 ) : MviViewModel<AuthState, AuthIntent>(AuthState()) {
     private val signingIn = MutableStateFlow(false)
     private val error = MutableStateFlow<AuthError?>(null)
+    private val sessionNotice = MutableStateFlow(true)
 
     init {
-        combine(authentication.session, authentication.isBusy, signingIn, error) { session, busy, signing, failed ->
-            authState(session, running = busy || signing, failed)
+        combine(authentication.session, authentication.isBusy, signingIn, error, sessionNotice) {
+                session,
+                busy,
+                signing,
+                failed,
+                notice,
+            ->
+            authState(session, running = busy || signing, failed, notice)
         }.onEach { state -> setState { state } }.launchIn(viewModelScope)
     }
 
@@ -40,7 +47,10 @@ class AuthViewModel @Inject constructor(
             is AuthIntent.SignInWithGoogle -> signInWithGoogle(intent)
             AuthIntent.ContinueAsGuest -> launchCommand { authentication.signIn(SignInMethod.Guest).report() }
             AuthIntent.SignOut -> launchCommand { authentication.signOut().report() }
-            AuthIntent.ErrorShown -> error.value = null
+            AuthIntent.ErrorShown -> {
+                error.value = null
+                sessionNotice.value = false
+            }
         }
     }
 
@@ -48,6 +58,7 @@ class AuthViewModel @Inject constructor(
     // has started until there is a token, so leaving the screen with the sheet open simply signs nobody in.
     private fun signInWithGoogle(intent: AuthIntent.SignInWithGoogle) {
         if (signingIn.value || authentication.isBusy.value) return
+        sessionNotice.value = false
         // Offline the sheet could only fail, behind an account picker: say so at once instead.
         if (!network.isOnline()) {
             error.value = AuthError.Network
@@ -66,6 +77,7 @@ class AuthViewModel @Inject constructor(
 
     private fun launchCommand(command: suspend () -> Unit) {
         if (authentication.isBusy.value) return
+        sessionNotice.value = false
         viewModelScope.launch { command() }
     }
 

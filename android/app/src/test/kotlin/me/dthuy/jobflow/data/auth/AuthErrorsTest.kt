@@ -30,6 +30,7 @@ class AuthErrorsTest {
             DataSourceError.ServerUnavailable to ErrorCode.SERVER_UNAVAILABLE,
             DataSourceError.Incompatible to ErrorCode.API_INCOMPATIBLE,
             DataSourceError.StorageUnavailable to ErrorCode.STORAGE_FAILED,
+            DataSourceError.StorageFull to ErrorCode.STORAGE_FAILED,
             DataSourceError.Unexpected to ErrorCode.UNEXPECTED,
         ).forEach { (error, code) -> assertEquals(error.toString(), AuthError.SignInFailed(code), error.toAuthError()) }
     }

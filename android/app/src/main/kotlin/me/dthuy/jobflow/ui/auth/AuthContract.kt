@@ -47,15 +47,15 @@ sealed interface AuthIntent : UiIntent {
  * [AuthState.kind] always follows the session, so a screen that switches on it does not flicker while a command runs.
  * While one runs the error from the last try is hidden; the service and the ViewModel ignore a second command.
  */
-fun authState(session: Session, running: Boolean, error: AuthError?): AuthState {
+fun authState(session: Session, running: Boolean, error: AuthError?, sessionNotice: Boolean = true): AuthState {
     val failed = error.takeUnless { running }
     val shown = failed?.toUiError()
     return when (session) {
         Session.Unknown -> AuthState(isBusy = running)
         is Session.SignedOut -> AuthState(
             kind = AuthKind.SIGNED_OUT,
-            // Until the user tries again, say why they were signed out.
-            error = shown ?: SESSION_EXPIRED.takeIf { session.expired },
+            // Say once why they were signed out: until the screen has shown it or the user tries again.
+            error = shown ?: SESSION_EXPIRED.takeIf { session.expired && sessionNotice },
             canSignIn = true,
             canContinueAsGuest = session.canStartGuest,
             isBusy = running,

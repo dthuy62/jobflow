@@ -77,4 +77,5 @@ fun DataSourceError.toAuthError(): AuthError = when (this) {
 }
 
 // A refusal whose message is its own, such as a 401 during sign-in, still needs a number here.
-private fun DataSourceError.failedCode(): ErrorCode = errorCode ?: ErrorCode.API_REJECTED
+private fun DataSourceError.failedCode(): ErrorCode =
+    if (this == DataSourceError.StorageFull) ErrorCode.STORAGE_FAILED else errorCode ?: ErrorCode.API_REJECTED

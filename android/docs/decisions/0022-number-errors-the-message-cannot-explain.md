@@ -28,16 +28,17 @@ name them all without turning technical.
   the session store. `UiError.code` takes it to the screen and `UiError.text()` renders it.
 - **Closing Google's sheet is never an error**, online or offline: it is the user changing their mind. Google reports
   the user closing it ("[16] Cancelled by user.") and a sign-in that failed after an account was picked ("[16] Account
-  reauth failed.") as the same `GetCredentialCancellationException`; only the message tells them apart. A message that
-  says cancelled, or none, is the user; any other is a failed sign-in (20002). An unknown wording therefore reads as a
-  close: a missed error is better than blaming the user for closing a sheet.
+  reauth failed.") as the same `GetCredentialCancellationException`; only the message tells them apart. Only the known
+  failure text ("reauth failed") is a failed sign-in (20002); any other message, or none, is the user. An unknown
+  wording therefore reads as a close: a missed error is better than blaming the user for closing a sheet.
 - **Offline, the sheet does not open**: the app says so at once (`AuthError.Network`, 10001) instead of letting Google
   fail behind an account picker. `AuthViewModel` asks `NetworkMonitor` (`core/network`), the one injected check for a
   connection, which tests fake.
 - **The screen reports a shown error back** (`AuthIntent.ErrorShown`), which clears it, so the same failure twice shows
   twice.
 - **Welcome shows a sign-in error in a snackbar** above the buttons, once per failure (ADR 18: the error is state, the
-  snackbar follows it). A new attempt clears the error and hides the snackbar.
+  snackbar follows it). A new attempt clears the error and hides the snackbar. Why a session ended shows the same way, once:
+  after the screen has shown it or the user tries again, it does not come back.
 
 ## Consequences
 
