@@ -4,10 +4,12 @@ import android.Manifest
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.Configuration
 import androidx.work.ListenableWorker
 import androidx.work.WorkManager
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
+import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import kotlinx.coroutines.test.runTest
@@ -75,7 +77,37 @@ class FeedSyncWorkerTest {
 
         run(repository, alert = true)
 
-        assertEquals(1, notifications().size)
+        assertEquals(listOf("7 new jobs match you"), notifications().map { shadowOf(it).contentTitle.toString() })
+    }
+
+    @Test
+    fun `a new-jobs push enqueued through WorkManager reaches the worker as an alert`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        PushNotifications(context).createChannels()
+        val repository =
+            FakeFeedRepository(
+                page.copy(overview = FeedOverview(newCount = 2, totalCount = 9, lastScanAt = null)).right(),
+            )
+        val configuration = Configuration.Builder()
+            .setExecutor(SynchronousExecutor())
+            .setWorkerFactory(
+                object : WorkerFactory() {
+                    override fun createWorker(
+                        appContext: Context,
+                        workerClassName: String,
+                        workerParameters: WorkerParameters,
+                    ) = FeedSyncWorker(appContext, workerParameters, repository, PushNotifications(appContext))
+                },
+            )
+            .build()
+        WorkManagerTestInitHelper.initializeTestWorkManager(context, configuration)
+        val workManager = WorkManager.getInstance(context)
+
+        FeedSyncWorker.enqueue(workManager, alert = true)
+        WorkManagerTestInitHelper.getTestDriver(context)!!.setAllConstraintsMet(live(workManager).single().id)
+
+        assertEquals(listOf("2 new jobs match you"), notifications().map { shadowOf(it).contentTitle.toString() })
     }
 
     @Test

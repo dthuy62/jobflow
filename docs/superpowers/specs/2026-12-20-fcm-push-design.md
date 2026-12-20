@@ -224,7 +224,8 @@ package does not also carry push.
 - `onMessageReceived`: parses the payload with the contract's message types;
   unknown types are ignored, so older apps survive new ones.
   - `feed_ready` → enqueue the feed sync.
-  - `new_matches` → enqueue the feed sync and show the notification.
+  - `new_matches` → enqueue the feed sync with `alert` set; the worker notifies
+    after a successful sync.
 
 The service does no network work itself: FCM gives about 20 seconds per message,
 and work done there is lost if the process dies.
@@ -252,7 +253,9 @@ and work done there is lost if the process dies.
 - A `new_matches` push sets the worker's `alert` input; the worker posts the
   notification only after a successful sync, with the unseen count the server
   answered. A failed sync (signed out while offline, the server kept the
-  device) shows nothing.
+  device) shows nothing. Accepted limit: a `feed_ready` push that replaces a
+  `new_matches` sync still waiting (offline) drops that scan's alert; the
+  feed itself is still synced.
 - Constraint: network connected. Keeps today's retry rules.
 - Below API 31 expedited work runs as a foreground service, so the worker
   implements `getForegroundInfo()` with a quiet "Updating jobs" notification.
@@ -267,8 +270,9 @@ moves from "matching" to the new feed by itself. The tab still syncs when it
 is shown (each time, so the server's seen marker moves with every visit) and
 from a Refresh action on the matching message. Without a push (no Play
 services, or a lost message) a user who stays on the tab sees "matching" until
-they press Refresh or come back to the tab. Within one ViewModel the "new"
-count adds what each re-show reports, so a rotation keeps it.
+they press Refresh or come back to the tab. A rotation is not a visit:
+the screen tells the ViewModel it stopped for a configuration change, and the
+next show neither syncs nor marks seen, so the "new" count stays.
 
 **Notification.**
 - Channel "New jobs", default importance, created at app start.

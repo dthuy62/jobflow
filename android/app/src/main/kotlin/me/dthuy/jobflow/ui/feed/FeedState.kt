@@ -114,6 +114,9 @@ private const val TENTHS = 10
 sealed interface FeedIntent : UiIntent {
     data object Retry : FeedIntent
 
+    /** The tab left the screen; [changingConfiguration] (a rotation) means it comes straight back, not a new visit. */
+    data class Hidden(val changingConfiguration: Boolean) : FeedIntent
+
     /** The user answered the alerts card, either way: it does not come back. */
     data object AlertsAnswered : FeedIntent
 

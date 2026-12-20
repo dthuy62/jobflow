@@ -30,11 +30,12 @@ class FeedViewModel @Inject constructor(
     private var snapshot = FeedSnapshot()
     private var loadJob: Job? = null
 
-    // "New" means new since the user's previous visit. The first successful sync of a visit (each time the tab is
-    // shown) marks the feed seen and reports that count; after it the server, and so the cache, counts only what
-    // arrived since. Moving the server's marker on every visit keeps a new-jobs alert's count equal to the tab's.
+    // "New" means new since the user's previous visit. Each show of the tab but a rotation is a visit: its first
+    // successful sync marks the feed seen and reports that count; after it the server, and so the cache, counts only
+    // what arrived since. Moving the server's marker on every visit keeps a new-jobs alert's count equal to the tab's.
     private var markedSeen = false
     private var newSinceLastSeen = 0
+    private var rotating = false
 
     init {
         viewModelScope.launch {
@@ -68,9 +69,15 @@ class FeedViewModel @Inject constructor(
                 publish()
                 load()
             }
+            is FeedIntent.Hidden -> rotating = intent.changingConfiguration
             FeedIntent.Shown -> {
-                markedSeen = false
-                load()
+                // A rotation keeps this visit's count; marking seen again would answer 0 and lose it.
+                if (rotating) {
+                    rotating = false
+                } else {
+                    markedSeen = false
+                    load()
+                }
             }
             FeedIntent.Tick -> publish()
             FeedIntent.AlertsAnswered -> viewModelScope.launch { alertsOffer.close() }
@@ -90,9 +97,7 @@ class FeedViewModel @Inject constructor(
                     val count = page.overview?.newCount ?: 0
                     if (markSeen) {
                         markedSeen = true
-                        // Added, not replaced: a re-show (rotation, back from the background) keeps what this visit
-                        // already counted, while the server's marker still moves for the alerts.
-                        newSinceLastSeen += count
+                        newSinceLastSeen = count
                     }
                     snapshot = page.toSnapshot(newWhileOpen = if (markSeen) 0 else count)
                 },
