@@ -50,6 +50,11 @@ class WindowSizesScreenshotTest {
     @Config(qualifiers = "w412dp-h915dp-420dpi")
     fun phone() = snapTabs("phone")
 
+    /** A phone in landscape: compact height, where the Jobs hero becomes a row. */
+    @Test
+    @Config(qualifiers = "w800dp-h360dp-420dpi")
+    fun phone_landscape() = snapTabs("phone_landscape")
+
     /** An open foldable, 1:1. */
     @Test
     @Config(qualifiers = "w802dp-h802dp-420dpi")

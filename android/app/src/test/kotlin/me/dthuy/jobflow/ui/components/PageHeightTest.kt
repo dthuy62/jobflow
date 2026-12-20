@@ -21,4 +21,9 @@ class PageHeightTest {
     fun `a phone in landscape is very short`() {
         assertEquals(PageHeight.VeryShort, PageHeight.of(360.dp))
     }
+
+    @Test
+    fun `a window not measured yet is tall`() {
+        assertEquals(PageHeight.Tall, PageHeight.of(0.dp))
+    }
 }

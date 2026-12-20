@@ -74,6 +74,7 @@ fun JobFlowScaffold(
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val handOff = with(LocalDensity.current) { HAND_OFF.toPx() }
     val pinned = LocalPageHeight.current != PageHeight.Tall
+    val barHeight = barHeight(subtitle.takeIf { pinned })
     val scroll = rememberScrollState()
     val progress = { scrollProgress(scroll.value.toFloat(), handOff, pinned) }
     Box(modifier.fillMaxSize()) {
@@ -84,7 +85,7 @@ fun JobFlowScaffold(
                 .adaptiveContentWidth()
                 .padding(
                     start = contentPadding.calculateStartPadding(layoutDirection) + Spacing.md,
-                    top = statusBar + BAR_HEIGHT,
+                    top = statusBar + barHeight,
                     end = contentPadding.calculateEndPadding(layoutDirection) + Spacing.md,
                 ),
             verticalArrangement = Arrangement.spacedBy(Spacing.ms),
@@ -93,7 +94,7 @@ fun JobFlowScaffold(
             content()
             Spacer(Modifier.height(contentPadding.calculateBottomPadding() + Spacing.md))
         }
-        PinnedBar(title, subtitle.takeIf { pinned }, pinned, statusBar, progress)
+        PinnedBar(title, subtitle.takeIf { pinned }, pinned, statusBar, barHeight, progress)
     }
 }
 
@@ -124,6 +125,7 @@ fun JobFlowLazyScaffold(
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val handOff = with(LocalDensity.current) { HAND_OFF.toPx() }
     val pinned = LocalPageHeight.current != PageHeight.Tall
+    val barHeight = barHeight(subtitle.takeIf { pinned })
     // Once the first item has left, the hand-off is done. Called only from draw lambdas, so scrolling never recomposes.
     val progress = remember(state, handOff, pinned) {
         {
@@ -150,7 +152,7 @@ fun JobFlowLazyScaffold(
                 .refreshAction(refreshLabel, onRefresh),
             contentPadding = PaddingValues(
                 start = centring + contentPadding.calculateStartPadding(layoutDirection) + Spacing.md,
-                top = statusBar + BAR_HEIGHT,
+                top = statusBar + barHeight,
                 end = centring + contentPadding.calculateEndPadding(layoutDirection) + Spacing.md,
                 bottom = contentPadding.calculateBottomPadding() + Spacing.md,
             ),
@@ -163,14 +165,14 @@ fun JobFlowLazyScaffold(
             }
             content()
         }
-        PinnedBar(title, subtitle.takeIf { pinned }, pinned, statusBar, progress)
+        PinnedBar(title, subtitle.takeIf { pinned }, pinned, statusBar, barHeight, progress)
         if (onRefresh != null) {
             PullToRefreshDefaults.LoadingIndicator(
                 state = pull,
                 isRefreshing = isRefreshing,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = statusBar + BAR_HEIGHT),
+                    .padding(top = statusBar + barHeight),
             )
         }
     }
@@ -229,15 +231,22 @@ private fun LargeTitle(title: String, subtitle: String?, progress: () -> Float) 
  * from the start and are the page's heading; [progress] then only fades in the edge once content is under it.
  */
 @Composable
-private fun PinnedBar(title: String, subtitle: String?, pinned: Boolean, statusBar: Dp, progress: () -> Float) {
+private fun PinnedBar(
+    title: String,
+    subtitle: String?,
+    pinned: Boolean,
+    statusBar: Dp,
+    barHeight: Dp,
+    progress: () -> Float,
+) {
     val edge = MaterialTheme.colorScheme.background
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(statusBar + BAR_HEIGHT + EDGE_FADE)
+            .height(statusBar + barHeight + EDGE_FADE)
             // The scroll edge: near-opaque behind the status bar and title, fading out below, once content is under it.
             .drawBehind {
-                val solid = (statusBar + BAR_HEIGHT).toPx() / size.height
+                val solid = (statusBar + barHeight).toPx() / size.height
                 drawRect(
                     brush = Brush.verticalGradient(
                         0f to edge,
@@ -252,7 +261,8 @@ private fun PinnedBar(title: String, subtitle: String?, pinned: Boolean, statusB
             modifier = Modifier
                 .padding(top = statusBar)
                 .fillMaxWidth()
-                .height(BAR_HEIGHT),
+                .height(barHeight)
+                .padding(horizontal = Spacing.md),
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -282,6 +292,20 @@ private fun PinnedBar(title: String, subtitle: String?, pinned: Boolean, statusB
             }
         }
     }
+}
+
+/**
+ * The pinned bar's height: 48 dp, or taller when it also holds a [subtitle] and the font scale needs it, so
+ * neither line is ever clipped. Text sizes are in sp, so they grow with the user's font scale; the bar grows too.
+ */
+@Composable
+private fun barHeight(subtitle: String?): Dp {
+    if (subtitle == null) return BAR_HEIGHT
+    val type = MaterialTheme.typography
+    val lines = with(LocalDensity.current) {
+        type.titleMedium.lineHeight.toDp() + type.bodySmall.lineHeight.toDp()
+    }
+    return maxOf(BAR_HEIGHT, lines + Spacing.sm)
 }
 
 /**

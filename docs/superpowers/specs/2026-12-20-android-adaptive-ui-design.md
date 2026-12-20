@@ -115,7 +115,8 @@ stress case.
   starts with the pinned glass bar already showing the title, and the subtitle line ("12 new jobs…") sits in that bar
   as supporting text. This is a change to the shared scaffold, used by every tab and its lazy variant.
 - Jobs tab order: title, summary line, then the alerts offer as a dismissible row below the summary, not a card between
-  title and summary.
+  title and summary. Step 2 moved the summary into the header, so the offer already sits below it; turning the card into a
+  row is left for a later step.
 - Hero card: max height about 96 dp of content, title in `titleMedium`, one line of reason; on compact height it
   renders as a normal row.
 - Rows keep `heightIn(min = 64.dp)`, never a fixed height, so large fonts grow them instead of clipping.
@@ -157,7 +158,7 @@ stress case.
 All on the JVM unless noted; CI already runs `verifyRoborazziDevDebug`.
 
 - **Screenshot sizes** for each top-level screen and the job detail: 360×640 at font 1.0 and 2.0, 412×915 (Pixel 8),
-  802×802 (foldable open, 1:1), 1024×768 (foldable 4:3 / small tablet landscape), 1280×800 (tablet landscape).
+  800×360 (phone landscape, compact height), 802×802 (foldable open, 1:1), 1024×768 (foldable 4:3 / small tablet landscape), 1280×800 (tablet landscape).
   Qualifier strings, not device constants. Each PR shows the before and after images for these sizes.
 - **Posture:** `WindowLayoutInfoPublisherRule` with a half-opened `FoldingFeature` for tabletop and book.
 - **State:** `StateRestorationTester` for scroll position, selected job and typed text.

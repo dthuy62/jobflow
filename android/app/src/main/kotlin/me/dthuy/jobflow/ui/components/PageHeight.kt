@@ -17,6 +17,8 @@ enum class PageHeight {
 
     companion object {
         fun of(windowHeight: Dp): PageHeight = when {
+            // Not measured yet (the first frame): the regular layout, rather than a flash of the compact one.
+            windowHeight <= 0.dp -> Tall
             // Material's compact height class.
             windowHeight < 480.dp -> VeryShort
             // Below this a large title and a summary line take a quarter of the screen before any content.
