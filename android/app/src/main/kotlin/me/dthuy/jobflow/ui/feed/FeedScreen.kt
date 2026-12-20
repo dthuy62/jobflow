@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,6 +40,8 @@ import me.dthuy.jobflow.R
 import me.dthuy.jobflow.ui.components.JobFlowLazyScaffold
 import me.dthuy.jobflow.ui.components.JobFlowListPosition
 import me.dthuy.jobflow.ui.components.JobFlowSectionHeader
+import me.dthuy.jobflow.ui.components.LocalPageHeight
+import me.dthuy.jobflow.ui.components.PageHeight
 import me.dthuy.jobflow.ui.components.PullRefresh
 import me.dthuy.jobflow.ui.components.errorText
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
@@ -114,6 +115,7 @@ fun FeedContent(
         title = stringResource(R.string.feed_title),
         contentPadding = contentPadding,
         modifier = modifier,
+        subtitle = (state as? FeedUiState.Content)?.let { summary(it.headline, it.updated) },
         itemSpacing = 0.dp,
         refresh = PullRefresh(running = (state as? FeedUiState.Content)?.refreshing == true) {
             onIntent(FeedIntent.Refresh)
@@ -166,7 +168,7 @@ fun FeedContent(
 }
 
 /** Every kind of item in the feed's list: its key where there is one of it, and its content type. */
-private enum class FeedItemType { Alerts, Banner, Updating, Message, Headline, Hero, Section, Job, Skeleton }
+private enum class FeedItemType { Alerts, Banner, Updating, Message, Hero, Section, Job, Skeleton }
 
 private fun LazyListScope.content(
     state: FeedUiState.Content,
@@ -188,12 +190,22 @@ private fun LazyListScope.content(
             UpdatingCard(Modifier.feedMotion(this).padding(bottom = Spacing.sm))
         }
     }
-    item(key = FeedItemType.Headline, contentType = FeedItemType.Headline) {
-        Headline(state.headline, state.updated)
-    }
     val hero = state.hero
     item(key = jobKey(hero.id), contentType = FeedItemType.Hero) {
-        HeroCard(hero, onClick = { onOpenJob(hero.id) }, modifier = Modifier.feedMotion(this).padding(top = Spacing.ms))
+        // On a very short window the hero is an ordinary row, so the list starts at once.
+        if (LocalPageHeight.current == PageHeight.VeryShort) {
+            JobRow(
+                job = hero,
+                position = JobFlowListPosition.Only,
+                onClick = { onOpenJob(hero.id) },
+                onEvaluate = { onIntent(FeedIntent.Evaluate(hero.id)) },
+                modifier = Modifier.feedMotion(this).padding(top = Spacing.sm),
+            )
+        } else {
+            HeroCard(hero, onClick = {
+                onOpenJob(hero.id)
+            }, modifier = Modifier.feedMotion(this).padding(top = Spacing.sm))
+        }
     }
     if (state.rest.isNotEmpty()) {
         item(key = FeedItemType.Section, contentType = FeedItemType.Section) {
@@ -234,7 +246,7 @@ private fun Modifier.feedMotion(item: LazyItemScope): Modifier {
 
 /** One quiet line under the page title: "12 new jobs fit you · Updated 2 hours ago", or the total when none is new. */
 @Composable
-private fun Headline(headline: Headline, updated: Updated?, modifier: Modifier = Modifier) {
+private fun summary(headline: Headline, updated: Updated?): String {
     val count = when (headline) {
         is Headline.New -> pluralStringResource(R.plurals.feed_headline_new, headline.count, headline.count)
         is Headline.Total -> pluralStringResource(R.plurals.feed_headline_total, headline.count, headline.count)
@@ -248,18 +260,13 @@ private fun Headline(headline: Headline, updated: Updated?, modifier: Modifier =
             DateUtils.MINUTE_IN_MILLIS,
         ).toString()
     }
-    Text(
-        text = if (ago ==
-            null
-        ) {
-            count
-        } else {
-            stringResource(R.string.feed_subtitle, count, stringResource(R.string.feed_updated, ago))
-        },
-        modifier = modifier,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    return if (ago ==
+        null
+    ) {
+        count
+    } else {
+        stringResource(R.string.feed_subtitle, count, stringResource(R.string.feed_updated, ago))
+    }
 }
 
 /** Skeleton rows, never a blocking spinner; one label speaks for all of them. */

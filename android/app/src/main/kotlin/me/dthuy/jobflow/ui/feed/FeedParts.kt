@@ -82,14 +82,17 @@ internal fun HeroCard(job: FeedJob, onClick: () -> Unit, modifier: Modifier = Mo
             }
             Text(
                 text = job.title,
-                modifier = Modifier.padding(top = Spacing.xs),
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
             job.reason?.let { reason ->
                 Text(
                     text = reason,
                     style = MaterialTheme.typography.bodyMedium,
                     color = LocalContentColor.current.copy(alpha = HERO_REASON_ALPHA),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

@@ -19,6 +19,6 @@ paths:
 - Screenshots: add a case to `screenshots/ScreenshotTest.kt` for each new screen. After an intended UI change run
   `./gradlew recordRoborazziDevDebug`, look at the new images and commit them; `verifyRoborazziDevDebug` fails on a diff.
 - Window sizes: `WindowSizesScreenshotTest` draws every tab with its tab bar at the sizes of the adaptive UI design
-  (small phone, font 200%, phone, foldable, tablet); a new tab joins it. `WindowChangeStateTest` checks that a window
-  change keeps scroll position and typed text; a screen with either joins it.
+  (small phone, font 200%, phone, phone landscape, foldable, tablet); a new tab joins it. `WindowChangeStateTest`
+  checks that a window change keeps scroll position and typed text; a screen with either joins it.
 - Instrumented tests use `HiltTestRunner`; mark Hilt tests `@HiltAndroidTest`.

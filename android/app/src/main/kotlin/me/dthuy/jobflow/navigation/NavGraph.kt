@@ -12,9 +12,12 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -28,6 +31,8 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import me.dthuy.jobflow.ui.auth.AuthKind
 import me.dthuy.jobflow.ui.auth.AuthState
 import me.dthuy.jobflow.ui.auth.AuthViewModel
+import me.dthuy.jobflow.ui.components.LocalPageHeight
+import me.dthuy.jobflow.ui.components.PageHeight
 import me.dthuy.jobflow.ui.feed.FeedRoute
 import me.dthuy.jobflow.ui.feed.FeedScreen
 import me.dthuy.jobflow.ui.getstarted.EditPreferencesRoute
@@ -150,11 +155,15 @@ internal fun TabShell(
         drawRect(background)
         drawContent()
     }
-    Scaffold(
-        containerColor = background,
-        bottomBar = { TabBar(selectedTab, showTabBar, onSelectTab, backdrop) },
-    ) { innerPadding ->
-        content(innerPadding, Modifier.fillMaxSize().layerBackdrop(backdrop))
+    // The window's own height (split screen and freeform included), not the screen's.
+    val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    CompositionLocalProvider(LocalPageHeight provides PageHeight.of(windowHeight)) {
+        Scaffold(
+            containerColor = background,
+            bottomBar = { TabBar(selectedTab, showTabBar, onSelectTab, backdrop) },
+        ) { innerPadding ->
+            content(innerPadding, Modifier.fillMaxSize().layerBackdrop(backdrop))
+        }
     }
 }
 
