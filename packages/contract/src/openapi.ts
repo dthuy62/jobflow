@@ -111,6 +111,7 @@ export function buildOpenApiDocument(examplesDir: string): OpenApiDocument {
       operationId: operation.operationId,
       summary: operation.summary,
       "x-phase": operation.phase,
+      ...(operation.devOnly ? { "x-dev-only": true } : {}),
       security: operation.public ? [] : [{ bearerAuth: [] }],
       ...(parameters.length > 0 ? { parameters } : {}),
       ...requestBody(operation),

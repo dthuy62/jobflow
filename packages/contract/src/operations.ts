@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import { OPAQUE_ID_PATTERN } from "./common.js";
 import { CV_IMPORT_RETENTION_HOURS, CV_UPLOAD_MAX_BYTES, CvDtoSchema, CvImportDtoSchema, CvUpdateRequestSchema } from "./cv.js";
+import { DevPushDtoSchema, DevPushRequestSchema } from "./dev.js";
 import { DEVICE_MAX_PER_USER, DeviceUpdateRequestSchema } from "./devices.js";
 import { ErrorResponseDtoSchema } from "./errors.js";
 import { EntitlementDtoSchema, PurchaseRequestSchema } from "./billing.js";
@@ -52,6 +53,8 @@ export interface Operation {
   readonly public: boolean;
   /** The phase of the hosted design that ships it. */
   readonly phase: 1 | 2 | 3;
+  /** Served only by a development server; production has no such route (404). */
+  readonly devOnly?: true;
   readonly pathParams?: readonly string[];
   readonly headers?: readonly HeaderParam[];
   readonly query?: readonly QueryParam[];
@@ -359,6 +362,27 @@ export const operations: readonly Operation[] = [
     phase: 2,
     pathParams: ["installationId"],
     responses: { 204: empty("Removed, or was not registered."), 400: badRequest }
+  }),
+  authed({
+    method: "POST",
+    path: "/api/v1/dev/push",
+    operationId: "sendDevPush",
+    summary:
+      "Development only. Queue a test push to the caller's own devices, through the real worker and FCM. The request names no user or device, so it reaches no one else. `new_matches` shows an alert; `feed_ready` only syncs.",
+    phase: 2,
+    devOnly: true,
+    request: { kind: "json", schema: DevPushRequestSchema, example: "requests/dev-push" },
+    responses: { 202: body("Queued.", DevPushDtoSchema, "dev-push.queued"), 400: badRequest }
+  }),
+  authed({
+    method: "GET",
+    path: "/api/v1/dev/push/{pushId}",
+    operationId: "getDevPush",
+    summary: "Development only. What became of a test push: queued, sending, sent to how many devices, or failed with FCM's code.",
+    phase: 2,
+    devOnly: true,
+    pathParams: ["pushId"],
+    responses: { 200: body("The push.", DevPushDtoSchema, "dev-push.queued", "dev-push.sent", "dev-push.failed"), 400: badRequest, 404: notFound }
   }),
   authed({
     method: "POST",

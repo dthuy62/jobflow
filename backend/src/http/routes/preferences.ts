@@ -19,7 +19,7 @@ export const EMPTY_PREFERENCES: PreferencesDto = {
 
 export interface PreferencesRouteDeps {
   readonly preferences: PreferencesRepository;
-  readonly matchSoon: (userId: UserId, version: string) => Promise<void>;
+  readonly matchSoon: (userId: UserId, version: string) => Promise<unknown>;
 }
 
 export function registerPreferencesRoutes(scope: FastifyInstance, { preferences, matchSoon }: PreferencesRouteDeps): void {

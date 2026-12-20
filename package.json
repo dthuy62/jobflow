@@ -11,6 +11,7 @@
   ],
   "scripts": {
     "build": "npm run build --workspaces --if-present",
-    "test": "npm test --workspaces --if-present"
+    "test": "npm test --workspaces --if-present",
+    "push:test": "docker compose exec -T worker node backend/dist/dev/push-test-cli.js"
   }
 }

@@ -29,7 +29,12 @@ async function main(): Promise<void> {
     preferences: createPgPreferencesRepository(pool),
     feed: createPgFeedReader(pool),
     devices: createPgDeviceRepository(pool),
-    matchSoon: (userId, version) => queue.enqueue(matchUserJob, { userId, version }, { idempotencyKey: matchSoonKey(userId, new Date()) })
+    matchSoon: (userId, version) => queue.enqueue(matchUserJob, { userId, version }, { idempotencyKey: matchSoonKey(userId, new Date()) }),
+    // Used only in development, for the test push routes. Late-bound, like matchSoon: the queue needs the server's log.
+    jobs: {
+      enqueue: (job, payload, options) => queue.enqueue(job, payload, options),
+      status: (job, id) => queue.status(job, id)
+    }
   });
   // Send-only: the API queues work and never runs it; the worker does.
   const queue = await createPgBossQueue(config.databaseUrl, { logger: server.log, role: "client" });

@@ -45,6 +45,7 @@ class DtoSchemaContractTest {
             "CvImportDto" to serializer<CvImportDto>().descriptor,
             "CvUpdateRequest" to serializer<CvUpdateRequest>().descriptor,
             "DeviceUpdateRequest" to serializer<DeviceUpdateRequest>().descriptor,
+            "DevPushDto" to serializer<DevPushDto>().descriptor,
             "EntitlementDto" to serializer<EntitlementDto>().descriptor,
             "ErrorDto" to serializer<ErrorDto>().descriptor,
             "ErrorResponseDto" to serializer<ErrorResponseDto>().descriptor,

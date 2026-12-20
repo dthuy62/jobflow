@@ -40,6 +40,9 @@ class ApiContractCompatibilityTest {
             "company.valid.json" to parse<CompanyDto>(),
             "cv-import.valid.json" to parse<CvImportDto>(),
             "cv.valid.json" to parse<CvDto>(),
+            "dev-push.failed.json" to parse<DevPushDto>(),
+            "dev-push.queued.json" to parse<DevPushDto>(),
+            "dev-push.sent.json" to parse<DevPushDto>(),
             "entitlement.free.json" to parse<EntitlementDto>(),
             "entitlement.paid.json" to parse<EntitlementDto>(),
             "evaluation.analyzing.json" to parse<EvaluationDto>(),
@@ -66,10 +69,17 @@ class ApiContractCompatibilityTest {
             "requests/company-create.json" to parse<CompanyCreateRequest>(),
             "requests/cv-update.json" to parse<CvUpdateRequest>(),
             "requests/device-update.json" to parse<DeviceUpdateRequest>(),
+            "requests/dev-push.json" to parse<DevPushRequest>(),
             "requests/preferences-update.json" to parse<PreferencesDto>(),
             "requests/purchase-create.json" to parse<PurchaseRequest>(),
             "requests/tracker-update.json" to parse<TrackerUpdateRequest>(),
         )
+
+    @Test
+    fun `a silent dev push sends no count, which the server would refuse as null`() {
+        assertEquals("""{"type":"feed_ready"}""", json.encodeToString(DevPushRequest("feed_ready")))
+        assertEquals("""{"type":"new_matches","count":3}""", json.encodeToString(DevPushRequest("new_matches", 3)))
+    }
 
     @Test
     fun parsesEveryCheckedInContractExample() {

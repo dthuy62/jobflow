@@ -95,9 +95,7 @@ async function main(): Promise<void> {
       );
       logger.info({ job: notifyNewMatchesJob.name, alerts }, "new-match alerts queued");
     });
-    await queue.register(pushSend, async ({ userId, message }) => {
-      await sendPush({ devices, sender }, userId as UserId, message);
-    });
+    await queue.register(pushSend, ({ userId, message }) => sendPush({ devices, sender }, userId as UserId, message));
     await queue.schedule(systemHeartbeat, HEARTBEAT_CRON, {});
     await queue.schedule(scanAll, SCAN_CRON, {});
     await queue.schedule(notifyNewMatchesJob, NOTIFY_CRON, {});

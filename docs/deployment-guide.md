@@ -27,6 +27,19 @@ calls the running API; press "Authorize" and paste an access token from `/api/v1
 It lists every phase's routes, and those not built yet answer 404. Other environments do not
 serve either route.
 
+To check push end to end, send a test push to the device that registered last. It goes through the
+real queue, worker and FCM, and prints what happened (sent to how many devices, or FCM's code):
+
+```bash
+npm run push:test
+npm run push:test -- --type feed_ready
+npm run push:test -- --count 5 --user <user id>
+```
+
+The same test is `POST /api/v1/dev/push` and `GET /api/v1/dev/push/{pushId}` in Swagger, for the
+signed-in caller's own devices only. These routes and the script exist only in development; after
+pulling a change to them, rebuild with `docker compose up -d --build api worker`.
+
 To run the backend's tests, start only the database:
 
 ```bash

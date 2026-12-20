@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import pg from "pg";
 import { PgBoss } from "pg-boss";
-import { DEFAULT_RETRY, JOB_EXPIRE_SECONDS, type JobDefinition, type JobHandler, type JobQueue } from "../core/jobs.js";
+import { DEFAULT_RETRY, JOB_EXPIRE_SECONDS, type JobDefinition, type JobHandler, type JobQueue, type JobStatus } from "../core/jobs.js";
 import { describeJobFailure } from "../logging.js";
 
 const SCHEMA = "pgboss";
@@ -17,6 +17,12 @@ const BACKGROUND_BUILD_POLL_MS = 500;
  * lookbehind and the pairs of backslashes skip text that only spells out an escape.
  */
 const UNSTORABLE_JSON_ESCAPE = /(?<!\\)(?:\\\\)*\\u(?:0000|d[89a-f])/i;
+const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A failure's code (an HTTP status, FCM's codes, a driver's code) is kept in the row; anything else is not. */
+const SAFE_CODE = /^[A-Za-z0-9_.: -]{1,120}$/;
+const FAILED = "The job failed";
+const FAILURE_CODE = new RegExp(`^${FAILED} \\(([^)]*)\\)`);
+const STATES: Record<string, JobStatus<unknown>["state"]> = { created: "queued", retry: "queued", active: "running", completed: "done", failed: "failed", cancelled: "failed" };
 
 /** Its `err` serializer must keep this adapter's errors safe to log. */
 export interface QueueLogger {
@@ -84,10 +90,28 @@ export async function createPgBossQueue(connectionString: string, { logger, role
       const data = job.schema.parse(JSON.parse(JSON.stringify(payload))) as object;
       // PostgreSQL refuses these in JSON, with a driver error that quotes the payload.
       if (UNSTORABLE_JSON_ESCAPE.test(JSON.stringify(data))) throw new Error("A job payload cannot hold a NUL or a lone surrogate.");
-      await boss.send(job.name, data, {
+      const id = await boss.send(job.name, data, {
         ...jobOptions(job),
         ...(options?.idempotencyKey === undefined ? {} : { id: jobIdFor(job.name, options.idempotencyKey) })
       });
+      return id ?? undefined;
+    },
+
+    async status(job, id) {
+      if (!JOB_ID.test(id)) return undefined;
+      const entry = await boss.getJobById<unknown>(job.name, id);
+      if (!entry) return undefined;
+      const output = entry.output as { message?: unknown } | null;
+      const done = entry.state === "completed";
+      // Until it is done, output is the last failure, which pg-boss keeps while a retry runs: only its code comes out.
+      const code = !done && typeof output?.message === "string" ? FAILURE_CODE.exec(output.message)?.[1] : undefined;
+      const failed = entry.state === "failed" || entry.state === "cancelled";
+      return {
+        state: STATES[entry.state] ?? "queued",
+        payload: job.schema.parse(entry.data),
+        output: done ? (output ?? null) : null,
+        error: code ?? (failed ? "unknown" : null)
+      };
     },
 
     async register(job, handler) {
@@ -101,11 +125,13 @@ export async function createPgBossQueue(connectionString: string, { logger, role
           throw new Error("The job payload does not fit its schema.");
         }
         try {
-          await handler(parsed.data, entry.signal);
+          return await handler(parsed.data, entry.signal);
         } catch (error) {
-          logger.error({ ...context, failure: describeJobFailure(error) }, "job failed");
-          // pg-boss stores what is thrown in the job's row, and an error's text can quote a CV.
-          throw new Error("The job failed. See the worker's log.");
+          const failure = describeJobFailure(error);
+          logger.error({ ...context, failure }, "job failed");
+          // pg-boss stores what is thrown in the job's row, and an error's text can quote a CV: only a code goes there.
+          const code = failure.code !== undefined && SAFE_CODE.test(failure.code) ? failure.code : failure.type;
+          throw new Error(`${FAILED} (${SAFE_CODE.test(code) ? code : "unknown"}). See the worker's log.`);
         }
       });
     },
