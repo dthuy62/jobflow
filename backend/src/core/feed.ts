@@ -1,4 +1,5 @@
 import type { UserId } from "./identity.js";
+import { tidyLocation, tidyTitle } from "./job-text.js";
 import { compileMatcher } from "./matcher.js";
 import { SourceError, type JobIndex, type JobSource, type MatchRow, type MatchStore } from "./ports.js";
 
@@ -99,6 +100,7 @@ export async function scanCompany(
   }
   // A board that lists postings none of which can be read has changed shape: closing all its jobs would be wrong.
   if (jobs.length === 0 && dropped > 0) throw new SourceError("UNREADABLE", `None of the ${dropped} postings could be read.`);
-  const { toMatch, skipped } = await deps.index.recordScan(company.id, jobs);
+  const tidy = jobs.map((job) => ({ ...job, title: tidyTitle(job.title), location: tidyLocation(job.location) }));
+  const { toMatch, skipped } = await deps.index.recordScan(company.id, tidy);
   return { seen: jobs.length + dropped, toMatch, skipped: skipped + dropped };
 }
