@@ -33,8 +33,8 @@ import me.dthuy.jobflow.ui.feed.FeedScreen
 import me.dthuy.jobflow.ui.getstarted.EditPreferencesRoute
 import me.dthuy.jobflow.ui.getstarted.EditPreferencesScreen
 import me.dthuy.jobflow.ui.getstarted.OnboardingGate
+import me.dthuy.jobflow.ui.home.HomeContent
 import me.dthuy.jobflow.ui.home.HomeRoute
-import me.dthuy.jobflow.ui.home.HomeScreen
 import me.dthuy.jobflow.ui.inputs.InputsRoute
 import me.dthuy.jobflow.ui.inputs.InputsScreen
 import me.dthuy.jobflow.ui.settings.SettingsRoute
@@ -123,11 +123,7 @@ private fun MainTabs(openJobs: Int) {
                     )
                 }
                 entry<HomeRoute> {
-                    HomeScreen(
-                        contentPadding = innerPadding,
-                        onOpenSettings = { selectTab(TopLevelTab.SETTINGS) },
-                        onOpenInputs = { selectTab(TopLevelTab.INPUTS) },
-                    )
+                    HomeContent(contentPadding = innerPadding, onOpenInputs = { selectTab(TopLevelTab.INPUTS) })
                 }
                 entry<InputsRoute> { InputsScreen(contentPadding = innerPadding) }
                 entry<SettingsRoute> {

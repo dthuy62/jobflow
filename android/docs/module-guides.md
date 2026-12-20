@@ -2,11 +2,11 @@
 
 How-to guides for the recurring jobs. Rules and reasons are in [code standards](code-standards.md) and the ADRs.
 
-## Home (MVI reference)
+## Job feed (MVI reference)
 
-`ui/home` shows the full path: `HomeScreen` -> `HomeViewModel` (`MviViewModel<HomeState, HomeIntent>`) ->
-`HealthRepository` -> `HealthRepositoryImpl` -> `JobFlowApi`. The contract (`HomeContract.kt`) holds the state
-and intents; navigation starts in `HomeContent` and calls the screen's callbacks. The sequence is in [system architecture](system-architecture.md#checking-api-health).
+`ui/feed` shows the full path: `FeedScreen` -> `FeedViewModel` (`MviViewModel`) -> `FeedRepository` ->
+`FeedRepositoryImpl` -> Room and `JobFlowApi`. `FeedState.kt` holds the state and intents; navigation starts in
+`FeedContent` and calls the screen's callbacks.
 
 Use it as the model when a screen has async work or interdependent state.
 
@@ -139,11 +139,11 @@ to Room. Data that is not cached, like health, goes straight from DTO to domain.
 
 How-to guides for the recurring jobs. Rules and reasons are in [code standards](code-standards.md) and the ADRs.
 
-## Home (MVI reference)
+## Job feed (MVI reference)
 
-`ui/home` shows the full path: `HomeScreen` -> `HomeViewModel` (`MviViewModel<HomeState, HomeIntent>`) ->
-`HealthRepository` -> `HealthRepositoryImpl` -> `JobFlowApi`. The contract (`HomeContract.kt`) holds the state
-and intents; navigation starts in `HomeContent` and calls the screen's callbacks. The sequence is in [system architecture](system-architecture.md#checking-api-health).
+`ui/feed` shows the full path: `FeedScreen` -> `FeedViewModel` (`MviViewModel`) -> `FeedRepository` ->
+`FeedRepositoryImpl` -> Room and `JobFlowApi`. `FeedState.kt` holds the state and intents; navigation starts in
+`FeedContent` and calls the screen's callbacks.
 
 Use it as the model when a screen has async work or interdependent state.
 

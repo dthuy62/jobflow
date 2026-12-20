@@ -34,8 +34,8 @@ There is no theme choice yet: the soft palette is light-only until a dark palett
 
 | Feature       | Pattern              | Structure level                                    | Notes                                              |
 |---------------|----------------------|----------------------------------------------------|----------------------------------------------------|
-| `ui/home`     | MVI (`MviViewModel`) | 1: DTO split from the domain model, cached repository | health refresh, show-once dialog |
-| `ui/settings` | MVVM-lite            | 0: ViewModel talks to the repositories directly    | health details, guidance, Check again               |
+| `ui/home`     | stateless screen     | 0: no ViewModel                                    | placeholder "Next action" card |
+| `ui/settings` | MVVM-lite            | 0: ViewModel talks to the repositories directly    | health checked only on tap (debugging aid), Check   |
 | `ui/inputs`   | stateless screen     | placeholder                                        | CV, profile and portal editors arrive in Stories 2.5 and 3.3 |
 | `ui/welcome`  | stateless screen + state holder | shared `AuthViewModel`; `WelcomeState` keeps sheet, slide and animations | first screen when signed out; `navigation/` picks it from the session |
 | `ui/getstarted` | MVI | `OnboardingViewModel` over `PreferencesRepository` (`GET`/`PUT /me/preferences`); the sentence is read by `domain/preferences` | `OnboardingGate` shows Get Started to a signed-in user whose preferences are empty, otherwise the tabs. `EditPreferencesViewModel` (MVI) reuses the composer, filled with the saved sentence (`aim`), from the Job tab's empty state and Settings; a save syncs the feed; the server pushes `feed_ready` when matched, and the Job tab follows the cache |
@@ -44,7 +44,6 @@ There is no theme choice yet: the soft palette is light-only until a dark palett
 
 | Object                                                   | Scope                                 | Created by                                     |
 |----------------------------------------------------------|---------------------------------------|------------------------------------------------|
-| `HomeViewModel`                                          | Home back stack entry, which is never popped | `hiltViewModel()` in `NavGraph.kt`       |
 | `SettingsViewModel`                                      | back stack entry; cleared when popped | `hiltViewModel()` in `NavGraph.kt`             |
 | `HealthRepositoryImpl`                                   | app singleton                         | `@Singleton`                                   |
 | `OkHttpClient`, `Retrofit`, `JobFlowApi`                 | app singleton                         | `NetworkModule`                                |

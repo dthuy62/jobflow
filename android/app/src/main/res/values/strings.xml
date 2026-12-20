@@ -102,14 +102,15 @@
 
     <!-- Health -->
     <string name="health_section_system">System health</string>
-    <string name="health_section_readiness">Readiness snapshot</string>
     <string name="health_section_details">Details</string>
+    <string name="health_title_not_checked">Not checked</string>
     <string name="health_title_loading">Checking</string>
     <string name="health_title_ready">Ready</string>
     <string name="health_title_degraded">Degraded</string>
     <string name="health_title_unreachable">Unreachable</string>
     <string name="health_title_sign_in_required">Sign in required</string>
     <string name="health_title_invalid_response">Invalid response</string>
+    <string name="health_message_not_checked">Check whether the app reaches JobFlow.</string>
     <string name="health_message_loading">Checking JobFlow.</string>
     <string name="health_message_ready">JobFlow is ready.</string>
     <string name="health_message_degraded">JobFlow is having trouble right now.</string>
@@ -122,10 +123,8 @@
     <string name="health_status_unknown">unknown</string>
     <string name="health_last_checked">Last checked: %1$s</string>
     <string name="health_not_checked_yet">not yet</string>
+    <string name="health_check">Check</string>
     <string name="health_check_again">Check again</string>
-    <string name="health_dialog_title">JobFlow needs attention</string>
-    <string name="health_dialog_details">Details</string>
-    <string name="health_dialog_dismiss">Dismiss</string>
     <string name="snackbar_dismiss">Dismiss</string>
 
     <!-- Get Started. Samples and options are read by the sentence parser: keep them in words it knows. -->

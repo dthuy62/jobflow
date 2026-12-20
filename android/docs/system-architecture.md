@@ -33,7 +33,7 @@ Both share one idea: **unidirectional data flow with a single immutable state**.
 | Input           | public functions on the ViewModel     | one `onIntent(Intent)` entry point                                                                |
 | One-shot events | in state, cleared by a "shown" call   | in state, cleared by a "shown" intent; UI-started navigation never passes through the ViewModel   |
 | Pick it when    | simple screens, settings, small forms | interdependent state, async work with ordering, you want inputs logged                            |
-| Example         | `ui/settings`                         | `ui/home`                                                                                         |
+| Example         | `ui/settings`                         | `ui/feed`                                                                                         |
 
 Start with MVVM-lite. Move a screen to MVI when you would add a third boolean flag, a `SharedFlow` for events, or you
 hit ordering bugs between async calls. Never mix both in one screen. Why this split and not MVC, MVP or many flows per
@@ -52,34 +52,10 @@ with a "shown" intent.
 
 ## Checking API health
 
-Home is the reference for async work, caching and a show-once dialog.
-
-```mermaid
-sequenceDiagram
-    participant U as User
-    participant S as HomeScreen
-    participant V as HomeViewModel
-    participant R as HealthRepositoryImpl
-    participant A as JobFlowApi
-    S->>V: created (init)
-    V->>R: refresh(force = false)
-    alt fresh READY answer cached (< 3 h)
-        R-->>V: cached HealthSnapshot
-    else stale, failed, not ready or forced
-        R->>A: GET api/v1/health
-        A-->>R: HealthDto or exception
-        R->>R: Either.catch(ApiErrorMapper::map), toDomain(), checkedAt = clock
-        R-->>V: HealthSnapshot (also published on latest)
-    end
-    V-->>S: state.health, showUnhealthyDialog (once)
-    U->>S: tap Details in the dialog
-    S->>V: onIntent(DismissDialog)
-    S->>S: onOpenSettings()
-```
-
-`HealthRepositoryImpl` is an app singleton, so Home and Settings share one cache and one `latest` stream. Only a
-OK answer is reused: failures and degraded answers are checked again, so tapping Check again (or reopening the app)
-recovers at once.
+Health is a debugging aid in Settings, not a product feature: no flow depends on it, and the app never checks on its
+own. Tapping Check calls `HealthRepository.refresh()`, which asks `GET api/v1/health` every time and publishes the
+answer on `latest`. Until then the card reads "Not checked". `HealthRepositoryImpl` is an app singleton, so the last
+answer outlives the Settings screen until the process ends.
 
 ## Network
 
