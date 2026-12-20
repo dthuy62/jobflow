@@ -39,7 +39,7 @@ describe("database roles", () => {
     await owner.connect();
     const { rows } = await owner.query("select name from pgmigrations");
     await owner.end();
-    expect(rows.map((row: { name: string }) => row.name)).toEqual(["0001_users", "0002_auth", "0003_drop_linked_at", "0004_sessions", "0005_preferences", "0006_feed"]);
+    expect(rows.map((row: { name: string }) => row.name)).toEqual(["0001_users", "0002_auth", "0003_drop_linked_at", "0004_sessions", "0005_preferences", "0006_feed", "0007_notified_at"]);
   });
 
   it("the app role can read and write users", async () => {

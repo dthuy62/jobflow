@@ -93,6 +93,28 @@ export function createPgMatchStore(pool: Pick<Pool, "query" | "connect">): Match
       });
     },
 
+    async claimNewMatchAlerts() {
+      const { rows } = await pool.query<{ user_id: UserId; count: number }>(
+        `WITH due AS (
+           SELECT m.user_id,
+                  count(*) FILTER (WHERE m.matched_at > COALESCE(f.opened_at, '-infinity'))::int AS unseen,
+                  bool_or(m.matched_at > GREATEST(COALESCE(f.opened_at, '-infinity'), COALESCE(f.notified_at, '-infinity'))) AS fresh
+           FROM feed_matches m
+           JOIN jobs j ON j.id = m.job_id AND NOT j.closed
+           JOIN users u ON u.id = m.user_id AND u.deleted_at IS NULL
+           LEFT JOIN feed_state f ON f.user_id = m.user_id
+           WHERE EXISTS (SELECT 1 FROM devices d WHERE d.user_id = m.user_id)
+           GROUP BY m.user_id
+         ), claimed AS (
+           INSERT INTO feed_state (user_id, notified_at) SELECT user_id, now() FROM due WHERE fresh
+           ON CONFLICT (user_id) DO UPDATE SET notified_at = EXCLUDED.notified_at
+           RETURNING user_id
+         )
+         SELECT due.user_id, due.unseen AS count FROM due JOIN claimed USING (user_id)`
+      );
+      return rows.map(({ user_id, count }) => ({ userId: user_id, count }));
+    },
+
     async writeJobMatches(jobIds, users, rows, cap) {
       if (jobIds.length === 0) return;
       const current = JSON.stringify(users.map(({ userId, version }) => ({ user_id: userId, version })));

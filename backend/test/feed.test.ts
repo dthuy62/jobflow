@@ -648,4 +648,49 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     expect(await scanCompany({ index, store, sources: {} }, companyId, new AbortController().signal)).toMatchObject({ seen: 0 });
     expect(await open()).not.toContain("Staff Nurse off-1");
   });
+
+  it("claims new-match alerts: the unseen total, only when something arrived since the last alert, only for users with a device", async () => {
+    const midwife = (id: string, change: Partial<SourcedJob> = {}) => posting(`mw-${id}`, { title: `Midwife ${id}`, ...change });
+    const alertsFor = async (userId: UserId) => (await store.claimNewMatchAlerts()).filter((alert) => alert.userId === userId);
+    board = [midwife("1"), midwife("2"), midwife("3")];
+    await scan();
+    await matchDue();
+    const guest = await newGuest();
+    const user = userIdOf(guest);
+    const silent = await newGuest();
+    await savePreferences(guest.tokens.accessToken, { roles: ["Midwife"] });
+    await savePreferences(silent.tokens.accessToken, { roles: ["Midwife"] });
+    await matchAllPending();
+    await createPgDeviceRepository(pool).upsert(user, "phone", "alert-token", 10);
+
+    // Three unseen: one alert, then none until something new arrives.
+    expect(await alertsFor(user)).toEqual([{ userId: user, count: 3 }]);
+    expect(await alertsFor(user)).toEqual([]);
+    // No device, no alert.
+    expect(await alertsFor(userIdOf(silent))).toEqual([]);
+
+    // Two more, the first alert ignored: the next says the unseen total, as the feed's newCount does.
+    board = [midwife("1"), midwife("2"), midwife("3"), midwife("4"), midwife("5")];
+    await scan();
+    await matchDue();
+    const [alert] = await alertsFor(user);
+    expect(alert).toEqual({ userId: user, count: 5 });
+    expect((await feed(guest.tokens.accessToken)).overview?.newCount).toBe(5);
+
+    // Seen, and nothing new since: no alert, though the scan ran.
+    await feed(guest.tokens.accessToken, "?markSeen=true");
+    await scan();
+    await matchDue();
+    expect(await alertsFor(user)).toEqual([]);
+
+    // A closed job is not counted.
+    board = [midwife("1"), midwife("2"), midwife("3"), midwife("4"), midwife("6"), midwife("7")];
+    await scan();
+    await matchDue();
+    expect(await alertsFor(user)).toEqual([{ userId: user, count: 2 }]);
+    board = [midwife("1"), midwife("2"), midwife("3"), midwife("4"), midwife("6"), midwife("8")];
+    await scan();
+    await matchDue();
+    expect(await alertsFor(user)).toEqual([{ userId: user, count: 2 }]);
+  });
 });

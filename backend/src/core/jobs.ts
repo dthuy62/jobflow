@@ -37,7 +37,7 @@ export const systemHeartbeat: JobDefinition<Record<string, never>> = {
 
 const Uuid = z.uuid();
 
-/** Hourly: queues one scan per company. */
+/** Twice a day: queues one scan per company. */
 export const scanAll: JobDefinition<Record<string, never>> = { name: "jobs.scan-all", schema: z.strictObject({}) };
 
 /** Reads one company's job board into the index, marking new, edited and reopened jobs to be matched. */
@@ -68,6 +68,9 @@ export const matchUserJob: JobDefinition<{ userId: string; version: string }> = 
   schema: z.strictObject({ userId: Uuid, version: z.string().min(1).max(64) })
 };
 
+/** After each scan: alerts users with matches they have neither seen nor been told about. */
+export const notifyNewMatches: JobDefinition<Record<string, never>> = { name: "feed.notify-new-matches", schema: z.strictObject({}) };
+
 /** Sends one push to every device of a user. */
 export const pushSend: JobDefinition<{ userId: string; message: PushMessage }> = {
   name: "push.send",
@@ -75,4 +78,4 @@ export const pushSend: JobDefinition<{ userId: string; message: PushMessage }> =
 };
 
 /** Every job the system runs. The migrate step creates their queues; nothing creates a queue at run time. */
-export const ALL_JOBS: readonly JobDefinition<never>[] = [systemHeartbeat, scanAll, scanCompanyJob, matchDueJobsJob, matchPending, matchUserJob, pushSend] as JobDefinition<never>[];
+export const ALL_JOBS: readonly JobDefinition<never>[] = [systemHeartbeat, scanAll, scanCompanyJob, matchDueJobsJob, matchPending, matchUserJob, notifyNewMatches, pushSend] as JobDefinition<never>[];

@@ -9,14 +9,19 @@ import { DEV_ONLY_COMPANIES, SEED_COMPANIES } from "./adapters/sources/seed-comp
 import { loadWorkerConfig } from "./config.js";
 import { matchDueJobs, matchUser, scanCompany } from "./core/feed.js";
 import type { UserId } from "./core/identity.js";
-import { matchDueJobsJob, matchPending, matchUserJob, matchUserKey, pushSend, scanAll, scanCompanyJob, systemHeartbeat } from "./core/jobs.js";
+import { matchDueJobsJob, matchPending, matchUserJob, matchUserKey, notifyNewMatches, pushSend, scanAll, scanCompanyJob, systemHeartbeat } from "./core/jobs.js";
 import { sendPush } from "./core/push.js";
 import { createPool } from "./db/pool.js";
 import { createWorkerLogger, describeFailure, describeJobFailure } from "./logging.js";
 
 const HEARTBEAT_CRON = "* * * * *";
-/** Once an hour, off the hour, when job boards are busiest. */
-const SCAN_CRON = "17 * * * *";
+/**
+ * 06:00 and 14:00 in Vietnam (UTC+7, no daylight saving): a posting stays open for days or weeks, so twice a day is
+ * fresh enough, and it means at most two alerts a day. The morning scan is ready when people wake up.
+ */
+const SCAN_CRON = "0 23,7 * * *";
+/** 45 minutes after each scan: time for every company's scan and the minute-by-minute job matching to finish. */
+const NOTIFY_CRON = "45 23,7 * * *";
 const MATCH_PENDING_CRON = "* * * * *";
 const MATCH_DUE_JOBS_CRON = "* * * * *";
 const MATCH_PENDING_BATCH = 1000;
@@ -83,11 +88,21 @@ async function main(): Promise<void> {
         await queue.enqueue(pushSend, { userId, message: { type: "feed_ready" } }, { idempotencyKey: `feed_ready:${userId}:${version}` });
       }
     });
+    await queue.register(notifyNewMatches, async () => {
+      // Claimed before the pushes are queued: a crash in between loses one alert rather than sending it twice.
+      const alerts = await store.claimNewMatchAlerts();
+      const run = new Date().toISOString().slice(0, 13);
+      for (const { userId, count } of alerts) {
+        await queue.enqueue(pushSend, { userId, message: { type: "new_matches", count } }, { idempotencyKey: `new_matches:${userId}:${run}` });
+      }
+      logger.info({ job: notifyNewMatches.name, alerts: alerts.length }, "new-match alerts queued");
+    });
     await queue.register(pushSend, async ({ userId, message }) => {
       await sendPush({ devices, sender }, userId as UserId, message);
     });
     await queue.schedule(systemHeartbeat, HEARTBEAT_CRON, {});
     await queue.schedule(scanAll, SCAN_CRON, {});
+    await queue.schedule(notifyNewMatches, NOTIFY_CRON, {});
     await queue.schedule(matchPending, MATCH_PENDING_CRON, {});
     await queue.schedule(matchDueJobsJob, MATCH_DUE_JOBS_CRON, {});
   } catch (error) {
