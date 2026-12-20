@@ -174,11 +174,13 @@ export interface MatchStore {
    * preferences since are left to their full match. Then trims each user to the cap.
    */
   /**
-   * The users to alert after a scan, and marks them alerted: those with a device and a match on an open job that
-   * arrived after both their last alert and their last look at the feed. `count` is every unseen match on an open job,
-   * the feed's newCount, since the alert replaces the one before it.
+   * The users to alert after a scan, as of `at`: those with a device and a match on an open job that arrived after
+   * both their last alert and their last look at the feed. `count` is every unseen match on an open job, the feed's
+   * newCount, since the alert replaces the one before it. Changes nothing; `markAlerted` records the alerts.
    */
-  claimNewMatchAlerts(): Promise<{ readonly userId: UserId; readonly count: number }[]>;
+  newMatchAlerts(): Promise<{ readonly at: string; readonly alerts: { readonly userId: UserId; readonly count: number }[] }>;
+  /** Records the users as alerted up to `at`, the time `newMatchAlerts` returned. */
+  markAlerted(userIds: readonly UserId[], at: string): Promise<void>;
   writeJobMatches(
     jobIds: readonly string[],
     users: readonly { readonly userId: UserId; readonly version: string }[],

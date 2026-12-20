@@ -88,13 +88,13 @@ checked. So scan and evaluator workers normalize each value and validate against
   a `feed_ready` push says when to sync again. `ready` with no items means nothing matches.
   `overview` is on the first page only. A first page fetched with `markSeen=true` resets
   `newCount`; send it only when the feed is shown to the user. Without it (background sync, a
-  widget) nothing is marked seen.
+  widget) nothing is marked seen. A bad or foreign cursor gets 400 or an empty page: start again
+  from the first page. Write reasons from `matchReasons`; `reasons` is English for older builds.
+  `evaluation` and `trackerStatus` stay null until those features ship.
 - Push: FCM data messages, every value text, validated by `PushMessageSchema`. `feed_ready`: the
   latest preferences are matched, sync the feed, show nothing. `new_matches` with `count`: after a
   scheduled scan (06:00 and 14:00 Vietnam time), the user's unseen matches, the feed's `newCount`;
-  show one alert that replaces the previous one. Ignore a type you do not know. A bad or foreign cursor gets 400 or an
-  empty page: start again from the first page. Write reasons from `matchReasons`; `reasons` is
-  English for older builds. `evaluation` and `trackerStatus` stay null until those features ship.
+  show one alert that replaces the previous one. Ignore a type you do not know.
 - A job from `GET /jobs/{jobId}` may be closed (`closed` true); the feed leaves closed jobs out.
 - Ids and cursors are opaque strings of letters, digits, `.`, `_` and `-`, starting with a
   letter or digit. A backend that encodes a cursor must keep to this, for example with hex.

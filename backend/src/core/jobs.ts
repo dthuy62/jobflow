@@ -44,7 +44,7 @@ export const scanAll: JobDefinition<Record<string, never>> = { name: "jobs.scan-
 export const scanCompanyJob: JobDefinition<{ companyId: string }> = {
   name: "jobs.scan-company",
   schema: z.strictObject({ companyId: Uuid }),
-  // A board that is down is tried again next hour; retrying sooner only adds load on it.
+  // A board that is down is tried again at the next scan; retrying sooner only adds load on it.
   retry: { limit: 1, delaySeconds: 60, backoff: false }
 };
 
@@ -60,6 +60,14 @@ export const matchPending: JobDefinition<Record<string, never>> = { name: "feed.
  */
 export function matchUserKey(userId: string, version: string, now: Date): string {
   return `${userId}:${version}:${now.toISOString().slice(0, 13)}`;
+}
+
+/**
+ * A save's match, once per user and minute whatever the version: saving in a loop cannot fill the queue. A later save
+ * in the same minute is matched by the minute sweep, which keys by version.
+ */
+export function matchSoonKey(userId: string, now: Date): string {
+  return `${userId}:soon:${now.toISOString().slice(0, 16)}`;
 }
 
 /** Matches one user's preferences, as saved at `version`, against every open job. */

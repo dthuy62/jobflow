@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { UserId } from "./identity.js";
-import type { DeviceRepository, PushSender } from "./ports.js";
+import { matchUser, type FeedDeps } from "./feed.js";
+import type { DeviceRepository, MatchStore, PushSender } from "./ports.js";
 
 /** What the server tells a device. The FCM adapter writes it as the contract's push message. */
 export const PushMessagePayload = z.discriminatedUnion("type", [
@@ -25,4 +26,26 @@ export async function sendPush(deps: { readonly devices: DeviceRepository; reado
     }
   }
   if (failure !== undefined) throw failure;
+}
+
+/**
+ * Matches the user, then tells their devices once the version this job was queued for is matched: also on a retry
+ * after the telling failed, and when another job matched it first. A job for a version since replaced tells nothing;
+ * the newer version's job does.
+ */
+export async function matchUserAndTell(deps: FeedDeps, userId: UserId, version: string, tell: () => Promise<void>): Promise<void> {
+  await matchUser(deps, userId);
+  const saved = await deps.store.preferences(userId);
+  if (saved?.matched && saved.version === version) await tell();
+}
+
+/**
+ * Queues every due alert, then records them: a run that fails part-way is retried whole, and `queueAlert` must drop
+ * a repeat (an idempotency key). Returns how many were queued.
+ */
+export async function notifyNewMatches(store: Pick<MatchStore, "newMatchAlerts" | "markAlerted">, queueAlert: (userId: UserId, count: number) => Promise<void>): Promise<number> {
+  const { at, alerts } = await store.newMatchAlerts();
+  for (const { userId, count } of alerts) await queueAlert(userId, count);
+  await store.markAlerted(alerts.map(({ userId }) => userId), at);
+  return alerts.length;
 }

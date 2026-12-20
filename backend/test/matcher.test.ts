@@ -1,7 +1,7 @@
 import { FEED_MAX_MATCHES } from "@jobflow/contract";
 import { describe, expect, it } from "vitest";
 import { MAX_MATCHES_PER_USER } from "../src/core/feed.js";
-import { matchUserKey } from "../src/core/jobs.js";
+import { matchSoonKey, matchUserKey } from "../src/core/jobs.js";
 import { compileMatcher, seniorityOf, type MatchableJob, type MatchPreferences } from "../src/core/matcher.js";
 
 const NONE: MatchPreferences = {
@@ -36,6 +36,13 @@ describe("the stage-1 matcher", () => {
     expect(at("2026-12-15T10:05:00Z")).toBe(at("2026-12-15T10:59:00Z"));
     expect(at("2026-12-15T10:05:00Z")).not.toBe(at("2026-12-15T11:00:00Z"));
     expect(matchUserKey("u", "v1", new Date(0))).not.toBe(matchUserKey("u", "v2", new Date(0)));
+  });
+
+  it("queues at most one match a minute per user from saves, whatever the version: saving in a loop cannot fill the queue", () => {
+    expect(matchSoonKey("u", new Date("2026-12-15T10:05:01Z"))).toBe(matchSoonKey("u", new Date("2026-12-15T10:05:59Z")));
+    expect(matchSoonKey("u", new Date("2026-12-15T10:05:59Z"))).not.toBe(matchSoonKey("u", new Date("2026-12-15T10:06:00Z")));
+    expect(matchSoonKey("u", new Date(0))).not.toBe(matchSoonKey("w", new Date(0)));
+    expect(matchSoonKey("u", new Date(0))).not.toBe(matchUserKey("u", "v1", new Date(0)));
   });
 
   it("matches nothing for a user who set nothing", () => {

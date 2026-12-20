@@ -1,6 +1,7 @@
 import { FeedPageDtoSchema, GuestResponseDtoSchema, JobDtoSchema, SsoResponseDtoSchema, type PreferencesDto } from "@jobflow/contract";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { matchUserAndTell, notifyNewMatches } from "../src/core/push.js";
 import { createPgDeviceRepository } from "../src/adapters/pg-device-repository.js";
 import { createPgFeedReader } from "../src/adapters/pg-feed-reader.js";
 import { createPgJobIndex } from "../src/adapters/pg-job-index.js";
@@ -649,9 +650,17 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     expect(await open()).not.toContain("Staff Nurse off-1");
   });
 
-  it("claims new-match alerts: the unseen total, only when something arrived since the last alert, only for users with a device", async () => {
+  const notify = async () => {
+    const queued: { userId: string; count: number }[] = [];
+    await notifyNewMatches(store, async (userId, count) => {
+      queued.push({ userId, count });
+    });
+    return queued;
+  };
+
+  it("alerts new matches: the unseen total, only when something arrived since the last alert, only for users with a device", async () => {
     const midwife = (id: string, change: Partial<SourcedJob> = {}) => posting(`mw-${id}`, { title: `Midwife ${id}`, ...change });
-    const alertsFor = async (userId: UserId) => (await store.claimNewMatchAlerts()).filter((alert) => alert.userId === userId);
+    const alertsFor = async (userId: UserId) => (await notify()).filter((alert) => alert.userId === userId);
     board = [midwife("1"), midwife("2"), midwife("3")];
     await scan();
     await matchDue();
@@ -692,5 +701,49 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     await scan();
     await matchDue();
     expect(await alertsFor(user)).toEqual([{ userId: user, count: 2 }]);
+  });
+
+  it("a notify run that fails part-way alerts every due user when it is retried", async () => {
+    board = [posting("dl-1", { title: "Doula 1" })];
+    await scan();
+    await matchDue();
+    const guests = [await newGuest(), await newGuest()];
+    for (const [i, guest] of guests.entries()) {
+      await savePreferences(guest.tokens.accessToken, { roles: ["Doula"] });
+      await createPgDeviceRepository(pool).upsert(userIdOf(guest), "phone", `doula-token-${i}`, 10);
+    }
+    await matchAllPending();
+    const users = guests.map(userIdOf);
+    const queued: string[] = [];
+    let calls = 0;
+    const queueAlert = async (userId: UserId) => {
+      if (++calls === 1) throw new Error("queue down");
+      queued.push(userId);
+    };
+    await expect(notifyNewMatches(store, queueAlert)).rejects.toThrow("queue down");
+    await notifyNewMatches(store, queueAlert);
+    expect(queued.filter((userId) => users.includes(userId as UserId)).sort()).toEqual([...users].sort());
+  });
+
+  it("tells the app its feed is ready once the version the job was queued for is matched, on a retry too", async () => {
+    board = [posting("dl-2", { title: "Doula 2" })];
+    await scan();
+    await matchDue();
+    const guest = await newGuest();
+    await savePreferences(guest.tokens.accessToken, { roles: ["Doula"] });
+    const user = userIdOf(guest);
+    const saved = await store.preferences(user);
+    const told: string[] = [];
+    let calls = 0;
+    const tell = async () => {
+      if (++calls === 1) throw new Error("queue down");
+      told.push(user);
+    };
+    await expect(matchUserAndTell({ index, store }, user, saved?.version as string, tell)).rejects.toThrow("queue down");
+    await matchUserAndTell({ index, store }, user, saved?.version as string, tell);
+    expect(told).toEqual([user]);
+    // A job queued for a version since replaced tells nothing: the newer version's job does.
+    await matchUserAndTell({ index, store }, user, "2000-01-01 00:00:00+00", tell);
+    expect(told).toEqual([user]);
   });
 });

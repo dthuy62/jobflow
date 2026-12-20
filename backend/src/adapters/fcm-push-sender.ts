@@ -9,8 +9,14 @@ const SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
 const TIMEOUT_MS = 10_000;
 /** A token is renewed this long before Google says it expires. */
 const RENEW_EARLY_MS = 60_000;
-/** FCM's error codes for a token that will never work again: uninstalled, expired, or of another Firebase project. */
-const DEAD_TOKEN_CODES = new Set(["UNREGISTERED", "SENDER_ID_MISMATCH"]);
+/**
+ * The answers Firebase says mean a dead token (manage-tokens guide): UNREGISTERED, and INVALID_ARGUMENT for a payload
+ * that is valid, as ours is. Everything else, SENDER_ID_MISMATCH (a service account of another project) and a 404
+ * without UNREGISTERED included, fails every send alike: deleting on it would wipe every device.
+ */
+const DEAD_TOKEN_CODES = new Set(["UNREGISTERED", "INVALID_ARGUMENT"]);
+/** FCM's codes are upper-case words; anything else is not logged. */
+const FCM_CODE = /^[A-Z_]{1,40}$/;
 
 export const ServiceAccountSchema = z.object({
   project_id: z.string().regex(/^[a-z0-9-]{1,64}$/),
@@ -94,12 +100,12 @@ export function createFcmPushSender({
       if (response.ok) return "sent";
       if (response.status === 401) cached = undefined;
       const error = ErrorResponseSchema.safeParse(await response.json().catch(() => undefined));
-      const codes = error.success ? (error.data.error.details ?? []).map(({ errorCode }) => errorCode) : [];
-      // Our payload is validated, so INVALID_ARGUMENT can only be about the token.
-      if (response.status === 404 || codes.some((code) => code && DEAD_TOKEN_CODES.has(code)) || (response.status === 400 && error.success && error.data.error.status === "INVALID_ARGUMENT")) {
-        return "invalid-token";
-      }
-      throw new Error(`FCM answered ${response.status}`);
+      const status = error.success ? error.data.error.status : undefined;
+      const codes = error.success ? (error.data.error.details ?? []).flatMap(({ errorCode }) => (errorCode ? [errorCode] : [])) : [];
+      if (codes.some((code) => DEAD_TOKEN_CODES.has(code)) || (response.status === 400 && status === "INVALID_ARGUMENT")) return "invalid-token";
+      // `code` is what the job failure log keeps: the HTTP status and FCM's codes, never the token.
+      const code = [String(response.status), status, ...codes].filter((part): part is string => !!part && (part === String(response.status) || FCM_CODE.test(part)));
+      throw Object.assign(new Error(`FCM answered ${response.status}`), { code: [...new Set(code)].join(" ") });
     }
   };
 }

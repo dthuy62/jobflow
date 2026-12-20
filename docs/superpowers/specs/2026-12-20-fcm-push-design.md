@@ -145,8 +145,10 @@ Android `syncAndMarkSeen` call change together. No app is released, so no older
 client relies on the old default.
 
 **Match on save.** `PUT /me/preferences` enqueues `feed.match-user` for the new
-version right after the save commits, using the existing idempotency key
-(`matchUserKey`). The API gets a send-only pg-boss client: the queue adapter
+version right after the save commits, keyed by user and minute
+(`matchSoonKey`, found in review: a key with the version let one user saving
+in a loop queue a full match per save). A later save in that minute is left to
+the sweep. The API gets a send-only pg-boss client: the queue adapter
 already has a `client` role for this (no schedules, no supervision, no
 migrations), as the hosted design's "stateless API, work in a queue" intends.
 It is started and stopped with the API's pool. If the enqueue fails the save
@@ -154,17 +156,20 @@ still succeeds; the sweep picks the user up within a minute. The every-minute `f
 safety net. Measured: the worker picks the job up within 1 s and matches in
 about 1.1 s.
 
-**`feed_ready`.** When `replaceMatches` writes (the version still matched), the
-worker enqueues `push.send` with `feed_ready` for that user. A match whose
-version was replaced writes nothing and sends nothing; the newer version's match
+**`feed_ready`.** After a `feed.match-user` job, when the version it was queued
+for is the one saved and matched, the worker enqueues `push.send` with
+`feed_ready`, keyed by version: a retry after a failed enqueue still sends it,
+once. A job whose version was replaced sends nothing; the newer version's job
 sends its own.
 
 **`push.send` job.** Payload: user id and message. Loads the user's devices
 and calls `PushSender.send(token, message)` for each.
-- `UNREGISTERED` (404) or `INVALID_ARGUMENT` about the token (400): delete that
-  device row.
-- 429 and 5xx: the job fails and pg-boss retries with backoff (3 tries).
-- Other errors: logged with the type and code, no token in the log.
+- `UNREGISTERED` or `INVALID_ARGUMENT` (our payload is validated): delete that
+  device row. Nothing else deletes: `SENDER_ID_MISMATCH` (a service account of
+  another project) and a 404 without `UNREGISTERED` fail every send alike, and
+  deleting on them would wipe every device (found in review).
+- Every other answer fails the job, pg-boss retries with backoff (3 tries), and
+  the failure log carries the HTTP status and FCM's codes, never the token.
 
 Sending through the queue keeps FCM calls out of request handlers and out of the
 matching transaction.

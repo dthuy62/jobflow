@@ -8,7 +8,7 @@ import { createPgSessionRepository } from "./adapters/pg-session-repository.js";
 import { createPgUserRepository } from "./adapters/pg-user-repository.js";
 import { loadConfig } from "./config.js";
 import { createAuthService } from "./core/auth-service.js";
-import { matchUserJob, matchUserKey } from "./core/jobs.js";
+import { matchSoonKey, matchUserJob } from "./core/jobs.js";
 import { createPool } from "./db/pool.js";
 import { describeFailure } from "./logging.js";
 import { createServer } from "./server.js";
@@ -29,7 +29,7 @@ async function main(): Promise<void> {
     preferences: createPgPreferencesRepository(pool),
     feed: createPgFeedReader(pool),
     devices: createPgDeviceRepository(pool),
-    matchSoon: (userId, version) => queue.enqueue(matchUserJob, { userId, version }, { idempotencyKey: matchUserKey(userId, version, new Date()) })
+    matchSoon: (userId, version) => queue.enqueue(matchUserJob, { userId, version }, { idempotencyKey: matchSoonKey(userId, new Date()) })
   });
   // Send-only: the API queues work and never runs it; the worker does.
   const queue = await createPgBossQueue(config.databaseUrl, { logger: server.log, role: "client" });

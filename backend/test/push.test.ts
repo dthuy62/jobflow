@@ -108,18 +108,25 @@ describe("FCM HTTP v1 sender", () => {
 
   it.each([
     ["404 UNREGISTERED", 404, { error: { status: "NOT_FOUND", details: [{ errorCode: "UNREGISTERED" }] } }],
-    ["400 INVALID_ARGUMENT", 400, { error: { status: "INVALID_ARGUMENT" } }],
-    ["403 SENDER_ID_MISMATCH", 403, { error: { status: "PERMISSION_DENIED", details: [{ errorCode: "SENDER_ID_MISMATCH" }] } }]
-  ])("reports a dead token on %s", async (_name, status, body) => {
+    ["400 INVALID_ARGUMENT", 400, { error: { status: "INVALID_ARGUMENT", details: [{ errorCode: "INVALID_ARGUMENT" }] } }]
+  ])("reports a dead token on %s, the only codes Firebase says to delete on", async (_name, status, body) => {
     const { fetchImpl } = stubFetch(() => Response.json(body, { status }));
     expect(await createFcmPushSender({ serviceAccount: account, fetchImpl }).send("secret-token", { type: "feed_ready" })).toBe("invalid-token");
   });
 
-  it.each([429, 500, 503])("throws on %i so the queue retries, without the token in the error", async (status) => {
-    const { fetchImpl } = stubFetch(() => new Response("busy", { status }));
+  // A wrong project or a broken endpoint fails every send: treating it as a dead token would wipe every device.
+  it.each([
+    ["403 SENDER_ID_MISMATCH", 403, { error: { status: "PERMISSION_DENIED", details: [{ errorCode: "SENDER_ID_MISMATCH" }] } }, "403 PERMISSION_DENIED SENDER_ID_MISMATCH"],
+    ["404 without UNREGISTERED", 404, { error: { status: "NOT_FOUND" } }, "404 NOT_FOUND"],
+    ["404 that is not JSON", 404, "<html>", "404"],
+    ["403 PERMISSION_DENIED", 403, { error: { status: "PERMISSION_DENIED" } }, "403 PERMISSION_DENIED"],
+    ["429", 429, "busy", "429"],
+    ["503", 503, { error: { status: "UNAVAILABLE" } }, "503 UNAVAILABLE"]
+  ])("throws on %s, with FCM's codes and never the token, and keeps the token", async (_name, status, body, code) => {
+    const { fetchImpl } = stubFetch(() => (typeof body === "string" ? new Response(body, { status }) : Response.json(body, { status })));
     const sending = createFcmPushSender({ serviceAccount: account, fetchImpl }).send("secret-token", { type: "feed_ready" });
-    await expect(sending).rejects.toThrow(`FCM answered ${status}`);
-    await sending.catch((error: Error) => expect(error.message).not.toContain("secret-token"));
+    await expect(sending).rejects.toMatchObject({ message: `FCM answered ${status}`, code });
+    await sending.catch((error: Error) => expect(JSON.stringify({ ...error, message: error.message })).not.toContain("secret-token"));
   });
 });
 

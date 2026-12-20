@@ -7,10 +7,10 @@ import { createPgMatchStore } from "./adapters/pg-match-store.js";
 import { createJobSources } from "./adapters/sources/index.js";
 import { DEV_ONLY_COMPANIES, SEED_COMPANIES } from "./adapters/sources/seed-companies.js";
 import { loadWorkerConfig } from "./config.js";
-import { matchDueJobs, matchUser, scanCompany } from "./core/feed.js";
+import { matchDueJobs, scanCompany } from "./core/feed.js";
 import type { UserId } from "./core/identity.js";
-import { matchDueJobsJob, matchPending, matchUserJob, matchUserKey, notifyNewMatches, pushSend, scanAll, scanCompanyJob, systemHeartbeat } from "./core/jobs.js";
-import { sendPush } from "./core/push.js";
+import { matchDueJobsJob, matchPending, matchUserJob, matchUserKey, notifyNewMatches as notifyNewMatchesJob, pushSend, scanAll, scanCompanyJob, systemHeartbeat } from "./core/jobs.js";
+import { matchUserAndTell, notifyNewMatches, sendPush } from "./core/push.js";
 import { createPool } from "./db/pool.js";
 import { createWorkerLogger, describeFailure, describeJobFailure } from "./logging.js";
 
@@ -83,26 +83,24 @@ async function main(): Promise<void> {
       }
     });
     await queue.register(matchUserJob, async ({ userId, version }) => {
-      // Only a match that wrote tells the app: one for replaced preferences leaves that to the newer version's match.
-      if (await matchUser({ index, store }, userId as UserId)) {
-        await queue.enqueue(pushSend, { userId, message: { type: "feed_ready" } }, { idempotencyKey: `feed_ready:${userId}:${version}` });
-      }
+      await matchUserAndTell({ index, store }, userId as UserId, version, () =>
+        queue.enqueue(pushSend, { userId, message: { type: "feed_ready" } }, { idempotencyKey: `feed_ready:${userId}:${version}` })
+      );
     });
-    await queue.register(notifyNewMatches, async () => {
-      // Claimed before the pushes are queued: a crash in between loses one alert rather than sending it twice.
-      const alerts = await store.claimNewMatchAlerts();
+    await queue.register(notifyNewMatchesJob, async () => {
+      // Keyed by user and hour: a retried run queues no second alert for those the failed run reached.
       const run = new Date().toISOString().slice(0, 13);
-      for (const { userId, count } of alerts) {
-        await queue.enqueue(pushSend, { userId, message: { type: "new_matches", count } }, { idempotencyKey: `new_matches:${userId}:${run}` });
-      }
-      logger.info({ job: notifyNewMatches.name, alerts: alerts.length }, "new-match alerts queued");
+      const alerts = await notifyNewMatches(store, (userId, count) =>
+        queue.enqueue(pushSend, { userId, message: { type: "new_matches", count } }, { idempotencyKey: `new_matches:${userId}:${run}` })
+      );
+      logger.info({ job: notifyNewMatchesJob.name, alerts }, "new-match alerts queued");
     });
     await queue.register(pushSend, async ({ userId, message }) => {
       await sendPush({ devices, sender }, userId as UserId, message);
     });
     await queue.schedule(systemHeartbeat, HEARTBEAT_CRON, {});
     await queue.schedule(scanAll, SCAN_CRON, {});
-    await queue.schedule(notifyNewMatches, NOTIFY_CRON, {});
+    await queue.schedule(notifyNewMatchesJob, NOTIFY_CRON, {});
     await queue.schedule(matchPending, MATCH_PENDING_CRON, {});
     await queue.schedule(matchDueJobsJob, MATCH_DUE_JOBS_CRON, {});
   } catch (error) {

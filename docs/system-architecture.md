@@ -89,7 +89,7 @@ each field of the member's that is an empty list or null takes the guest's value
 
 | Route | Auth | Does |
 | --- | --- | --- |
-| `GET /feed` | Bearer | The caller's matches on open jobs, best score first, then the newest job; keyset paging with a hex cursor; `state` says whether matching has caught up with the saved preferences; the first page carries the overview and, unless `markSeen=false`, records the feed as opened |
+| `GET /feed` | Bearer | The caller's matches on open jobs, best score first, then the newest job; keyset paging with a hex cursor; `state` says whether matching has caught up with the saved preferences; the first page carries the overview and, with `markSeen=true`, records the feed as opened |
 | `GET /jobs/{jobId}` | Bearer | One job from the shared index, open or closed. Jobs are public postings, so any signed-in user may read any job |
 
 The worker fills the shared job index (`companies`, `jobs`) from the public job-board APIs of

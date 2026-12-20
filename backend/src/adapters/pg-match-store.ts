@@ -93,8 +93,8 @@ export function createPgMatchStore(pool: Pick<Pool, "query" | "connect">): Match
       });
     },
 
-    async claimNewMatchAlerts() {
-      const { rows } = await pool.query<{ user_id: UserId; count: number }>(
+    async newMatchAlerts() {
+      const { rows } = await pool.query<{ at: string; user_id: UserId | null; count: number | null }>(
         `WITH due AS (
            SELECT m.user_id,
                   count(*) FILTER (WHERE m.matched_at > COALESCE(f.opened_at, '-infinity'))::int AS unseen,
@@ -105,14 +105,20 @@ export function createPgMatchStore(pool: Pick<Pool, "query" | "connect">): Match
            LEFT JOIN feed_state f ON f.user_id = m.user_id
            WHERE EXISTS (SELECT 1 FROM devices d WHERE d.user_id = m.user_id)
            GROUP BY m.user_id
-         ), claimed AS (
-           INSERT INTO feed_state (user_id, notified_at) SELECT user_id, now() FROM due WHERE fresh
-           ON CONFLICT (user_id) DO UPDATE SET notified_at = EXCLUDED.notified_at
-           RETURNING user_id
          )
-         SELECT due.user_id, due.unseen AS count FROM due JOIN claimed USING (user_id)`
+         SELECT now()::text AS at, due.user_id, due.unseen AS count
+         FROM (SELECT 1) one LEFT JOIN due ON due.fresh`
       );
-      return rows.map(({ user_id, count }) => ({ userId: user_id, count }));
+      const at = (rows[0] as { at: string }).at;
+      return { at, alerts: rows.flatMap(({ user_id, count }) => (user_id && count ? [{ userId: user_id, count }] : [])) };
+    },
+
+    async markAlerted(userIds, at) {
+      await pool.query(
+        `INSERT INTO feed_state (user_id, notified_at) SELECT unnest($1::uuid[]), $2::timestamptz
+         ON CONFLICT (user_id) DO UPDATE SET notified_at = GREATEST(feed_state.notified_at, EXCLUDED.notified_at)`,
+        [userIds, at]
+      );
     },
 
     async writeJobMatches(jobIds, users, rows, cap) {
