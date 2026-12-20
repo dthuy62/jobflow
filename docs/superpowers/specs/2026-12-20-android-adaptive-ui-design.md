@@ -65,7 +65,7 @@ stress case.
 
 | | How | Trade-off |
 | --- | --- | --- |
-| **A (chosen)** | Keep the floating bar on compact width; from medium width show the M3 Expressive `WideNavigationRail` (collapsed at medium, expanded from extra-large if it reads well), drawn with the same glass backdrop as the bar (owner, 2026-12-20). The switch is our own branch on `windowSizeClass`. | Keeps the app's look everywhere; the glass around a stock rail is our own drawing. |
+| **A (chosen)** | Keep the floating bar on compact width; from medium width the same glass pill turned upright as a rail on the start edge (owner, 2026-12-20; the pill instead of `WideNavigationRail` confirmed by the owner after step 3). The switch is our own branch on the window width. | Keeps the app's look everywhere and one component for bar and rail; icons only, no expanded rail with labels. |
 | B | Adopt `NavigationSuiteScaffold` everywhere. | Least code, but its slot for a custom component was removed in material3-adaptive 1.4.0-alpha01, so the floating glass bar goes. |
 | C | Floating bar on every width (today). | Fails Tier 2; the bar sits far from the hand on a tablet in landscape. |
 
@@ -102,12 +102,11 @@ stress case.
 ### Navigation
 
 - Compact width (any height): the floating bar, as today.
-- Medium width and wider: `WideNavigationRail` on the start side with the same four tabs, on the same glass backdrop
+- Medium width and wider: the glass pill as a rail on the start side with the same four tabs, on the same glass backdrop
   as the floating bar (content blurred through it, `layerBackdrop`); content pads by the rail's width at the start
   instead of the bar's height at the bottom; the floating bar is not shown. Tabletop posture keeps the bar (bottom half is the hand's).
 - The tab back stack logic (`topLevelStack`, `TopLevelTab`) does not change; only the component that shows it does.
-- Built in step 3 (builder's call, waiting for the owner's OK because option A names `WideNavigationRail`): the rail
-  is the floating bar's own glass pill turned upright
+- Built in step 3, confirmed by the owner: the rail is the floating bar's own glass pill turned upright
   (`JobFlowNavigationRail`, sharing `GlassTabs` with `JobFlowBottomNavigation`), not `WideNavigationRail`, so bar and
   rail are one component with the same droplet indicator. `TabShell` picks it from the window's own width, as step 2
   does for height, so material3-adaptive is still not needed.
