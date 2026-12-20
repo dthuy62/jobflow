@@ -40,6 +40,13 @@ The same test is `POST /api/v1/dev/push` and `GET /api/v1/dev/push/{pushId}` in 
 signed-in caller's own devices only. These routes and the script exist only in development; after
 pulling a change to them, rebuild with `docker compose up -d --build api worker`.
 
+If the push is sent but the phone gets nothing, FCM is holding it: the phone's connection to
+Google has gone stale, which an emulator's does after the computer sleeps. Turn the phone's
+Wi-Fi off and on (`adb shell svc wifi disable`, then `enable`) and the held pushes arrive.
+`adb shell dumpsys activity service com.google.android.gms/.gcm.GcmService` shows that
+connection's heartbeats and each push the phone received. A push to an app that was
+force-stopped and not opened since is dropped by Android.
+
 To run the backend's tests, start only the database:
 
 ```bash

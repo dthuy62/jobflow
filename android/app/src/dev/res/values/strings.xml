@@ -12,9 +12,10 @@
     <string name="dev_push_sending">Sending…</string>
     <string name="dev_push_waiting">Queued… waiting for this phone</string>
     <string name="dev_push_received">Received on this phone</string>
+    <!-- FCM holds a push while the phone's connection to Google is stale, common on an emulator after the computer sleeps. -->
     <plurals name="dev_push_sent_not_received">
-        <item quantity="one">Sent to %d device, not received here</item>
-        <item quantity="other">Sent to %d devices, not received here</item>
+        <item quantity="one">FCM took it for %d device, not received here yet. Turn this phone\'s Wi‑Fi off and on to reconnect it to FCM</item>
+        <item quantity="other">FCM took it for %d devices, not received here yet. Turn this phone\'s Wi‑Fi off and on to reconnect it to FCM</item>
     </plurals>
     <string name="dev_push_no_device">No phone of this account is registered for push</string>
     <string name="dev_push_still_queued">Still queued on the server. Is the worker running?</string>
