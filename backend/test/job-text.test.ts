@@ -22,6 +22,17 @@ describe("tidyTitle", () => {
     expect(tidyTitle("TUYỂN DỤNG ĐIỀU DƯỠNG")).toBe("Điều dưỡng");
   });
 
+  it("keeps acronyms in a shouted Vietnamese title", () => {
+    expect(tidyTitle("KỸ SƯ AI")).toBe("Kỹ sư AI");
+    expect(tidyTitle("TRƯỞNG PHÒNG HR")).toBe("Trưởng phòng HR");
+    expect(tidyTitle("NHÂN VIÊN IT HELPDESK")).toBe("Nhân viên IT helpdesk");
+  });
+
+  it("capitalises the first letter of a shouted word that opens with a bracket or a quote", () => {
+    expect(tidyTitle("SOFTWARE ENGINEER (BACKEND)")).toBe("Software Engineer (Backend)");
+    expect(tidyTitle('"LEAD" DEVELOPER')).toBe('"Lead" Developer');
+  });
+
   it("keeps a title that is only acronyms, such as HRBP or GTM HRBP", () => {
     expect(tidyTitle("HRBP")).toBe("HRBP");
     expect(tidyTitle("GTM HRBP")).toBe("GTM HRBP");
@@ -30,6 +41,7 @@ describe("tidyTitle", () => {
 
   it("leaves a title in mixed case as it is", () => {
     expect(tidyTitle("Senior Android Engineer (iOS welcome)")).toBe("Senior Android Engineer (iOS welcome)");
+    expect(tidyTitle("iOS Developer")).toBe("iOS Developer");
   });
 
   it("drops a leading hiring word from a Vietnamese title and starts it with a capital", () => {

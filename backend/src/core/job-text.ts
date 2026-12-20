@@ -9,7 +9,7 @@ const SHORT_WORDS = new Set(["ALL", "ANY", "ARE", "BE", "CAN", "DAY", "DO", "GET
 function calm(word: string, first: boolean): string {
   const letters = word.replace(/[^\p{L}]/gu, "");
   if (!letters || /[\d_]/u.test(word)) return word;
-  const capital = word.charAt(0) + word.slice(1).toLocaleLowerCase("en");
+  const capital = capitalise(word.toLocaleLowerCase("en"));
   if (MINOR.has(letters)) return first ? capital : word.toLocaleLowerCase("en");
   if (SHORT_WORDS.has(letters)) return capital;
   return letters.length <= 3 || !/[AEIOUY]/u.test(letters) ? word : capital;
@@ -17,6 +17,18 @@ function calm(word: string, first: boolean): string {
 
 /** A letter with a Vietnamese mark (or đ): such a title is written as a sentence, as Vietnamese titles are. */
 const isVietnamese = (text: string) => /[đĐ]|\p{M}/u.test(text.normalize("NFD"));
+/** Acronyms with a vowel that Vietnamese titles carry. Every Vietnamese word has a vowel, so a vowel-less word is one too. */
+const ACRONYMS = new Set(["AI", "API", "AWS", "BA", "BIM", "CAD", "CEO", "CFO", "CIO", "CMO", "COO", "CTO", "ERP", "IOS", "IOT", "IT", "KOC", "KOL", "PO", "QA", "SAP", "SEO", "SEM", "UI", "UX"]);
+
+/** One word of a shouted Vietnamese title, written as part of a sentence: lower case unless it is an acronym. */
+function lowerVietnamese(word: string): string {
+  const letters = word.replace(/[^\p{L}]/gu, "");
+  const acronym = !isVietnamese(word) && (ACRONYMS.has(letters) || (letters !== "" && !/[AEIOUY]/u.test(letters)));
+  return acronym ? word : word.toLocaleLowerCase("vi");
+}
+
+/** Upper-cases the first letter, which follows a bracket or a quote in "(BACKEND)". */
+const capitalise = (text: string) => text.replace(/\p{L}/u, (letter) => letter.toLocaleUpperCase("vi"));
 
 /**
  * Boards write titles their own way: in capitals, or as a lower-case link slug that opens with "tuyen dung". The feed
@@ -26,7 +38,7 @@ export function tidyTitle(title: string): string {
   let tidy = title.trim();
   // A title with no lower-case letter and at least one long word is shouted; one of only short words is acronyms.
   if (!/\p{Ll}/u.test(tidy) && isVietnamese(tidy)) {
-    tidy = tidy.toLocaleLowerCase("vi");
+    tidy = tidy.split(/(\s+)/).map(lowerVietnamese).join("");
   } else if (!/\p{Ll}/u.test(tidy) && /\p{Lu}{4,}/u.test(tidy) && tidy.split(/\s+/).some((word) => word.length > 4)) {
     tidy = tidy
       .split(/(\s+)/)
@@ -34,7 +46,8 @@ export function tidyTitle(title: string): string {
       .join("");
   }
   tidy = tidy.replace(HIRING_PREFIX, "");
-  return tidy.charAt(0).toLocaleUpperCase("vi") + tidy.slice(1);
+  // The title starts with a capital, unless its first word is a brand cased on purpose: "iOS", "eBay".
+  return /^\S*\p{Ll}\p{Lu}/u.test(tidy) ? tidy : capitalise(tidy);
 }
 
 /** "Da Nang, Da Nang, Vietnam" names the city twice, once as its province: the repeat goes. */
