@@ -23,7 +23,8 @@ import me.dthuy.jobflow.ui.theme.JobFlowTone
  */
 @Composable
 fun HealthGroup(health: HealthUiState, onCheckAgain: () -> Unit, modifier: Modifier = Modifier) {
-    val checked = health.kind != HealthUiKind.NOT_CHECKED
+    // A finished check, not one in flight: details and "Check again" appear only once there is a result.
+    val checked = health.checkedAtLabel != null
     Column(modifier) {
         JobFlowListItem(position = JobFlowListPosition.First) {
             Column(Modifier.weight(1f)) {

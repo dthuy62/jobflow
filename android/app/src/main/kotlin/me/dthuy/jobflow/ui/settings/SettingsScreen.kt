@@ -1,6 +1,7 @@
 package me.dthuy.jobflow.ui.settings
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
@@ -29,7 +30,9 @@ import me.dthuy.jobflow.ui.auth.requestGoogleIdToken
 import me.dthuy.jobflow.ui.components.JobFlowListItem
 import me.dthuy.jobflow.ui.components.JobFlowListPosition
 import me.dthuy.jobflow.ui.components.JobFlowScaffold
+import me.dthuy.jobflow.ui.components.JobFlowSectionHeader
 import me.dthuy.jobflow.ui.health.HealthGroup
+import me.dthuy.jobflow.ui.theme.Spacing
 
 @Composable
 fun SettingsScreen(
@@ -87,6 +90,10 @@ fun SettingsContent(
             onSignIn = { if (auth.kind == AuthKind.GUEST) confirmingMerge = true else signIn() },
             onContinueAsGuest = { onAuthIntent(AuthIntent.ContinueAsGuest) },
             onSignOut = { onAuthIntent(AuthIntent.SignOut) },
+        )
+        JobFlowSectionHeader(
+            text = stringResource(R.string.settings_preferences_section),
+            modifier = Modifier.padding(start = Spacing.xs, top = Spacing.sm),
         )
         // One tappable row instead of a card holding a full-width button.
         JobFlowListItem(position = JobFlowListPosition.Only, onClick = onEditPreferences) {

@@ -213,6 +213,7 @@
     <string name="feed_empty_title">No matching jobs yet</string>
     <string name="feed_empty_body">Nothing fits what you asked for right now. Loosen a filter, such as place or salary, to see more.</string>
     <string name="feed_edit_preferences">Edit what you want</string>
+    <string name="settings_preferences_section">What you want</string>
     <string name="edit_preferences_close">Close</string>
     <string name="feed_retry">Try again</string>
     <string name="feed_sign_in">Sign in</string>
