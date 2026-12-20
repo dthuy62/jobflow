@@ -5,8 +5,8 @@ enum class PartKind { ROLE, LEVEL, PLACE, MODE, SALARY, EXCLUDE }
 
 /**
  * One understood part: [start] inclusive and [end] exclusive in the sentence as typed. [value] is what it stands for:
- * the canonical place ("Quận 7" is "TP. Hồ Chí Minh"), the contract's seniority or work mode, otherwise the text.
- * A [guessed] role holds no word the lexicon knows.
+ * the canonical place ("Quận 7" is "TP. Hồ Chí Minh", "Thủ Dầu Một" is the former "Bình Dương"), the contract's
+ * seniority or work mode, otherwise the text. A [guessed] role holds no word the lexicon knows.
  */
 data class SentencePart(
     val kind: PartKind,
@@ -55,7 +55,9 @@ object SentenceParser {
             add(PartKind.LEVEL, LEVELS)
             add(PartKind.MODE, MODES)
             add(PartKind.PLACE, COUNTRIES)
-            add(PartKind.PLACE, PROVINCES.mapValues { (name, aliases) -> aliases + prefixed(name) })
+            (PROVINCES + FORMER_PROVINCES).forEach { (name, aliases) ->
+                (aliases + name + prefixed(name)).forEach { put(it, Meaning(PartKind.PLACE, name)) }
+            }
         },
     )
 

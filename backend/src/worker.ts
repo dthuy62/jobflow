@@ -1,18 +1,27 @@
+import { createFcmPushSender, readServiceAccount } from "./adapters/fcm-push-sender.js";
+import { createLogPushSender } from "./adapters/log-push-sender.js";
 import { createPgBossQueue } from "./adapters/pg-boss-queue.js";
+import { createPgDeviceRepository } from "./adapters/pg-device-repository.js";
 import { createPgJobIndex } from "./adapters/pg-job-index.js";
 import { createPgMatchStore } from "./adapters/pg-match-store.js";
 import { createJobSources } from "./adapters/sources/index.js";
-import { SEED_COMPANIES } from "./adapters/sources/seed-companies.js";
+import { DEV_ONLY_COMPANIES, SEED_COMPANIES } from "./adapters/sources/seed-companies.js";
 import { loadWorkerConfig } from "./config.js";
-import { matchDueJobs, matchUser, scanCompany } from "./core/feed.js";
+import { matchDueJobs, scanCompany } from "./core/feed.js";
 import type { UserId } from "./core/identity.js";
-import { matchDueJobsJob, matchPending, matchUserJob, matchUserKey, scanAll, scanCompanyJob, systemHeartbeat } from "./core/jobs.js";
+import { matchDueJobsJob, matchPending, matchUserJob, matchUserKey, notifyNewMatches as notifyNewMatchesJob, pushSend, scanAll, scanCompanyJob, systemHeartbeat } from "./core/jobs.js";
+import { matchUserAndTell, notifyNewMatches, sendPush } from "./core/push.js";
 import { createPool } from "./db/pool.js";
 import { createWorkerLogger, describeFailure, describeJobFailure } from "./logging.js";
 
 const HEARTBEAT_CRON = "* * * * *";
-/** Once an hour, off the hour, when job boards are busiest. */
-const SCAN_CRON = "17 * * * *";
+/**
+ * 06:00 and 14:00 in Vietnam (UTC+7, no daylight saving): a posting stays open for days or weeks, so twice a day is
+ * fresh enough, and it means at most two alerts a day. The morning scan is ready when people wake up.
+ */
+const SCAN_CRON = "0 23,7 * * *";
+/** 45 minutes after each scan: time for every company's scan and the minute-by-minute job matching to finish. */
+const NOTIFY_CRON = "45 23,7 * * *";
 const MATCH_PENDING_CRON = "* * * * *";
 const MATCH_DUE_JOBS_CRON = "* * * * *";
 const MATCH_PENDING_BATCH = 1000;
@@ -24,7 +33,10 @@ async function main(): Promise<void> {
   const queue = await createPgBossQueue(config.databaseUrl, { logger, role: "worker" });
   const index = createPgJobIndex(pool);
   const store = createPgMatchStore(pool);
-  const sources = createJobSources();
+  const devOnly = config.env !== "production";
+  const sources = createJobSources({ devOnly });
+  const devices = createPgDeviceRepository(pool);
+  const sender = config.fcmServiceAccountFile ? createFcmPushSender({ serviceAccount: readServiceAccount(config.fcmServiceAccountFile) }) : createLogPushSender(logger);
 
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, () => {
@@ -36,7 +48,7 @@ async function main(): Promise<void> {
   }
 
   try {
-    await index.addCompanies(SEED_COMPANIES);
+    await index.addCompanies(devOnly ? [...SEED_COMPANIES, ...DEV_ONLY_COMPANIES] : SEED_COMPANIES);
     // Before any matching: change markers a restore from a dump carried over would otherwise hide jobs from full matches.
     await index.forgetRestoredChanges();
     await queue.register(systemHeartbeat, async () => {
@@ -71,10 +83,24 @@ async function main(): Promise<void> {
       }
     });
     await queue.register(matchUserJob, async ({ userId }) => {
-      await matchUser({ index, store }, userId as UserId);
+      await matchUserAndTell({ index, store }, userId as UserId, (version) =>
+        queue.enqueue(pushSend, { userId, message: { type: "feed_ready" } }, { idempotencyKey: `feed_ready:${userId}:${version}` })
+      );
+    });
+    await queue.register(notifyNewMatchesJob, async () => {
+      // Keyed by user and hour: a retried run queues no second alert for those the failed run reached.
+      const run = new Date().toISOString().slice(0, 13);
+      const alerts = await notifyNewMatches(store, (userId, count) =>
+        queue.enqueue(pushSend, { userId, message: { type: "new_matches", count } }, { idempotencyKey: `new_matches:${userId}:${run}` })
+      );
+      logger.info({ job: notifyNewMatchesJob.name, alerts }, "new-match alerts queued");
+    });
+    await queue.register(pushSend, async ({ userId, message }) => {
+      await sendPush({ devices, sender }, userId as UserId, message);
     });
     await queue.schedule(systemHeartbeat, HEARTBEAT_CRON, {});
     await queue.schedule(scanAll, SCAN_CRON, {});
+    await queue.schedule(notifyNewMatchesJob, NOTIFY_CRON, {});
     await queue.schedule(matchPending, MATCH_PENDING_CRON, {});
     await queue.schedule(matchDueJobsJob, MATCH_DUE_JOBS_CRON, {});
   } catch (error) {

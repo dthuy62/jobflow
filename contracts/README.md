@@ -83,13 +83,18 @@ checked. So scan and evaluator workers normalize each value and validate against
   `guestMerged` false with a 200 means no data moved, and the sign-in still worked.
 - A merged guest's tokens get 401 like any revoked session.
 - Lists are `{ "items", "nextCursor" }`. `nextCursor` is opaque and null on the last page.
-- The feed: `state` `matching` means the server has not matched the latest preferences yet (it
-  takes up to about a minute after a save or a sign-in merge): show the items there are and ask
-  again shortly. `ready` with no items means nothing matches. `overview` is on the first page
-  only, and fetching the first page resets `newCount`, unless the fetch sends `markSeen=false` (for
-  background sync). A bad or foreign cursor gets 400 or an
-  empty page: start again from the first page. Write reasons from `matchReasons`; `reasons` is
-  English for older builds. `evaluation` and `trackerStatus` stay null until those features ship.
+- The feed: `state` `matching` means the server has not matched the latest preferences yet (a
+  few seconds after a save, up to about a minute after a sign-in merge): show the items there are;
+  a `feed_ready` push says when to sync again. `ready` with no items means nothing matches.
+  `overview` is on the first page only. A first page fetched with `markSeen=true` resets
+  `newCount`; send it only when the feed is shown to the user. Without it (background sync, a
+  widget) nothing is marked seen. A bad or foreign cursor gets 400 or an empty page: start again
+  from the first page. Write reasons from `matchReasons`; `reasons` is English for older builds.
+  `evaluation` and `trackerStatus` stay null until those features ship.
+- Push: FCM data messages, every value text, validated by `PushMessageSchema`. `feed_ready`: the
+  latest preferences are matched, sync the feed, show nothing. `new_matches` with `count`: after a
+  scheduled scan (06:00 and 14:00 Vietnam time), the user's unseen matches, the feed's `newCount`;
+  show one alert that replaces the previous one. Ignore a type you do not know.
 - A job from `GET /jobs/{jobId}` may be closed (`closed` true); the feed leaves closed jobs out.
 - Ids and cursors are opaque strings of letters, digits, `.`, `_` and `-`, starting with a
   letter or digit. A backend that encodes a cursor must keep to this, for example with hex.

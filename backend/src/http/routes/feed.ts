@@ -14,7 +14,7 @@ const FeedQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(MAX_LIMIT).default(DEFAULT_LIMIT),
   markSeen: z
     .enum(["true", "false"])
-    .default("true")
+    .default("false")
     .transform((value) => value === "true")
 });
 const JobParamsSchema = z.strictObject({ jobId: OpaqueIdSchema });

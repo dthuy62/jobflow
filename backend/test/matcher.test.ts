@@ -1,7 +1,7 @@
 import { FEED_MAX_MATCHES } from "@jobflow/contract";
 import { describe, expect, it } from "vitest";
 import { MAX_MATCHES_PER_USER } from "../src/core/feed.js";
-import { matchUserKey } from "../src/core/jobs.js";
+import { matchSoonKey, matchUserKey } from "../src/core/jobs.js";
 import { compileMatcher, seniorityOf, type MatchableJob, type MatchPreferences } from "../src/core/matcher.js";
 
 const NONE: MatchPreferences = {
@@ -36,6 +36,13 @@ describe("the stage-1 matcher", () => {
     expect(at("2026-12-15T10:05:00Z")).toBe(at("2026-12-15T10:59:00Z"));
     expect(at("2026-12-15T10:05:00Z")).not.toBe(at("2026-12-15T11:00:00Z"));
     expect(matchUserKey("u", "v1", new Date(0))).not.toBe(matchUserKey("u", "v2", new Date(0)));
+  });
+
+  it("queues at most one match a minute per user from saves, whatever the version: saving in a loop cannot fill the queue", () => {
+    expect(matchSoonKey("u", new Date("2026-12-15T10:05:01Z"))).toBe(matchSoonKey("u", new Date("2026-12-15T10:05:59Z")));
+    expect(matchSoonKey("u", new Date("2026-12-15T10:05:59Z"))).not.toBe(matchSoonKey("u", new Date("2026-12-15T10:06:00Z")));
+    expect(matchSoonKey("u", new Date(0))).not.toBe(matchSoonKey("w", new Date(0)));
+    expect(matchSoonKey("u", new Date(0))).not.toBe(matchUserKey("u", "v1", new Date(0)));
   });
 
   it("matches nothing for a user who set nothing", () => {
@@ -128,5 +135,75 @@ describe("the stage-1 matcher", () => {
     expect(match(all)?.reasons.map(({ code }) => code)).toEqual(["role", "remote", "location", "country", "salary"]);
     // Six weights; salary unknown loses half of one.
     expect(match(all, { salary: null })?.score).toBe(92);
+  });
+});
+
+describe("the stage-1 matcher in Vietnamese", () => {
+  it("ignores marks and case, both ways", () => {
+    expect(match({ roles: ["Điều dưỡng"] }, { title: "DIEU DUONG KHOA NHI" })?.score).toBe(100);
+    expect(match({ roles: ["dieu duong"] }, { title: "Điều dưỡng khoa Nhi" })?.score).toBe(100);
+    expect(match({ roles: ["Nurse"], keywordsExclude: ["ca đêm"] }, { descriptionText: "Làm CA ĐÊM" })).toBeNull();
+    expect(match({ roles: ["Nurse"], keywordsInclude: ["hoà nhập"] }, { descriptionText: "môi trường hòa nhập" })?.reasons).toContainEqual({
+      code: "keyword",
+      values: ["hoà nhập"]
+    });
+  });
+
+  it("reads a role as its family of titles, in either language", () => {
+    for (const title of ["Senior Android Developer", "Lập trình viên Android", "Android Engineer (Kotlin)"]) {
+      expect(match({ roles: ["Android engineer"] }, { title })?.score).toBe(100);
+    }
+    expect(match({ roles: ["Android engineer"] }, { title: "iOS Developer" })).toBeNull();
+    for (const title of ["QA Engineer", "Senior SDET", "Nhân viên kiểm thử phần mềm"]) {
+      expect(match({ roles: ["tester"] }, { title })?.reasons).toEqual([{ code: "role", values: ["tester"] }]);
+    }
+    // QA or QC alone is as often a factory's quality control.
+    for (const title of ["QA/QC Manager", "Kỹ thuật viên kiểm soát chất lượng QC", "Lễ tân kiêm thủ quỹ"]) {
+      expect(match({ roles: ["tester"] }, { title })).toBeNull();
+    }
+    expect(match({ roles: ["Kế toán"] }, { title: "Senior Accountant" })?.score).toBe(100);
+    // "dev" is a whole word: DevOps is not a developer title.
+    expect(match({ roles: ["Java developer"] }, { title: "Java DevOps Specialist" })).toBeNull();
+  });
+
+  it("finds a city by any of its names", () => {
+    for (const location of ["Ho Chi Minh City, Vietnam", "HCMC", "TP.HCM", "Saigon", "Thành phố Hồ Chí Minh"]) {
+      expect(match({ roles: ["Nurse"], locations: ["TP. Hồ Chí Minh"] }, { location })?.reasons).toContainEqual({ code: "location", values: ["TP. Hồ Chí Minh"] });
+    }
+    expect(match({ roles: ["Nurse"], locations: ["Hà Nội"] }, { location: "Hanoi" })?.score).toBe(100);
+    // Typed with "City" or the country, a place is still its province.
+    expect(match({ roles: ["Nurse"], locations: ["Ho Chi Minh City"] }, { location: "Hồ Chí Minh" })?.score).toBe(100);
+    expect(match({ roles: ["Nurse"], locations: ["Hà Nội, Việt Nam"] }, { location: "Hanoi" })?.score).toBe(100);
+    // Elsewhere, "City" is part of the name: Mexico City is not all of Mexico.
+    expect(match({ roles: ["Nurse"], locations: ["Mexico City"] }, { location: "Guadalajara, Mexico" })).toBeNull();
+    // The country and "Province" are never part of a name; "City" is not either, in a place said to be in Vietnam.
+    expect(match({ roles: ["Nurse"], locations: ["Thu Duc City, Việt Nam"] }, { location: "Thủ Đức, Hồ Chí Minh" })?.score).toBe(100);
+    expect(match({ roles: ["Nurse"], locations: ["Bangkok Province"] }, { location: "Bangkok, Thailand" })?.score).toBe(100);
+    expect(match({ roles: ["Nurse"], locations: ["Hội An, Việt Nam"] }, { location: "Hoi An, Quang Nam" })?.score).toBe(100);
+    expect(match({ roles: ["Nurse"], locations: ["Đà Nẵng"] }, { location: "Danang" })?.score).toBe(100);
+    expect(match({ roles: ["Nurse"], locations: ["Hà Nội"] }, { location: "Ho Chi Minh City" })).toBeNull();
+  });
+
+  it("reads the provinces merged in July 2025", () => {
+    // A former province finds itself and the province it is now part of, not the other provinces merged with it.
+    expect(match({ roles: ["Nurse"], locations: ["Bình Dương"] }, { location: "Thu Dau Mot, Binh Duong" })?.score).toBe(100);
+    expect(match({ roles: ["Nurse"], locations: ["Bình Dương"] }, { location: "Ho Chi Minh City" })?.score).toBe(100);
+    expect(match({ roles: ["Nurse"], locations: ["Bình Dương"] }, { location: "Vung Tau" })).toBeNull();
+    // The current province finds every province merged into it.
+    expect(match({ roles: ["Nurse"], locations: ["Hồ Chí Minh"] }, { location: "Bình Dương" })?.score).toBe(100);
+    // Anything else is the phrase the user typed.
+    expect(match({ roles: ["Nurse"], locations: ["Singapore"] }, { location: "Singapore" })?.score).toBe(100);
+  });
+
+  it("folds marks on Latin letters only, so other scripts stay exact", () => {
+    expect(match({ keywordsInclude: ["ガス"] }, { title: "カス 担当" })).toBeNull();
+    expect(match({ keywordsInclude: ["ガス"] }, { title: "ガス 担当" })?.score).toBe(100);
+  });
+
+  it("reads Vietnamese seniority words", () => {
+    expect(seniorityOf("Giám đốc kinh doanh")).toBe("executive");
+    expect(seniorityOf("Trưởng nhóm kỹ thuật")).toBe("lead");
+    expect(seniorityOf("Fresher Java Developer")).toBe("junior");
+    expect(seniorityOf("Thực tập sinh Marketing")).toBe("intern");
   });
 });

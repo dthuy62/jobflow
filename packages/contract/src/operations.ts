@@ -274,15 +274,15 @@ export const operations: readonly Operation[] = [
     method: "GET",
     path: "/api/v1/feed",
     operationId: "getFeed",
-    summary: `Jobs from the shared index that match the user's preferences, best match first, then the newest job, and why. Closed jobs are left out. At most ${FEED_MAX_MATCHES} matches are kept per user. The first page (no cursor) carries the overview and, unless markSeen is false, records that the feed was opened, which resets newCount. While state is matching, the matcher has not caught up with the latest preferences: show what there is and ask again shortly.`,
+    summary: `Jobs from the shared index that match the user's preferences, best match first, then the newest job, and why. Closed jobs are left out. At most ${FEED_MAX_MATCHES} matches are kept per user. The first page (no cursor) carries the overview and, with markSeen=true, records that the user has seen the feed, which resets newCount. While state is matching, the matcher has not caught up with the latest preferences: show what there is and ask again shortly.`,
     phase: 2,
     query: [
       ...paging,
       {
         name: "markSeen",
         description:
-          "false for a background fetch: the first page still carries the overview, with newCount counted since the last fetch that marked the feed seen, but this fetch does not reset it.",
-        schema: { type: "boolean", default: true }
+          "true only when the feed is shown to the user: the first page then records that it was seen and resets newCount. Any other fetch, such as a background sync, leaves it out and does not reset it; the overview still counts since the last fetch that marked the feed seen.",
+        schema: { type: "boolean", default: false }
       }
     ],
     responses: {

@@ -4,7 +4,13 @@
  * here: boards that answered 404 on 2026-12-15 are left out. The worker adds new entries at start;
  * removing one here does not remove it from the index.
  */
-export const SEED_COMPANIES: readonly { readonly source: "greenhouse" | "lever" | "ashby"; readonly slug: string; readonly name: string }[] = [
+export interface SeedCompany {
+  readonly source: "greenhouse" | "lever" | "ashby" | "smartrecruiters" | "vietnamworks";
+  readonly slug: string;
+  readonly name: string;
+}
+
+export const SEED_COMPANIES: readonly SeedCompany[] = [
   { source: "ashby", slug: "1password", name: "1Password" },
   { source: "ashby", slug: "addi", name: "Addi" },
   { source: "ashby", slug: "AlephAlpha", name: "Aleph Alpha" },
@@ -102,5 +108,44 @@ export const SEED_COMPANIES: readonly { readonly source: "greenhouse" | "lever" 
   { source: "lever", slug: "sophos", name: "Sophos" },
   { source: "lever", slug: "spotify", name: "Spotify" },
   { source: "lever", slug: "tinybird", name: "Tinybird" },
-  { source: "lever", slug: "yuno", name: "Yuno" }
+  { source: "lever", slug: "yuno", name: "Yuno" },
+  // Employers with jobs in Vietnam, checked on 2026-12-19. A SmartRecruiters slug names the country after a colon.
+  ...(
+    [
+      ["BoschGroup", "Bosch"],
+      ["AccorHotel", "Accor"],
+      ["SGS", "SGS"],
+      ["QIMA", "QIMA"],
+      ["AveryDennison", "Avery Dennison"],
+      ["Endava", "Endava"],
+      ["NielsenIQ", "NielsenIQ"],
+      ["SmartOSC", "SmartOSC"],
+      ["kmstechnology1", "KMS Technology"],
+      ["NVMGROUP", "NVM Group"],
+      ["RAKUNA1", "Rakuna"],
+      ["Ubisoft2", "Ubisoft"],
+      ["Optimizely", "Optimizely"]
+    ] as const
+  ).map(([slug, name]): SeedCompany => ({ source: "smartrecruiters", slug: `${slug}:vn`, name })),
+  { source: "greenhouse", slug: "opswat", name: "OPSWAT" },
+  { source: "greenhouse", slug: "axon", name: "Axon" },
+  { source: "greenhouse", slug: "avepoint", name: "AvePoint" },
+  { source: "greenhouse", slug: "wppmedia", name: "WPP Media" },
+  { source: "greenhouse", slug: "agoda", name: "Agoda" },
+  { source: "greenhouse", slug: "binance", name: "Binance" },
+  { source: "greenhouse", slug: "navervietnam", name: "NAVER Vietnam" },
+  { source: "lever", slug: "amanotes", name: "Amanotes" },
+  { source: "lever", slug: "cargo-partner", name: "cargo-partner" },
+  { source: "lever", slug: "keyloop", name: "Keyloop" },
+  { source: "lever", slug: "insiderone", name: "Insider One" },
+  { source: "lever", slug: "gradion", name: "Gradion" },
+  { source: "lever", slug: "ataccama", name: "Ataccama" },
+  { source: "ashby", slug: "SearchApi", name: "SearchApi" },
+  { source: "ashby", slug: "The-Flex", name: "The Flex" },
+  { source: "ashby", slug: "airwallex", name: "Airwallex" },
+  { source: "ashby", slug: "skymavis", name: "Sky Mavis" },
+  { source: "ashby", slug: "thoughtworks", name: "Thoughtworks" }
 ];
+
+/** Sources whose terms were not checked for reuse: scanned outside production only (owner, 2026-12-19). */
+export const DEV_ONLY_COMPANIES: readonly SeedCompany[] = [{ source: "vietnamworks", slug: "jobs", name: "VietnamWorks" }];

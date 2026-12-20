@@ -9,4 +9,5 @@ export * from "./identity.js";
 export * from "./jobs.js";
 export * from "./operations.js";
 export * from "./preferences.js";
+export * from "./push.js";
 export * from "./tracker.js";
