@@ -30,6 +30,7 @@ class WelcomeContentTest {
     private val newInstall = AuthState(kind = AuthKind.SIGNED_OUT, canSignIn = true, canContinueAsGuest = true)
     private var googleTaps = 0
     private var guestTaps = 0
+    private var errorsShown = 0
 
     private fun text(id: Int) = context.getString(id)
 
@@ -39,6 +40,7 @@ class WelcomeContentTest {
                 state = state,
                 onSignInWithGoogle = { googleTaps++ },
                 onContinueAsGuest = { guestTaps++ },
+                onErrorShown = { errorsShown++ },
                 welcome = rememberWelcomeState(autoAdvance = false),
             )
         }
@@ -100,11 +102,20 @@ class WelcomeContentTest {
     }
 
     @Test
-    fun `a failed sign-in shows its message in the sheet`() {
+    fun `a failed sign-in shows its message and number in a snackbar`() {
         show(newInstall.copy(error = AuthError.Network.toUiError()))
 
-        compose.onNodeWithText(text(R.string.welcome_open)).performClick()
+        val shown = context.getString(R.string.error_with_code, text(R.string.error_auth_network), 10001)
+        compose.onNodeWithText(shown).assertExists()
+    }
 
-        compose.onNodeWithText(text(R.string.error_auth_network)).assertExists()
+    @Test
+    fun `dismissing the snackbar tells the screen the error was shown`() {
+        show(newInstall.copy(error = AuthError.Network.toUiError()))
+
+        compose.onNodeWithContentDescription(text(R.string.snackbar_dismiss)).performClick()
+        compose.waitForIdle()
+
+        assertEquals(1, errorsShown)
     }
 }

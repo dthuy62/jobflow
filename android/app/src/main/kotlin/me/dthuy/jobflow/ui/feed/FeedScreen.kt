@@ -40,6 +40,7 @@ import me.dthuy.jobflow.R
 import me.dthuy.jobflow.ui.components.JobFlowLazyScaffold
 import me.dthuy.jobflow.ui.components.JobFlowListPosition
 import me.dthuy.jobflow.ui.components.JobFlowSectionHeader
+import me.dthuy.jobflow.ui.components.errorText
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import me.dthuy.jobflow.ui.theme.Spacing
 
@@ -129,7 +130,7 @@ fun FeedContent(
             is FeedUiState.Failed -> item(key = FeedItemType.Message, contentType = FeedItemType.Message) {
                 FeedMessage(
                     title = stringResource(R.string.feed_error_title),
-                    body = stringResource(state.error.message),
+                    body = errorText(state.error.message, state.error.code),
                     action = state.error.wayOut?.let { stringResource(it.label) },
                     onAction = { state.error.wayOut?.let { onIntent(it.intent) } },
                 )
@@ -170,7 +171,7 @@ private fun LazyListScope.content(
     state.banner?.let { banner ->
         item(key = FeedItemType.Banner, contentType = FeedItemType.Banner) {
             RetryRow(
-                message = stringResource(banner.message),
+                message = errorText(banner.message, banner.code),
                 action = banner.wayOut?.let { stringResource(it.label) },
                 onAction = { banner.wayOut?.let { onIntent(it.intent) } },
                 modifier = Modifier.padding(bottom = Spacing.sm),

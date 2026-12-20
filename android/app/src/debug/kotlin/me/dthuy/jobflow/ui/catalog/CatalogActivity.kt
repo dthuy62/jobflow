@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,6 +34,7 @@ import me.dthuy.jobflow.ui.components.JobFlowButtonSize
 import me.dthuy.jobflow.ui.components.JobFlowCard
 import me.dthuy.jobflow.ui.components.JobFlowDetailRow
 import me.dthuy.jobflow.ui.components.JobFlowSectionHeader
+import me.dthuy.jobflow.ui.components.JobFlowSnackbar
 import me.dthuy.jobflow.ui.components.JobFlowStatusTag
 import me.dthuy.jobflow.ui.components.JobFlowTonalButton
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
@@ -66,6 +68,7 @@ internal fun CatalogScreen() {
         item(key = "type") { TypeSection() }
         item(key = "buttons") { ButtonsSection() }
         item(key = "surfaces") { SurfacesSection() }
+        item(key = "snackbars") { SnackbarsSection() }
     }
 }
 
@@ -163,6 +166,15 @@ private fun SurfacesSection() {
             JobFlowDetailRow("Máy chủ", "kết nối được")
             JobFlowDetailRow("Cơ sở dữ liệu", "ok")
         }
+    }
+}
+
+@Composable
+private fun SnackbarsSection() {
+    CatalogSection("5 · Snackbar") {
+        JobFlowSnackbar("Đã lưu vào Đang ứng tuyển", actionLabel = "Hoàn tác")
+        JobFlowSnackbar("Không có kết nối mạng.", icon = Icons.Default.Warning, onDismiss = {})
+        JobFlowSnackbar("Đã cập nhật hồ sơ")
     }
 }
 

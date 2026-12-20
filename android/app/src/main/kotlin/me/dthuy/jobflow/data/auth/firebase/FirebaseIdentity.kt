@@ -16,6 +16,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 import me.dthuy.jobflow.core.common.Either
+import me.dthuy.jobflow.core.common.ErrorCode
 import me.dthuy.jobflow.core.common.catch
 import me.dthuy.jobflow.core.common.getOrNull
 import me.dthuy.jobflow.core.common.unexpected
@@ -68,13 +69,17 @@ fun Throwable.toAuthError(): AuthError = when (this) {
     is FirebaseNetworkException -> AuthError.Network
     is FirebaseTooManyRequestsException -> AuthError.TooManyAttempts
     is FirebaseAuthInvalidUserException ->
-        if (errorCode == ERROR_USER_DISABLED) AuthError.AccountDisabled else AuthError.SignInFailed
+        if (errorCode == ERROR_USER_DISABLED) {
+            AuthError.AccountDisabled
+        } else {
+            AuthError.SignInFailed(ErrorCode.FIREBASE_SIGN_IN_FAILED)
+        }
     is FirebaseException -> {
         Timber.w(this, "Firebase sign-in failed")
-        AuthError.SignInFailed
+        AuthError.SignInFailed(ErrorCode.FIREBASE_SIGN_IN_FAILED)
     }
     else -> {
         unexpected(this)
-        AuthError.SignInFailed
+        AuthError.SignInFailed(ErrorCode.UNEXPECTED)
     }
 }

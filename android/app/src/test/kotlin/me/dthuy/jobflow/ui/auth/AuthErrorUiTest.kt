@@ -1,6 +1,7 @@
 package me.dthuy.jobflow.ui.auth
 
 import me.dthuy.jobflow.core.common.ErrorAction
+import me.dthuy.jobflow.core.common.ErrorCode
 import me.dthuy.jobflow.domain.auth.AuthError
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -10,7 +11,7 @@ class AuthErrorUiTest {
         AuthError.Network to ErrorAction.Retry,
         AuthError.NoGoogleAccount to ErrorAction.None,
         AuthError.GoogleUnavailable to ErrorAction.None,
-        AuthError.SignInFailed to ErrorAction.Retry,
+        AuthError.SignInFailed(ErrorCode.GOOGLE_SIGN_IN_FAILED) to ErrorAction.Retry,
         AuthError.TooManyAttempts to ErrorAction.Retry,
         AuthError.AccountDisabled to ErrorAction.None,
         AuthError.GuestAlreadyUsed to ErrorAction.SignIn,

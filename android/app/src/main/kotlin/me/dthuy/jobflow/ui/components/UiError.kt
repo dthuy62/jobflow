@@ -1,16 +1,24 @@
 package me.dthuy.jobflow.ui.components
 
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.ui.res.stringResource
 import me.dthuy.jobflow.R
 import me.dthuy.jobflow.core.common.ApiErrorCode
 import me.dthuy.jobflow.core.common.DataSourceError
 import me.dthuy.jobflow.core.common.ErrorAction
+import me.dthuy.jobflow.core.common.ErrorCode
 import me.dthuy.jobflow.core.common.UiError
+import me.dthuy.jobflow.core.common.errorCode
 
 /**
  * The app-wide mapping from [DataSourceError] to what the user sees. Exhaustive on purpose: a new case does not
  * compile until it has a message. A feature with its own error type maps that type in its own UI code.
  */
-fun DataSourceError.toUiError(): UiError = when (this) {
+fun DataSourceError.toUiError(): UiError = message().copy(code = errorCode)
+
+private fun DataSourceError.message(): UiError = when (this) {
     DataSourceError.NetworkUnavailable -> UiError(R.string.error_unreachable, ErrorAction.Retry)
     DataSourceError.SessionExpired -> UiError(R.string.error_sign_in_required, ErrorAction.SignIn)
     is DataSourceError.ApiRejected -> code.toUiError()
@@ -41,4 +49,17 @@ private fun ApiErrorCode.toUiError(): UiError = when (this) {
     ApiErrorCode.AUTH_UNAVAILABLE -> UiError(R.string.error_code_auth_unavailable, ErrorAction.Retry)
     ApiErrorCode.UNAVAILABLE -> UiError(R.string.error_code_unavailable, ErrorAction.Retry)
     ApiErrorCode.UNKNOWN -> UiError(R.string.error_code_unknown, ErrorAction.Retry)
+}
+
+/** The message to show, with the error's code when it has one: "Sign-in did not finish. Try again. (20002)". */
+@Composable
+@ReadOnlyComposable
+fun UiError.text(): String = errorText(message, code)
+
+/** [UiError.text] for a feature's own error type that keeps the message and code. */
+@Composable
+@ReadOnlyComposable
+fun errorText(@StringRes message: Int, code: ErrorCode?): String {
+    val text = stringResource(message)
+    return if (code == null) text else stringResource(R.string.error_with_code, text, code.number)
 }

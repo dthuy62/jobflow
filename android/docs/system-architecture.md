@@ -180,6 +180,9 @@ flowchart LR
 - Every `toUiError()` is exhaustive with no `else`: errors that show the same thing share a branch, and "show nothing"
   is a branch.
 - No error holds a `Throwable`, so states compare equal and exception text never reaches the UI.
+- A failure whose message cannot say where it failed carries an `ErrorCode`, a five-digit number the UI shows after the
+  message ("… (20002)") so users can quote it. The first digit is the area: 1 connection, 2 Google and Firebase, 4 API
+  refused, 5 API failed, 6 storage, 9 app bug ([ADR 22](decisions/0022-number-errors-the-message-cannot-explain.md)).
 - An API error code (`ApiErrorCode`, mirrored from `contracts/error-codes.json` and checked by `ApiErrorCodeContractTest`) that
   is a normal branch of a flow becomes part of the success type.
 - `CancellationException` is always rethrown. Konsist fails the build if `ui/` or `domain/` catches exceptions.

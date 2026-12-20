@@ -2,6 +2,7 @@ package me.dthuy.jobflow.domain.auth
 
 import kotlinx.coroutines.flow.StateFlow
 import me.dthuy.jobflow.core.common.Either
+import me.dthuy.jobflow.core.common.ErrorCode
 
 /**
  * The one way in to authentication, and the one source of who is signed in. A session is the backend's, kept on the
@@ -69,7 +70,7 @@ sealed interface AuthError {
     data object GoogleUnavailable : AuthError
 
     /** Refused, interrupted or unexpected (already logged), and the session did not change: trying again can work. */
-    data object SignInFailed : AuthError
+    data class SignInFailed(val code: ErrorCode) : AuthError
 
     data object TooManyAttempts : AuthError
 

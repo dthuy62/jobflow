@@ -11,8 +11,10 @@ import kotlinx.coroutines.launch
 import me.dthuy.jobflow.core.common.Either
 import me.dthuy.jobflow.core.common.fold
 import me.dthuy.jobflow.core.mvi.MviViewModel
+import me.dthuy.jobflow.core.network.NetworkMonitor
 import me.dthuy.jobflow.domain.auth.AuthError
 import me.dthuy.jobflow.domain.auth.AuthenticationService
+import me.dthuy.jobflow.domain.auth.Session
 import me.dthuy.jobflow.domain.auth.SignInMethod
 
 /**
@@ -21,15 +23,27 @@ import me.dthuy.jobflow.domain.auth.SignInMethod
  * the service's. No effects: navigation follows the session.
  */
 @HiltViewModel
-class AuthViewModel @Inject constructor(private val authentication: AuthenticationService) :
-    MviViewModel<AuthState, AuthIntent>(AuthState()) {
+class AuthViewModel @Inject constructor(
+    private val authentication: AuthenticationService,
+    private val network: NetworkMonitor,
+) : MviViewModel<AuthState, AuthIntent>(AuthState()) {
     private val signingIn = MutableStateFlow(false)
     private val error = MutableStateFlow<AuthError?>(null)
+    private val sessionNotice = MutableStateFlow(true)
 
     init {
-        combine(authentication.session, authentication.isBusy, signingIn, error) { session, busy, signing, failed ->
-            authState(session, running = busy || signing, failed)
+        combine(authentication.session, authentication.isBusy, signingIn, error, sessionNotice) {
+                session,
+                busy,
+                signing,
+                failed,
+                notice,
+            ->
+            authState(session, running = busy || signing, failed, notice)
         }.onEach { state -> setState { state } }.launchIn(viewModelScope)
+        // This ViewModel outlives a session: each new session may end again and owes its own notice.
+        authentication.session.onEach { if (it !is Session.SignedOut) sessionNotice.value = true }
+            .launchIn(viewModelScope)
     }
 
     override fun handleIntent(intent: AuthIntent) {
@@ -37,6 +51,10 @@ class AuthViewModel @Inject constructor(private val authentication: Authenticati
             is AuthIntent.SignInWithGoogle -> signInWithGoogle(intent)
             AuthIntent.ContinueAsGuest -> launchCommand { authentication.signIn(SignInMethod.Guest).report() }
             AuthIntent.SignOut -> launchCommand { authentication.signOut().report() }
+            AuthIntent.ErrorShown -> {
+                error.value = null
+                sessionNotice.value = false
+            }
         }
     }
 
@@ -44,7 +62,15 @@ class AuthViewModel @Inject constructor(private val authentication: Authenticati
     // has started until there is a token, so leaving the screen with the sheet open simply signs nobody in.
     private fun signInWithGoogle(intent: AuthIntent.SignInWithGoogle) {
         if (signingIn.value || authentication.isBusy.value) return
+        sessionNotice.value = false
+        // Offline the sheet could only fail, behind an account picker: say so at once instead.
+        if (!network.isOnline()) {
+            error.value = AuthError.Network
+            return
+        }
         signingIn.value = true
+        // A new try replaces the last one's error, also when it ends with the user closing the sheet.
+        error.value = null
         viewModelScope.launch {
             when (val result = intent.requestToken()) {
                 is Either.Right -> result.value?.let { authentication.signIn(SignInMethod.Google(it)).report() }
@@ -55,6 +81,7 @@ class AuthViewModel @Inject constructor(private val authentication: Authenticati
 
     private fun launchCommand(command: suspend () -> Unit) {
         if (authentication.isBusy.value) return
+        sessionNotice.value = false
         viewModelScope.launch { command() }
     }
 

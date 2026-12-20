@@ -102,7 +102,7 @@ class ArchitectureTest {
         val allowedByLayer = mapOf(
             "domain.auth" to listOf("domain.auth", "core.common"),
             "data.auth" to listOf("data.auth", "domain.auth", "core.common", "core.network"),
-            "ui.auth" to listOf("ui.auth", "domain.auth", "core.common", "core.mvi", "R"),
+            "ui.auth" to listOf("ui.auth", "domain.auth", "core.common", "core.mvi", "core.network", "R"),
         )
         allowedByLayer.forEach { (layer, allowed) ->
             productionFilesIn(layer).assertFalse { file ->

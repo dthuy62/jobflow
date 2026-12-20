@@ -32,6 +32,8 @@
     <string name="error_storage_full">Your phone is out of storage. Free up some space, then try again.</string>
     <string name="error_storage">Saved data could not be read. Try again.</string>
     <string name="error_unexpected">Something went wrong. Please try again.</string>
+    <!-- An error message, then the number the user can quote to support. -->
+    <string name="error_with_code">%1$s (%2$d)</string>
     <!-- One message per AuthError case (ui/auth/AuthContract.kt) -->
     <string name="error_auth_network">Check your connection and try again.</string>
     <string name="error_auth_no_google_account">Add a Google account to this device, then sign in.</string>
@@ -124,6 +126,7 @@
     <string name="health_dialog_title">JobFlow needs attention</string>
     <string name="health_dialog_details">Details</string>
     <string name="health_dialog_dismiss">Dismiss</string>
+    <string name="snackbar_dismiss">Dismiss</string>
 
     <!-- Get Started. Samples and options are read by the sentence parser: keep them in words it knows. -->
     <string name="onboarding_retry">Try again</string>

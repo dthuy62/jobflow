@@ -8,6 +8,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import me.dthuy.jobflow.core.common.Either
+import me.dthuy.jobflow.core.network.NetworkMonitor
 import me.dthuy.jobflow.data.auth.AuthApi
 import me.dthuy.jobflow.data.auth.GuestResponseDto
 import me.dthuy.jobflow.data.auth.IdentityProvider
@@ -203,4 +204,9 @@ class FakeAuthenticationService(
         if (result is Either.Right) publish(Session.SignedOut(canStartGuest = false))
         return result
     }
+}
+
+/** A [NetworkMonitor] the test switches by hand. */
+class FakeNetworkMonitor(var online: Boolean = true) : NetworkMonitor {
+    override fun isOnline(): Boolean = online
 }
