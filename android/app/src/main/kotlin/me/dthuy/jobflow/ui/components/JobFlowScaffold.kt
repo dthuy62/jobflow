@@ -23,8 +23,12 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.pullToRefresh
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -35,12 +39,16 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import me.dthuy.jobflow.R
 import me.dthuy.jobflow.ui.theme.MaxContentWidth
 import me.dthuy.jobflow.ui.theme.Spacing
 import me.dthuy.jobflow.ui.theme.adaptiveContentWidth
@@ -90,7 +98,10 @@ fun JobFlowScaffold(
  * The large title is the list's first item, so progress comes from [state] and is still read only in the draw phase.
  * [itemSpacing] is the gap between items; a list of rows uses 8 and pads its headers. On wide windows the side
  * padding grows instead of the list narrowing, so the whole width still scrolls.
+ * With [refresh] the list pulls to refresh: Material 3 Expressive's morphing indicator comes down under the pinned
+ * bar and stays while it runs. A screen reader gets the same refresh as an action on the list.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun JobFlowLazyScaffold(
     title: String,
@@ -98,8 +109,11 @@ fun JobFlowLazyScaffold(
     modifier: Modifier = Modifier,
     state: LazyListState = rememberLazyListState(),
     itemSpacing: Dp = Spacing.ms,
+    refresh: PullRefresh? = null,
     content: LazyListScope.() -> Unit,
 ) {
+    val isRefreshing = refresh?.running == true
+    val onRefresh = refresh?.onRefresh
     val layoutDirection = LocalLayoutDirection.current
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val handOff = with(LocalDensity.current) { HAND_OFF.toPx() }
@@ -113,12 +127,20 @@ fun JobFlowLazyScaffold(
             }
         }
     }
-    BoxWithConstraints(modifier.fillMaxSize()) {
+    val pull = rememberPullToRefreshState()
+    val refreshLabel = stringResource(R.string.action_refresh)
+    BoxWithConstraints(
+        modifier
+            .fillMaxSize()
+            .pullToRefresh(isRefreshing, pull, enabled = onRefresh != null, onRefresh = { onRefresh?.invoke() }),
+    ) {
         // The same insets as JobFlowScaffold: the capped content width centred, then the scaffold's and page padding.
         val centring = ((maxWidth - MaxContentWidth) / 2).coerceAtLeast(0.dp)
         LazyColumn(
             state = state,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .refreshAction(refreshLabel, onRefresh),
             contentPadding = PaddingValues(
                 start = centring + contentPadding.calculateStartPadding(layoutDirection) + Spacing.md,
                 top = statusBar + BAR_HEIGHT,
@@ -131,8 +153,34 @@ fun JobFlowLazyScaffold(
             content()
         }
         PinnedBar(title = title, statusBar = statusBar, progress = progress)
+        if (onRefresh != null) {
+            PullToRefreshDefaults.LoadingIndicator(
+                state = pull,
+                isRefreshing = isRefreshing,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = statusBar + BAR_HEIGHT),
+            )
+        }
     }
 }
+
+/** Pull to refresh is a gesture a screen reader cannot make: the same refresh as an action on the list. */
+private fun Modifier.refreshAction(label: String, onRefresh: (() -> Unit)?): Modifier = if (onRefresh == null) {
+    this
+} else {
+    semantics {
+        customActions = listOf(
+            CustomAccessibilityAction(label) {
+                onRefresh()
+                true
+            },
+        )
+    }
+}
+
+/** A list's pull to refresh: whether a refresh [running], and what a pull starts. */
+class PullRefresh(val running: Boolean, val onRefresh: () -> Unit)
 
 /** The page's heading: it blurs out and fades as [progress] goes to 1. Read in the draw phase only. */
 @Composable

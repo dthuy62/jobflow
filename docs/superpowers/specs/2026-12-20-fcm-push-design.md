@@ -267,10 +267,14 @@ and work done there is lost if the process dies.
 **Feed screen.** The polling loop in `FeedViewModel` goes. The screen already
 observes Room, so when the sync after `feed_ready` writes the cache, the Job tab
 moves from "matching" to the new feed by itself. The tab still syncs when it
-is shown (each time, so the server's seen marker moves with every visit) and
-from a Refresh action on the matching message. Without a push (no Play
-services, or a lost message) a user who stays on the tab sees "matching" until
-they press Refresh or come back to the tab. A rotation is not a visit:
+is shown (each time, so the server's seen marker moves with every visit), from
+a Refresh action on the matching message, and from a pull to refresh on the
+list (Material 3 Expressive's loading indicator; a screen reader gets it as an
+action on the list). While the new choices are matched, the old jobs stay on
+screen under an "Updating your jobs" card with a wavy progress line, and the
+rows animate into place when the new feed lands. Without a push (no Play
+services, or a lost message) a user who stays on the tab sees that card until
+they pull to refresh or come back to the tab. A rotation is not a visit:
 the screen tells the ViewModel it stopped for a configuration change, and the
 next show neither syncs nor marks seen, so the "new" count stays.
 

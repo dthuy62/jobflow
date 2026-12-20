@@ -14,6 +14,7 @@ import me.dthuy.jobflow.R
 import me.dthuy.jobflow.core.common.ErrorAction
 import me.dthuy.jobflow.core.common.UiError
 import me.dthuy.jobflow.ui.feed.FeedContent
+import me.dthuy.jobflow.ui.feed.FeedPhase
 import me.dthuy.jobflow.ui.feed.FeedUiState
 import me.dthuy.jobflow.ui.feed.sampleFeed
 import me.dthuy.jobflow.ui.feed.sampleNow
@@ -60,6 +61,9 @@ class FeedScreenshotTest {
         sampleSnapshot.copy(offerAlerts = true).toUiState(sampleNow),
         canAskAlerts = true,
     )
+
+    @Test
+    fun feed_updating() = snap("feed_updating", sampleSnapshot.copy(phase = FeedPhase.Matching).toUiState(sampleNow))
 
     @Test
     fun feed_loading() = snap("feed_loading", FeedUiState.Loading)
