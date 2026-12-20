@@ -166,8 +166,10 @@ All on the JVM unless noted; CI already runs `verifyRoborazziDevDebug`.
 
 Each step is one PR with before/after screenshots; no step merges if any size looks worse.
 
-1. **Foundation:** material3 1.5.0 stable (from 1.5.0-rc01), material3-adaptive 1.3.0 and adaptive-navigation3; the window information
-   plumbing; the screenshot sizes and state tests above, recording today's UI. No visible change.
+1. **Foundation:** material3 1.5.0 stable (from 1.5.0-rc01); the tab frame pulled out of `MainTabs` as a stateless
+   `TabShell`, so screenshots show every tab with its bar; the screenshot sizes and state tests above, recording today's
+   UI. No visible change. material3-adaptive, adaptive-navigation3 and the window information plumbing come with the
+   first step that reads them (2 and 4), not before.
 2. **Density:** collapsing header, compact-height behaviour, Jobs tab order, hero card.
 3. **Navigation:** rail from medium width.
 4. **Job detail and list-detail:** the new screen, repository call and scene strategy; Custom Tab for the posting.
