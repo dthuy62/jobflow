@@ -201,11 +201,26 @@
     <string name="feed_evaluating">Scoring with AI</string>
     <string name="feed_loading">Loading jobs</string>
     <string name="feed_matching_title">Finding jobs for you</string>
-    <string name="feed_matching_body">Matching jobs to what you want. This can take a minute, and the feed fills in on its own.</string>
+    <string name="feed_matching_body">Matching jobs to what you want. The feed fills in on its own in a few seconds.</string>
+    <string name="feed_refresh">Refresh</string>
+    <string name="feed_alerts_title">Get told about new jobs</string>
+    <string name="feed_alerts_body">JobFlow checks for jobs twice a day. Allow notifications and you hear when new ones match you, even with the app closed.</string>
+    <string name="feed_alerts_enable">Allow</string>
+    <string name="feed_alerts_later">Not now</string>
     <string name="feed_empty_title">No matching jobs yet</string>
     <string name="feed_empty_body">Nothing fits what you asked for right now. Loosen a filter, such as place or salary, to see more.</string>
     <string name="feed_edit_preferences">Edit what you want</string>
+    <string name="settings_preferences_section">What you want</string>
+    <string name="edit_preferences_close">Close</string>
     <string name="feed_retry">Try again</string>
     <string name="feed_sign_in">Sign in</string>
     <string name="feed_error_title">Could not load jobs</string>
+    <!-- Notifications -->
+    <string name="notification_channel_new_jobs">New jobs</string>
+    <string name="notification_channel_sync">Background updates</string>
+    <string name="notification_sync">Updating jobs</string>
+    <plurals name="notification_new_jobs">
+        <item quantity="one">%d new job matches you</item>
+        <item quantity="other">%d new jobs match you</item>
+    </plurals>
 </resources>

@@ -32,6 +32,8 @@ sealed interface FeedUiState : UiState {
         val hero: FeedJob,
         val rest: List<FeedJob>,
         val banner: FeedError?,
+        /** Show the card that asks for notification permission; the screen also checks it is not granted yet. */
+        val offerAlerts: Boolean = false,
     ) : FeedUiState
 }
 
@@ -111,6 +113,15 @@ private const val TENTHS = 10
 
 sealed interface FeedIntent : UiIntent {
     data object Retry : FeedIntent
+
+    /** The tab left the screen; [changingConfiguration] (a rotation) means it comes straight back, not a new visit. */
+    data class Hidden(val changingConfiguration: Boolean) : FeedIntent
+
+    /** The user answered the alerts card, either way: it does not come back. */
+    data object AlertsAnswered : FeedIntent
+
+    /** The tab came on screen: sync and mark the feed seen. Sent each time, so a return to the tab is a visit. */
+    data object Shown : FeedIntent
 
     /** A minute passed while the screen is visible, so "Updated 2 hours ago" moves on. */
     data object Tick : FeedIntent

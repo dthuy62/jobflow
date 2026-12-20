@@ -1,6 +1,7 @@
 package me.dthuy.jobflow.ui.settings
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,13 +22,17 @@ import me.dthuy.jobflow.ui.auth.AuthKind
 import me.dthuy.jobflow.ui.auth.AuthState
 import me.dthuy.jobflow.ui.auth.AuthViewModel
 import me.dthuy.jobflow.ui.auth.requestGoogleIdToken
+import me.dthuy.jobflow.ui.components.JobFlowCard
 import me.dthuy.jobflow.ui.components.JobFlowScaffold
+import me.dthuy.jobflow.ui.components.JobFlowSectionHeader
+import me.dthuy.jobflow.ui.components.JobFlowTonalButton
 import me.dthuy.jobflow.ui.health.HealthDetailsCard
 import me.dthuy.jobflow.ui.health.HealthSummaryCard
 
 @Composable
 fun SettingsScreen(
     contentPadding: PaddingValues,
+    onEditPreferences: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
     authViewModel: AuthViewModel = hiltViewModel(),
 ) {
@@ -39,17 +44,20 @@ fun SettingsScreen(
         state = state,
         auth = auth,
         contentPadding = contentPadding,
+        onEditPreferences = onEditPreferences,
         onCheckAgain = viewModel::onCheckAgain,
         onAuthIntent = authViewModel::onIntent,
         requestGoogleToken = { requestGoogleIdToken(context, webClientId) },
     )
 }
 
+@Suppress("LongParameterList") // The screen's callbacks, passed through unchanged.
 @Composable
 fun SettingsContent(
     state: SettingsUiState,
     auth: AuthState,
     contentPadding: PaddingValues,
+    onEditPreferences: () -> Unit,
     onCheckAgain: () -> Unit,
     onAuthIntent: (AuthIntent) -> Unit,
     requestGoogleToken: suspend () -> Either<AuthError, IdToken?>,
@@ -78,6 +86,14 @@ fun SettingsContent(
             onContinueAsGuest = { onAuthIntent(AuthIntent.ContinueAsGuest) },
             onSignOut = { onAuthIntent(AuthIntent.SignOut) },
         )
+        JobFlowCard {
+            JobFlowSectionHeader(stringResource(R.string.settings_preferences_section))
+            JobFlowTonalButton(
+                stringResource(R.string.feed_edit_preferences),
+                onEditPreferences,
+                Modifier.fillMaxWidth(),
+            )
+        }
         HealthSummaryCard(state.health)
         HealthDetailsCard(state.health, onCheckAgain = onCheckAgain)
     }
@@ -90,6 +106,7 @@ private fun SettingsContentPreview() {
         state = SettingsUiState(),
         auth = AuthState(),
         contentPadding = PaddingValues(),
+        onEditPreferences = {},
         onCheckAgain = {},
         onAuthIntent = {},
         requestGoogleToken = { Either.Right(null) },

@@ -224,6 +224,25 @@ internal fun RetryRow(message: String, action: String?, onAction: () -> Unit, mo
     }
 }
 
+/** Asks once for notification permission, saying what it is for, before Android's own dialog. */
+@Composable
+internal fun AlertsCard(onEnable: () -> Unit, onLater: () -> Unit, modifier: Modifier = Modifier) {
+    JobFlowCompactCard(modifier = modifier) {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            Text(text = stringResource(R.string.feed_alerts_title), style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = stringResource(R.string.feed_alerts_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                JobFlowButton(text = stringResource(R.string.feed_alerts_enable), onClick = onEnable)
+                JobFlowTonalButton(text = stringResource(R.string.feed_alerts_later), onClick = onLater)
+            }
+        }
+    }
+}
+
 @Composable
 private fun companyAndPlace(job: FeedJob): String {
     val place = when (val place = job.place) {

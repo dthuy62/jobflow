@@ -64,10 +64,13 @@ class GetStartedScreenshotTest {
             }
         }
         compose.mainClock.advanceTimeBy(SETTLE_MILLIS)
+        // The sentence's tint is drawn from the previous frame's text layout; a few more frames let it land.
+        repeat(SETTLE_FRAMES) { compose.mainClock.advanceTimeByFrame() }
         compose.onRoot().captureRoboImage("src/test/screenshots/$name.png")
     }
 
     private companion object {
         const val SETTLE_MILLIS = 2_000L
+        const val SETTLE_FRAMES = 3
     }
 }

@@ -55,6 +55,13 @@ class FeedScreenshotTest {
     fun feed_offline() = snap("feed_offline", sampleSnapshot.copy(error = offline).toUiState(sampleNow))
 
     @Test
+    fun feed_alerts_offer() = snap(
+        "feed_alerts_offer",
+        sampleSnapshot.copy(offerAlerts = true).toUiState(sampleNow),
+        canAskAlerts = true,
+    )
+
+    @Test
     fun feed_loading() = snap("feed_loading", FeedUiState.Loading)
 
     @Test
@@ -68,13 +75,13 @@ class FeedScreenshotTest {
 
     private val offline = UiError(R.string.error_unreachable, ErrorAction.Retry)
 
-    private fun snap(name: String, state: FeedUiState) {
+    private fun snap(name: String, state: FeedUiState, canAskAlerts: Boolean = false) {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             JobFlowTheme {
                 // Screens draw on the app's background, which the scaffold provides in the app.
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                    FeedContent(state, PaddingValues(), {}, {}, {})
+                    FeedContent(state, PaddingValues(), {}, {}, {}, onEnableAlerts = if (canAskAlerts) ({}) else null)
                 }
             }
         }

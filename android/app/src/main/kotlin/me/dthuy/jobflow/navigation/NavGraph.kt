@@ -1,6 +1,9 @@
 package me.dthuy.jobflow.navigation
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -8,15 +11,18 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import me.dthuy.jobflow.ui.auth.AuthKind
@@ -24,6 +30,8 @@ import me.dthuy.jobflow.ui.auth.AuthState
 import me.dthuy.jobflow.ui.auth.AuthViewModel
 import me.dthuy.jobflow.ui.feed.FeedRoute
 import me.dthuy.jobflow.ui.feed.FeedScreen
+import me.dthuy.jobflow.ui.getstarted.EditPreferencesRoute
+import me.dthuy.jobflow.ui.getstarted.EditPreferencesScreen
 import me.dthuy.jobflow.ui.getstarted.OnboardingGate
 import me.dthuy.jobflow.ui.home.HomeRoute
 import me.dthuy.jobflow.ui.home.HomeScreen
@@ -43,7 +51,7 @@ private enum class Root { LOADING, WELCOME, MAIN }
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun AppNavigation(authViewModel: AuthViewModel = hiltViewModel()) {
+fun AppNavigation(openJobs: Int = 0, authViewModel: AuthViewModel = hiltViewModel()) {
     val auth by authViewModel.state.collectAsStateWithLifecycle()
     val root = when (auth.kind) {
         AuthKind.LOADING -> Root.LOADING
@@ -62,7 +70,7 @@ fun AppNavigation(authViewModel: AuthViewModel = hiltViewModel()) {
             // Reading the session takes a moment; a plain background is calmer than a flash of Welcome.
             Root.LOADING -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
             Root.WELCOME -> WelcomeScreen(viewModel = authViewModel)
-            Root.MAIN -> OnboardingGate(userId?.value) { MainTabs() }
+            Root.MAIN -> OnboardingGate(userId?.value) { MainTabs(openJobs) }
         }
     }
 }
@@ -72,11 +80,15 @@ fun AppNavigation(authViewModel: AuthViewModel = hiltViewModel()) {
  * they never reference each other, they only receive callbacks like `onOpenSettings`.
  */
 @Composable
-private fun MainTabs() {
+private fun MainTabs(openJobs: Int) {
     val backStack = rememberNavBackStack(FeedRoute)
     val selectTab: (TopLevelTab) -> Unit = { tab ->
         backStack.clear()
         backStack.addAll(topLevelStack(tab.route))
+    }
+    // A tapped new-jobs notification: the Job tab, wherever the user was.
+    LaunchedEffect(openJobs) {
+        if (openJobs > 0) selectTab(TopLevelTab.JOBS)
     }
     // The bottom bar blurs whatever is drawn into this layer, so the pages scroll under real frosted glass.
     val background = MaterialTheme.colorScheme.background
@@ -87,13 +99,7 @@ private fun MainTabs() {
 
     Scaffold(
         containerColor = background,
-        bottomBar = {
-            JobFlowBottomNavigation(
-                selectedTab = TopLevelTab.of(backStack),
-                onSelectTab = selectTab,
-                backdrop = backdrop,
-            )
-        },
+        bottomBar = { TabBar(backStack, selectTab, backdrop) },
     ) { innerPadding ->
         NavDisplay(
             backStack = backStack,
@@ -111,9 +117,9 @@ private fun MainTabs() {
                 entry<FeedRoute> {
                     FeedScreen(
                         contentPadding = innerPadding,
-                        // shortcut: no job detail or preferences editor yet; rows and the empty state go nowhere.
+                        // shortcut: no job detail yet; rows go nowhere.
                         onOpenJob = {},
-                        onEditPreferences = {},
+                        onEditPreferences = { backStack.add(EditPreferencesRoute) },
                     )
                 }
                 entry<HomeRoute> {
@@ -124,8 +130,26 @@ private fun MainTabs() {
                     )
                 }
                 entry<InputsRoute> { InputsScreen(contentPadding = innerPadding) }
-                entry<SettingsRoute> { SettingsScreen(contentPadding = innerPadding) }
+                entry<SettingsRoute> {
+                    SettingsScreen(
+                        contentPadding = innerPadding,
+                        onEditPreferences = { backStack.add(EditPreferencesRoute) },
+                    )
+                }
+                entry<EditPreferencesRoute> { EditPreferencesScreen(onClose = { backStack.removeLastOrNull() }) }
             },
         )
+    }
+}
+
+/** The bottom bar. Hidden under full-screen flows opened from a tab; it slides, so the change reads as one motion. */
+@Composable
+private fun TabBar(backStack: List<NavKey>, onSelectTab: (TopLevelTab) -> Unit, backdrop: Backdrop) {
+    AnimatedVisibility(
+        visible = TopLevelTab.isTabOnTop(backStack),
+        enter = slideInVertically { it },
+        exit = slideOutVertically { it },
+    ) {
+        JobFlowBottomNavigation(selectedTab = TopLevelTab.of(backStack), onSelectTab = onSelectTab, backdrop = backdrop)
     }
 }

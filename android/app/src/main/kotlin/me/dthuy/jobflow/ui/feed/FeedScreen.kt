@@ -1,6 +1,12 @@
 package me.dthuy.jobflow.ui.feed
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.text.format.DateUtils
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
@@ -12,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -20,8 +27,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -48,10 +57,24 @@ fun FeedScreen(
     viewModel: FeedViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // Android's dialog sits at the screen boundary; the card asks first, and either answer closes it for good.
+    val context = LocalContext.current
+    val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        viewModel.onIntent(FeedIntent.AlertsAnswered)
+    }
+    val canAskAlerts = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+        PackageManager.PERMISSION_GRANTED
     // Only while the tab is on screen: a hidden or backgrounded app does not wake each minute.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val activity = LocalActivity.current
+    // Told before the next Shown: a stop for a rotation is not the end of a visit.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        viewModel.onIntent(FeedIntent.Hidden(activity?.isChangingConfigurations == true))
+    }
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            viewModel.onIntent(FeedIntent.Shown)
             while (true) {
                 delay(TICK_MILLIS)
                 viewModel.onIntent(FeedIntent.Tick)
@@ -64,6 +87,11 @@ fun FeedScreen(
         onIntent = viewModel::onIntent,
         onOpenJob = onOpenJob,
         onEditPreferences = onEditPreferences,
+        onEnableAlerts = if (canAskAlerts) {
+            { askPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        } else {
+            null
+        },
     )
 }
 
@@ -75,6 +103,8 @@ fun FeedContent(
     onOpenJob: (jobId: String) -> Unit,
     onEditPreferences: () -> Unit,
     modifier: Modifier = Modifier,
+    // Null below Android 13 or once granted: there is nothing to ask.
+    onEnableAlerts: (() -> Unit)? = null,
 ) {
     // Rows of a group touch; the subtitle, hero and section label add their own space above.
     JobFlowLazyScaffold(
@@ -84,7 +114,18 @@ fun FeedContent(
         itemSpacing = 0.dp,
     ) {
         when (state) {
-            is FeedUiState.Content -> content(state, onIntent, onOpenJob)
+            is FeedUiState.Content -> {
+                if (state.offerAlerts && onEnableAlerts != null) {
+                    item(key = FeedItemType.Alerts, contentType = FeedItemType.Alerts) {
+                        AlertsCard(
+                            onEnable = onEnableAlerts,
+                            onLater = { onIntent(FeedIntent.AlertsAnswered) },
+                            modifier = Modifier.padding(bottom = Spacing.sm),
+                        )
+                    }
+                }
+                content(state, onIntent, onOpenJob)
+            }
             is FeedUiState.Failed -> item(key = FeedItemType.Message, contentType = FeedItemType.Message) {
                 FeedMessage(
                     title = stringResource(R.string.feed_error_title),
@@ -99,6 +140,9 @@ fun FeedContent(
                     FeedMessage(
                         title = stringResource(R.string.feed_matching_title),
                         body = stringResource(R.string.feed_matching_body),
+                        // The push normally fills the feed in; this is the way out when it is late or lost.
+                        action = stringResource(R.string.feed_refresh),
+                        onAction = { onIntent(FeedIntent.Retry) },
                     )
                 }
                 skeleton()
@@ -116,7 +160,7 @@ fun FeedContent(
 }
 
 /** Every kind of item in the feed's list: its key where there is one of it, and its content type. */
-private enum class FeedItemType { Banner, Message, Headline, Hero, Section, Job, Skeleton }
+private enum class FeedItemType { Alerts, Banner, Message, Headline, Hero, Section, Job, Skeleton }
 
 private fun LazyListScope.content(
     state: FeedUiState.Content,

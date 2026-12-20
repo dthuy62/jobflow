@@ -43,7 +43,7 @@ app would build them, and to learn WorkManager properly along the way.
 - Per-user notification settings beyond Android's own (the app's notification
   channel can be turned off in system settings).
 - Push on devices without Google Play services. They keep working by syncing
-  when the Job tab opens and on pull to refresh.
+  when the Job tab opens and from the Refresh action on the matching message.
 - iOS.
 
 ## Anti-goals
@@ -224,7 +224,8 @@ package does not also carry push.
 - `onMessageReceived`: parses the payload with the contract's message types;
   unknown types are ignored, so older apps survive new ones.
   - `feed_ready` → enqueue the feed sync.
-  - `new_matches` → enqueue the feed sync and show the notification.
+  - `new_matches` → enqueue the feed sync with `alert` set; the worker notifies
+    after a successful sync.
 
 The service does no network work itself: FCM gives about 20 seconds per message,
 and work done there is lost if the process dies.
@@ -235,33 +236,43 @@ and work done there is lost if the process dies.
 - Constraint: network connected. Exponential backoff.
 - Calls `PUT /me/devices/{installationId}` with the token. The installation id
   comes from the existing `FirebaseInstallationIdSource`.
-- Enqueued on `onNewToken`, after sign-in, after a guest session starts, and
-  once on app start if the token changed since the last success (kept in
-  DataStore), so a lost registration repairs itself.
+- Enqueued on `onNewToken` and each time a user is signed in, app start
+  included (sign-in, guest start, a cold start with a session), so a lost
+  registration repairs itself. One `PUT` per cold start is cheaper than
+  remembering the last token.
 - Logout already sends the installation id and the server drops the row.
 
 **Work #2: sync the feed after a push** (`FeedSyncWorker`, changed).
 - From periodic to one-time, expedited, with
   `OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST`.
-- Unique name `feed-sync`, policy `APPEND_OR_REPLACE`: pushes that arrive while
-  a sync is queued collapse into it, and one that arrives while a sync is
-  running queues exactly one more, so a push is never dropped (`KEEP` would drop
-  it, and the running sync may have read the feed before the new matches).
+- Unique name `feed-sync-on-push`, policy `REPLACE`: a push that arrives while
+  a sync is queued or running starts one fresh sync, which reads the newest
+  matches, so a push is never dropped (`KEEP` would drop it, and the running
+  sync may have read the feed before the new matches). The cache write is one
+  transaction, so a cancelled run leaves no partial feed.
+- A `new_matches` push sets the worker's `alert` input; the worker posts the
+  notification only after a successful sync, with the unseen count the server
+  answered. A failed sync (signed out while offline, the server kept the
+  device) shows nothing. Accepted limit: a `feed_ready` push that replaces a
+  `new_matches` sync still waiting (offline) drops that scan's alert; the
+  feed itself is still synced.
 - Constraint: network connected. Keeps today's retry rules.
 - Below API 31 expedited work runs as a foreground service, so the worker
   implements `getForegroundInfo()` with a quiet "Updating jobs" notification.
-- The old periodic work used the same unique name, so the app cancels it
-  (`cancelUniqueWork("feed-sync")`) once, before the first one-time enqueue,
-  remembered in DataStore.
+- The app cancels the old periodic work (`cancelUniqueWork("feed-sync")`) at
+  each start; once it is gone this is a no-op.
 - Below API 31 the foreground service type is `dataSync`, declared in the
   manifest.
 
 **Feed screen.** The polling loop in `FeedViewModel` goes. The screen already
 observes Room, so when the sync after `feed_ready` writes the cache, the Job tab
 moves from "matching" to the new feed by itself. The tab still syncs when it
-opens and on pull to refresh. Without a push (no Play services, or a lost
-message) a user who stays on the tab sees "matching" until they pull to refresh
-or reopen it.
+is shown (each time, so the server's seen marker moves with every visit) and
+from a Refresh action on the matching message. Without a push (no Play
+services, or a lost message) a user who stays on the tab sees "matching" until
+they press Refresh or come back to the tab. A rotation is not a visit:
+the screen tells the ViewModel it stopped for a configuration change, and the
+next show neither syncs nor marks seen, so the "new" count stays.
 
 **Notification.**
 - Channel "New jobs", default importance, created at app start.
@@ -287,8 +298,8 @@ fresh; only the visible alert is missing. Not asked again by the app.
 - Android:
   - `TestListenableWorkerBuilder` for both workers (success, retry on network
     errors);
-  - `WorkManagerTestInitHelper` for enqueue policies (`APPEND_OR_REPLACE`
-    collapses queued syncs and keeps one after a running one);
+  - `WorkManagerTestInitHelper` for the enqueue policy (`REPLACE`: a second
+    enqueue leaves one live sync, not the first one);
   - the payload parser, including unknown types;
   - the Konsist rule for the new package.
 - Manual: send a test message from the Firebase console to a debug build.
