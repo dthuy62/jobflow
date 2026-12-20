@@ -26,9 +26,11 @@ class TabShellTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private var selected: TopLevelTab? = null
 
-    private fun show() = compose.setContent {
+    private fun show(showTabBar: Boolean = true) = compose.setContent {
         JobFlowTheme {
-            TabShell(selectedTab = TopLevelTab.JOBS, showTabBar = true, onSelectTab = { selected = it }) { _, layer ->
+            TabShell(selectedTab = TopLevelTab.JOBS, showTabBar = showTabBar, onSelectTab = {
+                selected = it
+            }) { _, layer ->
                 Box(Modifier.fillMaxSize().then(layer))
             }
         }
@@ -60,7 +62,17 @@ class TabShellTest {
     @Config(qualifiers = "w800dp-h600dp")
     fun `tapping a rail tab selects it`() {
         show()
+        // On the start edge, so this is the rail's tab and not a bottom bar's.
+        assertTrue(tab(TopLevelTab.SETTINGS).getUnclippedBoundsInRoot().left < NavigationRailSpace)
         tab(TopLevelTab.SETTINGS).performClick()
         assertEquals(TopLevelTab.SETTINGS, selected)
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h600dp")
+    fun `the rail hides under a full-screen task, like the bar`() {
+        show(showTabBar = false)
+        compose.mainClock.advanceTimeBy(1_000)
+        tab(TopLevelTab.SETTINGS).assertDoesNotExist()
     }
 }

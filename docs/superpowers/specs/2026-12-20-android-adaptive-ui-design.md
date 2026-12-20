@@ -106,7 +106,8 @@ stress case.
   as the floating bar (content blurred through it, `layerBackdrop`); content pads by the rail's width at the start
   instead of the bar's height at the bottom; the floating bar is not shown. Tabletop posture keeps the bar (bottom half is the hand's).
 - The tab back stack logic (`topLevelStack`, `TopLevelTab`) does not change; only the component that shows it does.
-- Built in step 3 (builder's call): the rail is the floating bar's own glass pill turned upright
+- Built in step 3 (builder's call, waiting for the owner's OK because option A names `WideNavigationRail`): the rail
+  is the floating bar's own glass pill turned upright
   (`JobFlowNavigationRail`, sharing `GlassTabs` with `JobFlowBottomNavigation`), not `WideNavigationRail`, so bar and
   rail are one component with the same droplet indicator. `TabShell` picks it from the window's own width, as step 2
   does for height, so material3-adaptive is still not needed.
@@ -141,7 +142,8 @@ stress case.
   the new-jobs notification: both reset the stack to the tab, as today. (Builder's call.)
 - When two panes show and no job is chosen yet, the first job in the feed opens in the detail pane, so half the screen
   is never empty; the placeholder shows only while the feed is loading or empty. (Builder's call.)
-- Tab navigation and the detail: the rail never hides. On a phone, the floating bar hides while the detail covers the
+- Tab navigation and the detail: the rail stays beside a job detail; like the bar it hides under full-screen tasks such
+  as the preference editor (ADR 21, step 3). On a phone, the floating bar hides while the detail covers the
   list, like the preference editor today (ADR 21); `TopLevelTab.isTabOnTop` learns that a detail beside the list does
   not cover the tab. (Builder's call.)
 

@@ -79,7 +79,8 @@ fun JobFlowBottomNavigation(
 
 /**
  * The same glass pill as [JobFlowBottomNavigation], standing on the start edge for windows from 600 dp wide, where
- * the hand holds the sides. It never hides. Content pads [NavigationRailSpace] at the start to stay clear of it.
+ * the hand holds the sides. Like the bar it hides under full-screen tasks. Content pads [NavigationRailSpace] at the
+ * start to stay clear of it.
  */
 @Composable
 fun JobFlowNavigationRail(

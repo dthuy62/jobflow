@@ -2,7 +2,9 @@ package me.dthuy.jobflow.navigation
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -172,7 +174,8 @@ internal fun TabShell(
             bottomBar = { if (!rail) TabBar(selectedTab, showTabBar, onSelectTab, backdrop) },
         ) { innerPadding ->
             Box {
-                val padding = if (rail) {
+                // Content pads beside the rail only while it shows; a full-screen task gets the whole width.
+                val padding = if (rail && showTabBar) {
                     PaddingValues(
                         start = innerPadding.calculateStartPadding(layoutDirection) + NavigationRailSpace,
                         top = innerPadding.calculateTopPadding(),
@@ -184,12 +187,15 @@ internal fun TabShell(
                 }
                 content(padding, Modifier.fillMaxSize().layerBackdrop(backdrop))
                 if (rail) {
-                    JobFlowNavigationRail(
-                        selectedTab = selectedTab,
-                        onSelectTab = onSelectTab,
-                        backdrop = backdrop,
+                    // Hidden under full-screen tasks like the bar (ADR 21): leaving one through a tab would lose it.
+                    AnimatedVisibility(
+                        visible = showTabBar,
                         modifier = Modifier.align(Alignment.CenterStart),
-                    )
+                        enter = slideInHorizontally { -it },
+                        exit = slideOutHorizontally { -it },
+                    ) {
+                        JobFlowNavigationRail(selectedTab = selectedTab, onSelectTab = onSelectTab, backdrop = backdrop)
+                    }
                 }
             }
         }
