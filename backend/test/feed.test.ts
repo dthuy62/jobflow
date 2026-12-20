@@ -759,4 +759,11 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     // Nothing is left for the sweep: this job was the only chance to tell.
     expect((await store.pendingUsers(100)).map(({ userId }) => userId)).not.toContain(user);
   });
+
+  it("stores titles and locations tidied, whatever the board wrote", async () => {
+    board = [posting("tidy-1", { title: "JUNIOR AI ENGINEER", location: "Da Nang, Da Nang, Vietnam" })];
+    await scan();
+    const stored = (await index.openJobs(null, 1000)).find((job) => job.title.startsWith("Junior"));
+    expect(stored).toMatchObject({ title: "Junior AI Engineer", location: "Da Nang, Vietnam" });
+  });
 });
