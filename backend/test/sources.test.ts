@@ -132,34 +132,109 @@ describe("job sources", () => {
     expect(await createSmartRecruitersSource(long.fetchImpl).fetchJobs("x", "X", signal)).toMatchObject({ dropped: 1, jobs: [{ title: "Dev" }] });
   });
 
-  it("VietnamWorks: reads job links from the sitemap, the title from the link", async () => {
-    const { fetchImpl, calls } = fakeFetch(`<?xml version="1.0"?><urlset>
-      <url><loc>https://www.vietnamworks.com/truong-phong-ke-toan-thue-1794913515293688228-2132392-jv</loc></url>
-      <url><loc>https://www.vietnamworks.com/-senior-treasury-accountant-8-months-2131997-jv</loc></url>
-      <url><loc>https://www.vietnamworks.com/giam-djoc-django-team-2131000-jv</loc></url>
-      <url><loc>https://www.vietnamworks.com/chuyen-vien-bdjs-tuyen-dj-quan-bar-2131001-jv</loc></url>
-      <url><loc>https://www.vietnamworks.com/senior-claims-adjuster-2131002-jv</loc></url>
-      <url><loc>https://www.vietnamworks.com/viec-lam-ke-toan</loc></url>
-      <url><loc>https://evil.example/x-1-2-jv</loc></url>
-    </urlset>`);
-    const { jobs, dropped } = await createVietnamWorksSource(fetchImpl).fetchJobs("jobs", "VietnamWorks", signal);
-    expect(calls[0]?.url).toBe("https://www.vietnamworks.com/sitemap/jobs.xml");
-    expect(dropped).toBe(2);
-    expect(jobs[1]).toMatchObject({ externalId: "2131997", title: "senior treasury accountant 8 months" });
-    expect(jobs[2]?.title).toBe("giam doc django team");
-    // "đ" inside a word too ("bđs"), but a "DJ" stays one.
-    expect(jobs[3]?.title).toBe("chuyen vien bds tuyen dj quan bar");
-    // English keeps its "dj": "đ" never follows a vowel in a Vietnamese syllable.
-    expect(jobs[4]?.title).toBe("senior claims adjuster");
-    expect(jobs.slice(0, 1)).toEqual([
-      expect.objectContaining({
-        source: "vietnamworks",
-        externalId: "2132392",
-        title: "truong phong ke toan thue",
-        url: "https://www.vietnamworks.com/truong-phong-ke-toan-thue-1794913515293688228-2132392-jv",
-        acceptedCountries: ["VN"]
-      })
+  it("VietnamWorks: pages through the search API and keeps employer, cities, visible salary and text, nothing personal", async () => {
+    const hit = (jobId: number, change: Record<string, unknown> = {}) => ({
+      jobId,
+      jobTitle: "Kỹ Sư Cơ Khí",
+      jobUrl: `https://www.vietnamworks.com/ky-su-co-khi-${jobId}-jv`,
+      companyName: "Công Ty TNHH Messer Việt Nam",
+      isAnonymous: false,
+      workingLocations: [{ cityNameVI: "Hải Dương" }, { cityNameVI: "Hà Nội" }, { cityNameVI: "Hải Dương" }],
+      jobDescription: "<p>• Thiết kế &amp; lắp đặt</p>",
+      jobRequirement: "<p>• AutoCAD</p>",
+      isSalaryVisible: false,
+      salaryMin: 0,
+      salaryMax: 0,
+      salaryCurrency: "USD",
+      salaryPeriodId: 1,
+      contactName: "Ms Vân",
+      emailAddress: "hr@example.com",
+      ...change
+    });
+    const pages = [
+      { meta: { nbHits: 3, nbPages: 2 }, data: [hit(1), hit(2, { isSalaryVisible: true, salaryMin: 20000000, salaryMax: 28000000, salaryCurrency: "VND" })] },
+      { meta: { nbHits: 3, nbPages: 2 }, data: [hit(3, { jobUrl: "https://evil.example/3-jv" }), { jobId: "x" }] }
+    ];
+    const calls: { url: string; init: RequestInit | undefined }[] = [];
+    const fetchImpl = (async (url: string, init?: RequestInit) => {
+      calls.push({ url, init });
+      return new Response(JSON.stringify(pages[calls.length - 1]));
+    }) as typeof fetch;
+
+    const { jobs, dropped } = await createVietnamWorksSource(fetchImpl, 2).fetchJobs("jobs", "VietnamWorks", signal);
+
+    expect(calls.map(({ url }) => url)).toEqual(["https://ms.vietnamworks.com/job-search/v1.0/search", "https://ms.vietnamworks.com/job-search/v1.0/search"]);
+    expect(calls.map(({ init }) => [init?.method, JSON.parse(String(init?.body))])).toEqual([
+      ["POST", { query: "", page: 0, hitsPerPage: 2 }],
+      ["POST", { query: "", page: 1, hitsPerPage: 2 }]
     ]);
+    expect(calls[0]?.init?.redirect).toBe("error");
+    // A job off VietnamWorks' own site and a hit that does not parse are dropped.
+    expect(dropped).toBe(2);
+    expect(jobs).toEqual([
+      {
+        source: "vietnamworks",
+        externalId: "1",
+        title: "Kỹ Sư Cơ Khí",
+        company: "Công Ty TNHH Messer Việt Nam",
+        location: "Hải Dương, Hà Nội",
+        remotePolicy: "unknown",
+        salary: null,
+        url: "https://www.vietnamworks.com/ky-su-co-khi-1-jv",
+        acceptedCountries: ["VN"],
+        acceptedTimezones: [],
+        descriptionText: "• Thiết kế & lắp đặt\n\n• AutoCAD"
+      },
+      expect.objectContaining({ externalId: "2", salary: { min: 20000000, max: 28000000, currency: "VND", period: "month" } })
+    ]);
+    expect(JSON.stringify(jobs)).not.toMatch(/Ms Vân|hr@example\.com/);
+  });
+
+  it("VietnamWorks: an odd salary loses its bad part, never the job", async () => {
+    const hit = (jobId: number, salary: Record<string, unknown>) => ({
+      jobId,
+      jobTitle: "Dev",
+      jobUrl: `https://www.vietnamworks.com/dev-${jobId}-jv`,
+      companyName: "Acme",
+      isSalaryVisible: true,
+      salaryPeriodId: 1,
+      ...salary
+    });
+    const { fetchImpl } = fakeFetch({
+      meta: { nbHits: 3 },
+      data: [
+        hit(1, { salaryMin: 800, salaryMax: 0, salaryCurrency: "usd" }),
+        hit(2, { salaryMin: -1, salaryMax: 2000, salaryCurrency: "VNĐ" }),
+        hit(3, { salaryMin: -5, salaryMax: 0, salaryCurrency: "" })
+      ]
+    });
+    const { jobs } = await createVietnamWorksSource(fetchImpl).fetchJobs("jobs", "VietnamWorks", signal);
+    expect(jobs.map(({ salary }) => salary)).toEqual([
+      { min: 800, max: null, currency: "USD", period: "month" },
+      { min: null, max: 2000, currency: null, period: "month" },
+      null
+    ]);
+  });
+
+  it("VietnamWorks: refuses a search whose pages add up to more than one board may hold", async () => {
+    const text = "x".repeat(20_000);
+    const page = JSON.stringify({
+      meta: { nbHits: 1000 },
+      data: Array.from({ length: 100 }, (_, i) => ({ jobId: i + 1, jobTitle: "Dev", jobUrl: `https://www.vietnamworks.com/dev-${i + 1}-jv`, companyName: "Acme", jobDescription: text, jobRequirement: text }))
+    });
+    let calls = 0;
+    const fetchImpl = (async () => {
+      calls++;
+      return new Response(page);
+    }) as typeof fetch;
+    await expect(createVietnamWorksSource(fetchImpl).fetchJobs("jobs", "VietnamWorks", signal)).rejects.toMatchObject({ code: "TOO_LARGE" });
+    expect(calls).toBeLessThan(10);
+  });
+
+  it("VietnamWorks: refuses a search over the cap from its first page", async () => {
+    const { fetchImpl, calls } = fakeFetch({ meta: { nbHits: MAX_POSTINGS_PER_BOARD + 1, nbPages: 200 }, data: [] });
+    await expect(createVietnamWorksSource(fetchImpl).fetchJobs("jobs", "VietnamWorks", signal)).rejects.toMatchObject({ code: "TOO_MANY_POSTINGS" });
+    expect(calls).toHaveLength(1);
   });
 
   it("seeds only providers with a source, with slugs safe in a path", () => {
