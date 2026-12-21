@@ -2,7 +2,7 @@ import type { Pool } from "pg";
 import type { MatchReason } from "../core/matcher.js";
 import type { FeedReader } from "../core/ports.js";
 
-interface JobRow {
+export interface JobRow {
   id: string;
   title: string;
   company: string;
@@ -14,9 +14,9 @@ interface JobRow {
   closed: boolean;
 }
 
-const JOB_SUMMARY_COLUMNS = "j.id, j.title, j.company, j.location, j.remote_policy, j.salary, j.url, j.first_seen_at, j.closed";
+export const JOB_SUMMARY_COLUMNS = "j.id, j.title, j.company, j.location, j.remote_policy, j.salary, j.url, j.first_seen_at, j.closed";
 
-const toSummary = (row: JobRow) => ({
+export const toSummary = (row: JobRow) => ({
   jobId: row.id,
   title: row.title,
   company: row.company,

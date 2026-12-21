@@ -222,6 +222,29 @@ export interface FeedReader {
   job(jobId: string): Promise<Readonly<Record<string, unknown>> | undefined>;
 }
 
+export type TrackerStatus = "applied" | "interview" | "rejected" | "skipped";
+
+export interface TrackerRow {
+  /** The job in the contract's JobSummaryDto shape; the HTTP layer validates it. */
+  readonly job: Readonly<Record<string, unknown>>;
+  readonly status: TrackerStatus;
+  readonly updatedAt: Date;
+}
+
+/** Microseconds as text: a Date holds only milliseconds, and a cursor must match the stored value exactly. */
+export interface TrackerCursor {
+  readonly updatedAtMicros: string;
+  readonly jobId: string;
+}
+
+/** Reads and writes one user's job marks. Every query is scoped to the user id it is given. */
+export interface TrackerRepository {
+  /** Stores the mark if newer. Returns the stored row, null if it is a removal, undefined if the job does not exist. */
+  mark(userId: UserId, jobId: string, status: TrackerStatus | null, updatedAt: Date): Promise<TrackerRow | null | undefined>;
+  /** Marked jobs, newest change first, after `after`; removals left out. */
+  page(userId: UserId, after: TrackerCursor | null, limit: number): Promise<(TrackerRow & { cursor: TrackerCursor })[]>;
+}
+
 /** Sends one push to one device. Throws on a failure worth retrying (rate limit, server error, network). */
 export interface PushSender {
   send(token: string, message: PushMessage): Promise<"sent" | "invalid-token">;
