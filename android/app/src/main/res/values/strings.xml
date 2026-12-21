@@ -218,6 +218,20 @@
     <string name="feed_retry">Try again</string>
     <string name="feed_sign_in">Sign in</string>
     <string name="feed_error_title">Could not load jobs</string>
+    <string name="job_detail_back">Back to jobs</string>
+    <string name="job_detail_open_posting">Open the posting</string>
+    <string name="job_detail_why">Why it fits</string>
+    <string name="job_detail_description">About the job</string>
+    <string name="job_detail_loading">Loading the description…</string>
+    <string name="job_detail_retry">Try again</string>
+    <string name="job_detail_closed">This job is closed</string>
+    <string name="job_detail_cannot_open">Could not open the posting</string>
+    <string name="job_detail_placeholder">Choose a job to see it here</string>
+    <string name="job_detail_per_hour">per hour</string>
+    <string name="job_detail_per_day">per day</string>
+    <string name="job_detail_per_week">per week</string>
+    <string name="job_detail_per_month">per month</string>
+    <string name="job_detail_per_year">per year</string>
     <!-- Notifications -->
     <string name="notification_channel_new_jobs">New jobs</string>
     <string name="notification_channel_sync">Background updates</string>

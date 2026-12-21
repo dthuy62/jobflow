@@ -14,6 +14,9 @@ data class Job(
     val closed: Boolean,
 )
 
+/** A job with the posting's text, as `GET /jobs/{jobId}` gives it. The feed carries [Job] only. */
+data class JobPosting(val job: Job, val description: String)
+
 data class Salary(val min: Double?, val max: Double?, val currency: String?, val period: SalaryPeriod?)
 
 enum class JobRemotePolicy(val wireValue: String) {

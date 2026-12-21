@@ -15,10 +15,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import androidx.compose.material3.adaptive.layout.PaneScaffoldDirective
+import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth
+import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
+import androidx.compose.material3.adaptive.navigation3.LocalListDetailSceneScope
+import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -28,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
@@ -49,6 +60,9 @@ import me.dthuy.jobflow.ui.home.HomeContent
 import me.dthuy.jobflow.ui.home.HomeRoute
 import me.dthuy.jobflow.ui.inputs.InputsRoute
 import me.dthuy.jobflow.ui.inputs.InputsScreen
+import me.dthuy.jobflow.ui.jobdetail.JobDetailPlaceholder
+import me.dthuy.jobflow.ui.jobdetail.JobDetailRoute
+import me.dthuy.jobflow.ui.jobdetail.JobDetailScreen
 import me.dthuy.jobflow.ui.settings.SettingsRoute
 import me.dthuy.jobflow.ui.settings.SettingsScreen
 import me.dthuy.jobflow.ui.welcome.WelcomeScreen
@@ -91,9 +105,13 @@ fun AppNavigation(openJobs: Int = 0, authViewModel: AuthViewModel = hiltViewMode
  * The only place that knows about every feature. Features expose a Route and a Screen;
  * they never reference each other, they only receive callbacks like `onOpenSettings`.
  */
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 private fun MainTabs(openJobs: Int) {
     val backStack = rememberNavBackStack(FeedRoute)
+    val directive = jobsPaneDirective()
+    var firstJob by rememberSaveable { mutableStateOf<String?>(null) }
+    FillDetailPane(backStack, directive.showsTwoPanes, firstJob)
     val selectTab: (TopLevelTab) -> Unit = { tab ->
         backStack.clear()
         backStack.addAll(topLevelStack(tab.route))
@@ -104,13 +122,15 @@ private fun MainTabs(openJobs: Int) {
     }
     TabShell(
         selectedTab = TopLevelTab.of(backStack),
-        showTabBar = TopLevelTab.isTabOnTop(backStack),
+        showTabBar = TopLevelTab.isTabOnTop(backStack, detailBeside = directive.showsTwoPanes),
         onSelectTab = selectTab,
     ) { innerPadding, layer ->
         NavDisplay(
             backStack = backStack,
             modifier = layer,
             onBack = { backStack.removeLastOrNull() },
+            // Places the Jobs list and a job's detail: one pane, or side by side when the window has room.
+            sceneStrategies = listOf(rememberListDetailSceneStrategy(directive = directive)),
             // Order matters: saved-state holder first, then the ViewModel store. Without the second one,
             // hiltViewModel() inside an entry would be scoped to the Activity and never cleared on pop.
             entryDecorators =
@@ -120,13 +140,18 @@ private fun MainTabs(openJobs: Int) {
             ),
             entryProvider =
             entryProvider {
-                entry<FeedRoute> {
+                entry<FeedRoute>(
+                    metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { JobDetailPlaceholder() }),
+                ) {
                     FeedScreen(
                         contentPadding = innerPadding,
-                        // shortcut: no job detail yet; rows go nowhere.
-                        onOpenJob = {},
+                        onOpenJob = backStack::openJob,
+                        onFirstJob = { firstJob = it },
                         onEditPreferences = { backStack.add(EditPreferencesRoute) },
                     )
+                }
+                entry<JobDetailRoute>(metadata = ListDetailSceneStrategy.detailPane()) { route ->
+                    JobDetailPane(route.jobId, innerPadding, onBack = { backStack.removeLastOrNull() })
                 }
                 entry<HomeRoute> {
                     HomeContent(contentPadding = innerPadding, onOpenInputs = { selectTab(TopLevelTab.INPUTS) })
@@ -203,6 +228,77 @@ internal fun TabShell(
 }
 
 private val RAIL_MIN_WIDTH = 600.dp
+
+/** A job's detail, alone or beside the Jobs list. */
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
+@Composable
+private fun JobDetailPane(jobId: String, innerPadding: PaddingValues, onBack: () -> Unit) {
+    // Inside the list-detail scene the list is beside it: no back button, and the rail's space is the list's.
+    val beside = LocalListDetailSceneScope.current != null
+    JobDetailScreen(
+        jobId = jobId,
+        contentPadding = if (beside) innerPadding.withoutStart() else innerPadding,
+        onBack = onBack.takeUnless { beside },
+    )
+}
+
+/** Beside the list, another job replaces the one shown instead of stacking on it. */
+private fun MutableList<NavKey>.openJob(jobId: String) {
+    if (lastOrNull() is JobDetailRoute) removeLastOrNull()
+    add(JobDetailRoute(jobId))
+}
+
+/**
+ * With two panes the feed's first job opens by itself whenever the list has nothing beside it, so half the window is
+ * never empty. When the window drops to one pane, that job leaves again: a job nobody chose must not cover the list.
+ */
+@Composable
+private fun FillDetailPane(backStack: MutableList<NavKey>, twoPanes: Boolean, firstJob: String?) {
+    var opened by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(twoPanes, firstJob, backStack.lastOrNull()) {
+        opened = backStack.fillDetailPane(twoPanes, firstJob, opened)
+    }
+}
+
+/** One step of [FillDetailPane]: [opened] is the job it opened by itself; the answer is that job after this step. */
+internal fun MutableList<NavKey>.fillDetailPane(twoPanes: Boolean, firstJob: String?, opened: String?): String? {
+    val top = lastOrNull()
+    return when {
+        twoPanes && top == FeedRoute && firstJob != null -> {
+            add(JobDetailRoute(firstJob))
+            firstJob
+        }
+        !twoPanes && opened != null && top == JobDetailRoute(opened) -> {
+            removeLastOrNull()
+            null
+        }
+        else -> opened
+    }
+}
+
+/**
+ * How many panes the Jobs tab may show: two from medium width (600 dp), where the default waits for 840 dp, with no
+ * gap between them.
+ */
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
+@Composable
+internal fun jobsPaneDirective(): PaneScaffoldDirective =
+    calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(currentWindowAdaptiveInfoV2())
+        .copy(horizontalPartitionSpacerSize = 0.dp)
+
+// Side by side only: the directive also allows two rows on any tall phone, which the list and detail never use.
+internal val PaneScaffoldDirective.showsTwoPanes: Boolean
+    get() = maxHorizontalPartitions > 1
+
+@Composable
+private fun PaddingValues.withoutStart(): PaddingValues {
+    val direction = LocalLayoutDirection.current
+    return PaddingValues(
+        top = calculateTopPadding(),
+        end = calculateEndPadding(direction),
+        bottom = calculateBottomPadding(),
+    )
+}
 
 /** The bottom bar. Hidden under full-screen flows opened from a tab; it slides, so the change reads as one motion. */
 @Composable

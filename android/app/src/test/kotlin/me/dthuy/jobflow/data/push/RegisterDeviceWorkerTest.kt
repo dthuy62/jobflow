@@ -12,6 +12,7 @@ import me.dthuy.jobflow.data.remote.JobFlowApi
 import me.dthuy.jobflow.data.remote.dto.DeviceUpdateRequest
 import me.dthuy.jobflow.data.remote.dto.FeedPageDto
 import me.dthuy.jobflow.data.remote.dto.HealthDto
+import me.dthuy.jobflow.data.remote.dto.JobDto
 import me.dthuy.jobflow.data.remote.dto.PreferencesDto
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
@@ -83,5 +84,7 @@ class RegisterDeviceWorkerTest {
         override suspend fun putPreferences(preferences: PreferencesDto): PreferencesDto = error("not used")
 
         override suspend fun getFeed(cursor: String?, markSeen: Boolean?): FeedPageDto = error("not used")
+
+        override suspend fun getJob(jobId: String): JobDto = error("not used")
     }
 }
