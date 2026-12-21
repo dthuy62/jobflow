@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
+import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import me.dthuy.jobflow.core.common.Either
 import me.dthuy.jobflow.navigation.TabShell
@@ -113,7 +114,10 @@ class WindowSizesScreenshotTest {
             Snapshot.sendApplyNotifications()
             compose.mainClock.advanceTimeByFrame()
             compose.mainClock.advanceTimeBy(SETTLE_MILLIS)
-            compose.onRoot().captureRoboImage("src/test/screenshots/sizes/${size}_${it.name.lowercase()}.png")
+            compose.onRoot().captureRoboImage(
+                "src/test/screenshots/sizes/${size}_${it.name.lowercase()}.png",
+                ACROSS_MACHINES,
+            )
         }
     }
 
@@ -168,10 +172,19 @@ class WindowSizesScreenshotTest {
             }
         }
         compose.mainClock.advanceTimeBy(SETTLE_MILLIS)
-        compose.onRoot().captureRoboImage("src/test/screenshots/sizes/${size}_job_detail.png")
+        compose.onRoot().captureRoboImage("src/test/screenshots/sizes/${size}_job_detail.png", ACROSS_MACHINES)
     }
 
     private companion object {
         const val SETTLE_MILLIS = 2_000L
+
+        /**
+         * Baselines are recorded on macOS and checked on Linux in CI, where the edge of the tab bar's shadow can come
+         * out a shade different: one pixel in 4.4 million failed a run. This lets 1 pixel in 100,000 differ, far fewer
+         * than a moved, missing or reworded element changes.
+         */
+        val ACROSS_MACHINES = RoborazziOptions(
+            compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.00001f),
+        )
     }
 }
