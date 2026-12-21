@@ -1,6 +1,6 @@
 import type { Pool } from "pg";
 import type { MatchReason } from "../core/matcher.js";
-import type { FeedReader } from "../core/ports.js";
+import type { FeedReader, TrackerStatus } from "../core/ports.js";
 
 export interface JobRow {
   id: string;
@@ -33,12 +33,15 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function createPgFeedReader(pool: Pick<Pool, "query">): FeedReader {
   return {
     async page(userId, after, limit) {
+      // shortcut: skipped jobs still use match slots (cap 500); filter in the matcher if feeds run short
       // One direction for every key, so a row comparison is the keyset condition.
-      const { rows } = await pool.query<JobRow & { score: number; reasons: MatchReason[]; matched_at: Date; first_seen_us: string }>(
-        `SELECT ${JOB_SUMMARY_COLUMNS}, m.score, m.reasons, m.matched_at,
+      const { rows } = await pool.query<JobRow & { score: number; reasons: MatchReason[]; matched_at: Date; first_seen_us: string; tracker_status: TrackerStatus | null }>(
+        `SELECT ${JOB_SUMMARY_COLUMNS}, m.score, m.reasons, m.matched_at, t.status AS tracker_status,
                 (extract(epoch FROM j.first_seen_at) * 1000000)::bigint::text AS first_seen_us
          FROM feed_matches m JOIN jobs j ON j.id = m.job_id
+           LEFT JOIN tracker_entries t ON t.user_id = m.user_id AND t.job_id = m.job_id
          WHERE m.user_id = $1 AND NOT j.closed
+           AND t.status IS DISTINCT FROM 'skipped'
            AND ($2::smallint IS NULL
                 OR (m.score, j.first_seen_at, j.id) < ($2, timestamptz 'epoch' + $3::bigint * interval '1 microsecond', $4::uuid))
          ORDER BY m.score DESC, j.first_seen_at DESC, j.id DESC
@@ -50,6 +53,7 @@ export function createPgFeedReader(pool: Pick<Pool, "query">): FeedReader {
         score: row.score,
         reasons: row.reasons,
         matchedAt: row.matched_at,
+        trackerStatus: row.tracker_status,
         cursor: { score: row.score, firstSeenMicros: row.first_seen_us, jobId: row.id }
       }));
     },
@@ -75,7 +79,8 @@ export function createPgFeedReader(pool: Pick<Pool, "query">): FeedReader {
                 (SELECT count(*) FROM jobs WHERE NOT closed) AS jobs_considered,
                 (SELECT max(last_scanned_at) FROM companies) AS last_scan_at
          FROM feed_matches m JOIN jobs j ON j.id = m.job_id
-         WHERE m.user_id = $1 AND NOT j.closed`,
+           LEFT JOIN tracker_entries t ON t.user_id = m.user_id AND t.job_id = m.job_id
+         WHERE m.user_id = $1 AND NOT j.closed AND t.status IS DISTINCT FROM 'skipped'`,
         [userId]
       );
       const [state, counts] = await Promise.all([matching, overview]);

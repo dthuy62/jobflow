@@ -202,6 +202,7 @@ export interface FeedRow {
   readonly score: number;
   readonly reasons: readonly MatchReason[];
   readonly matchedAt: Date;
+  readonly trackerStatus: TrackerStatus | null;
   readonly cursor: FeedCursor;
 }
 

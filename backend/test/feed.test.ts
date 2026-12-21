@@ -308,6 +308,51 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     expect(JobDtoSchema.parse(response.json())).toMatchObject({ title: "Staff Nurse 4", closed: true, source: "greenhouse", externalId: "4" });
   });
 
+  describe("with the user's tracker marks", () => {
+    const tracker = () => createPgTrackerRepository(pool);
+    const setup = async () => {
+      const guest = await newGuest();
+      const token = guest.tokens.accessToken;
+      await savePreferences(token, { roles: ["Staff Nurse"] });
+      await matchAllPending();
+      return { guest, token, items: (await feed(token)).items };
+    };
+
+    it("a skipped job is not in the feed, and the next job takes its page slot", async () => {
+      const { guest, token, items } = await setup();
+      expect(items.length).toBeGreaterThanOrEqual(2);
+      await tracker().mark(userIdOf(guest), items[0]?.job.jobId as string, "skipped", new Date());
+      const ids = items.slice(1).map(({ job }) => job.jobId);
+      expect((await feed(token)).items.map(({ job }) => job.jobId)).toEqual(ids);
+      const first = await feed(token, "?limit=1");
+      expect(first.items.map(({ job }) => job.jobId)).toEqual(ids.slice(0, 1));
+    });
+
+    it("a marked job carries trackerStatus, and an unmarked one null", async () => {
+      const { guest, token, items } = await setup();
+      await tracker().mark(userIdOf(guest), items[0]?.job.jobId as string, "applied", new Date());
+      const after = (await feed(token)).items;
+      expect(after.map(({ trackerStatus }) => trackerStatus)).toEqual(["applied", ...items.slice(1).map(() => null)]);
+    });
+
+    it("totalCount and newCount leave skipped jobs out", async () => {
+      const { guest, token, items } = await setup();
+      await tracker().mark(userIdOf(guest), items[0]?.job.jobId as string, "skipped", new Date());
+      const overview = (await feed(token, "?markSeen=false")).overview;
+      expect(overview).toMatchObject({ totalCount: items.length - 1, newCount: items.length - 1 });
+    });
+
+    it("a removed mark leaves trackerStatus null and the job in the feed", async () => {
+      const { guest, token, items } = await setup();
+      const jobId = items[0]?.job.jobId as string;
+      await tracker().mark(userIdOf(guest), jobId, "skipped", new Date(1000));
+      await tracker().mark(userIdOf(guest), jobId, null, new Date(2000));
+      const after = (await feed(token)).items;
+      expect(after.map(({ job }) => job.jobId)).toEqual(items.map(({ job }) => job.jobId));
+      expect(after[0]?.trackerStatus).toBeNull();
+    });
+  });
+
   it("answers 404 for an unknown job and 400 for an id the contract refuses", async () => {
     const { tokens } = await newGuest();
     for (const id of ["00000000-0000-0000-0000-000000000000", "job_01"]) {

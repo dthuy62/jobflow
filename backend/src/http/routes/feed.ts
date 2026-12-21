@@ -64,9 +64,9 @@ const toItem = (row: FeedRow): FeedItemDto =>
     reasons: row.reasons.map(sentence),
     matchReasons: row.reasons,
     matchScore: row.score,
-    // Phase 3 fills these, from evaluations and the tracker.
+    // Phase 3 fills this, from evaluations.
     evaluation: null,
-    trackerStatus: null,
+    trackerStatus: row.trackerStatus,
     matchedAt: row.matchedAt.toISOString()
   }) as FeedItemDto;
 
