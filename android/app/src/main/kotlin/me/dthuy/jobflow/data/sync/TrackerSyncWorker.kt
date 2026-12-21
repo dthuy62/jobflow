@@ -14,6 +14,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import java.time.Duration
 import java.time.Instant
+import kotlinx.serialization.SerializationException
 import me.dthuy.jobflow.core.common.ApiErrorCode
 import me.dthuy.jobflow.core.common.CoreErrorMapper
 import me.dthuy.jobflow.core.common.DataSourceError
@@ -61,6 +62,9 @@ class TrackerSyncWorker @AssistedInject constructor(
             onLeft = { error ->
                 Timber.tag(TAG).i("Tracker sync failed (attempt %d): %s", runAttemptCount, error)
                 when {
+                    // The user changed mid-run: nothing is left to do for the old one, and a failure would also fail
+                    // the new user's run appended behind this one.
+                    currentOwner() != owner -> Result.success()
                     // Passing failures: the rows stay dirty and WorkManager retries with backoff.
                     error.isPassing() -> if (runAttemptCount < MAX_RETRIES) Result.retry() else Result.failure()
                     // Signed out, an old app or a full disk: the rows stay dirty for the next mark, start or sign-in.
@@ -119,7 +123,12 @@ class TrackerSyncWorker @AssistedInject constructor(
         var cursor: String? = null
         do {
             val page = Either.catch(onError = ApiErrorMapper::map) {
-                api.getTracker(cursor).also { page -> entries += page.items.map { it.toEntity(owner) } }
+                val page = api.getTracker(cursor)
+                // A server that repeats its cursor would keep this loop running until memory runs out.
+                if (page.nextCursor != null && page.nextCursor == cursor) {
+                    throw SerializationException("Tracker page repeated its cursor")
+                }
+                page.also { entries += it.items.map { item -> item.toEntity(owner) } }
             }.fold(onLeft = { return it.left() }, onRight = { it })
             cursor = page.nextCursor
         } while (cursor != null)
@@ -166,7 +175,8 @@ class TrackerSyncWorker @AssistedInject constructor(
         /**
          * APPEND_OR_REPLACE: a mark made while a run waits or runs queues one more run after it. REPLACE (the other
          * workers' policy) would cancel a run mid-send and could starve under repeated taps; KEEP would drop the mark
-         * once the running sync is past its push step. A failed run is replaced rather than blocking the chain.
+         * once the running sync is past its push step. Runs appended behind a run that fails fail too, but the next
+         * enqueue replaces the failed chain and dirty rows stay dirty, so a mark is only late, never lost.
          */
         fun enqueue(workManager: WorkManager) {
             val request = OneTimeWorkRequestBuilder<TrackerSyncWorker>()

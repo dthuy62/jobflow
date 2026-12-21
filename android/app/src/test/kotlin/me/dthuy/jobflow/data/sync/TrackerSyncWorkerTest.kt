@@ -26,6 +26,7 @@ import me.dthuy.jobflow.domain.auth.Session
 import me.dthuy.jobflow.testing.FakeAuthenticationService
 import me.dthuy.jobflow.testing.FakeJobFlowApi
 import me.dthuy.jobflow.testing.GUEST_ID
+import me.dthuy.jobflow.testing.MEMBER_ID
 import me.dthuy.jobflow.testing.contractFixture
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
@@ -126,7 +127,7 @@ class TrackerSyncWorkerTest {
         dao.mark(owner, job("job_2").toEntity(), "job_2", "applied", at(5))
         val api = TrackerApi(
             put = { jobId, request ->
-                if (jobId == "job_1") throw httpError(404, contractFixture("errors/not-found.json"))
+                if (jobId == "job_1") return@TrackerApi errorResponse(404, contractFixture("errors/not-found.json"))
                 Response.success(entry(jobId, request.status, Instant.parse(request.updatedAt)))
             },
         )
@@ -138,7 +139,7 @@ class TrackerSyncWorkerTest {
     @Test
     fun `400 drops the row and reports it`() = runTest {
         dao.mark(owner, job("job_1").toEntity(), "job_1", "applied", at(5))
-        val api = TrackerApi(put = { _, _ -> throw httpError(400, contractFixture("errors/validation-error.json")) })
+        val api = TrackerApi(put = { _, _ -> errorResponse(400, contractFixture("errors/validation-error.json")) })
 
         assertEquals(ListenableWorker.Result.success(), run(api))
         assertEquals(emptyList<TrackerEntryEntity>(), rows())
@@ -181,6 +182,36 @@ class TrackerSyncWorkerTest {
 
         assertEquals(ListenableWorker.Result.failure(), run(api))
         assertEquals(listOf("job_1"), dao.dirty(owner).map { it.jobId })
+    }
+
+    @Test
+    fun `a user change mid-run ends the run as done and sends no more of the old user's rows`() = runTest {
+        dao.mark(owner, job("job_1").toEntity(), "job_1", "applied", at(5))
+        dao.mark(owner, job("job_2").toEntity(), "job_2", "applied", at(5))
+        val authentication = FakeAuthenticationService()
+        val api = TrackerApi(
+            put = { jobId, request ->
+                authentication.publish(Session.Member(MEMBER_ID))
+                Response.success(entry(jobId, request.status, Instant.parse(request.updatedAt)))
+            },
+        )
+
+        // Success: a failure would also fail the new user's run appended behind this one.
+        assertEquals(ListenableWorker.Result.success(), run(api, authentication = authentication))
+        assertEquals(1, api.calls.count { it.startsWith("PUT") })
+    }
+
+    @Test
+    fun `a server that repeats its cursor fails the run instead of looping`() = runTest {
+        val api = TrackerApi(
+            pages = mapOf(
+                null to TrackerPageDto(emptyList(), nextCursor = "c1"),
+                "c1" to TrackerPageDto(emptyList(), nextCursor = "c1"),
+            ),
+        )
+
+        assertEquals(ListenableWorker.Result.failure(), run(api))
+        assertEquals(listOf("GET null", "GET c1"), api.calls)
     }
 
     @Test
@@ -286,6 +317,9 @@ class TrackerSyncWorkerTest {
 
         fun entry(jobId: String, status: String, updatedAt: Instant) =
             TrackerEntryDto(job(jobId), status, updatedAt.toString())
+
+        // What Retrofit hands a suspend function declared to return Response<T>: it does not throw.
+        fun errorResponse(status: Int, body: String) = Response.error<TrackerEntryDto>(status, body.toResponseBody())
 
         fun httpError(status: Int, body: String) = HttpException(Response.error<Unit>(status, body.toResponseBody()))
     }

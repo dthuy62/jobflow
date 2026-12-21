@@ -20,5 +20,5 @@ interface TrackerRepository {
 
 /** Asks for the marks waiting in Room to be sent, once there is a network. */
 interface TrackerSyncScheduler {
-    fun schedule()
+    suspend fun schedule()
 }

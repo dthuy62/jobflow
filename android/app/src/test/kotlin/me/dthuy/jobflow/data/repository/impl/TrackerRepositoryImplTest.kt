@@ -89,7 +89,7 @@ class TrackerRepositoryImplTest {
     private class FakeScheduler : TrackerSyncScheduler {
         var calls = 0
 
-        override fun schedule() {
+        override suspend fun schedule() {
             calls++
         }
     }

@@ -43,15 +43,7 @@ class ArchitectureTest {
 
     @Test
     fun `exceptions are only caught at data boundaries`() {
-        val allowed = listOf(
-            "core.common",
-            "core.network",
-            "data.remote",
-            "data.local",
-            "data.auth",
-            "data.push",
-            "data.sync",
-        ).map {
+        val allowed = listOf("core.common", "core.network", "data.remote", "data.local", "data.auth", "data.push").map {
             "$root.$it"
         }
         Konsist.scopeFromProduction().files
