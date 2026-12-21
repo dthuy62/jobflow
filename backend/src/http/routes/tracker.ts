@@ -16,7 +16,7 @@ const PageQuerySchema = z.object({
 
 /**
  * The cursor is the last row's sort key as hex JSON, like the feed's.
- * Micros have at most 17 digits: every such value casts to a timestamptz (about 1200 BC to 5138 AD) and the contract's years 0000-9999 fit; more digits can overflow in PostgreSQL.
+ * Micros have at most 17 digits: every such value casts to a timestamptz (about 1200 BC to 5138 AD). Stored times fit: writes clamp to now(), and the contract's earliest year, 0000, is 17 digits. More digits can overflow in PostgreSQL.
  */
 const CursorSchema = z.tuple([z.string().regex(/^-?\d{1,17}$/), z.uuid()]);
 
