@@ -61,11 +61,12 @@ interface TrackerDao {
     /** Takes the server's list as truth for every row that has nothing waiting to be sent. */
     @Transaction
     suspend fun replaceFromServer(ownerUserId: String, entries: List<TrackerEntryWithJob>) {
+        // No id list is bound: Android 8-11 allow 999 SQL variables, and a user can have more marks than that.
         val dirtyIds = dirty(ownerUserId).map { it.jobId }.toSet()
+        deleteClean(ownerUserId)
         val fromServer = entries.filter { it.entry.jobId !in dirtyIds }
         insertJobs(fromServer.map { it.job })
         upsertAll(fromServer.map { it.entry })
-        deleteCleanExcept(ownerUserId, fromServer.map { it.entry.jobId })
     }
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -80,6 +81,6 @@ interface TrackerDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(entries: List<TrackerEntryEntity>)
 
-    @Query("DELETE FROM tracker_entries WHERE ownerUserId = :ownerUserId AND dirty = 0 AND jobId NOT IN (:keep)")
-    suspend fun deleteCleanExcept(ownerUserId: String, keep: List<String>)
+    @Query("DELETE FROM tracker_entries WHERE ownerUserId = :ownerUserId AND dirty = 0")
+    suspend fun deleteClean(ownerUserId: String)
 }

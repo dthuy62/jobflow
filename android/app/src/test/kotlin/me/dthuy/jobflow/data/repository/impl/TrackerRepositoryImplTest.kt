@@ -130,6 +130,6 @@ class TrackerRepositoryImplTest {
 
         override suspend fun upsertAll(entries: List<TrackerEntryEntity>) = error("not used")
 
-        override suspend fun deleteCleanExcept(ownerUserId: String, keep: List<String>) = error("not used")
+        override suspend fun deleteClean(ownerUserId: String) = error("not used")
     }
 }

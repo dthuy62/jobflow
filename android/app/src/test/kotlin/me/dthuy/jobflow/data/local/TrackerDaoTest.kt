@@ -93,6 +93,17 @@ class TrackerDaoTest {
     }
 
     @Test
+    fun `replaceFromServer takes a list longer than SQLite's variable limit`() = runTest {
+        // Android 8-11 allow 999 variables, the bundled test SQLite 32766: this passes the larger limit too.
+        val entries = (1..33_000).map { fromServer("job_$it", "applied", 1) }
+        dao.mark("user_a", job("job_0"), "job_0", "applied", at(5))
+
+        dao.replaceFromServer("user_a", entries)
+
+        assertEquals(33_001, dao.observeMarked("user_a", null, true).first().size)
+    }
+
+    @Test
     fun `observeMarked filters by status, sorts by updatedAt both ways, and leaves out pending removals`() = runTest {
         dao.mark("user_a", job("job_1"), "job_1", "applied", at(1))
         dao.mark("user_a", job("job_2"), "job_2", "interview", at(2))
