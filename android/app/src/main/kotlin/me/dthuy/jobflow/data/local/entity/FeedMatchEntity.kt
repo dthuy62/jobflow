@@ -14,8 +14,8 @@ import me.dthuy.jobflow.domain.model.FeedItem
 import me.dthuy.jobflow.domain.model.TrackerStatus
 
 /** One job in one user's feed. [ownerUserId] is in the key, so one account never reads another's feed. */
-@Entity(tableName = "feed_item", primaryKeys = ["ownerUserId", "jobId"], indices = [Index("jobId")])
-data class FeedItemEntity(
+@Entity(tableName = "feed_matches", primaryKeys = ["ownerUserId", "jobId"], indices = [Index("jobId")])
+data class FeedMatchEntity(
     val ownerUserId: String,
     val jobId: String,
     val position: Int,
@@ -27,13 +27,13 @@ data class FeedItemEntity(
     val evaluationScore: Int? = null,
 )
 
-data class FeedItemWithJob(
-    @Embedded val item: FeedItemEntity,
+data class FeedMatchWithJob(
+    @Embedded val item: FeedMatchEntity,
     @Relation(parentColumns = ["jobId"], entityColumns = ["jobId"]) val job: JobEntity,
 )
 
-fun FeedItemDto.toEntity(ownerUserId: String, position: Int): FeedItemWithJob = FeedItemWithJob(
-    item = FeedItemEntity(
+fun FeedItemDto.toEntity(ownerUserId: String, position: Int): FeedMatchWithJob = FeedMatchWithJob(
+    item = FeedMatchEntity(
         ownerUserId = ownerUserId,
         jobId = job.jobId,
         position = position,
@@ -46,7 +46,7 @@ fun FeedItemDto.toEntity(ownerUserId: String, position: Int): FeedItemWithJob = 
     job = job.toEntity(),
 )
 
-fun FeedItemWithJob.toDomain(): FeedItem = FeedItem(
+fun FeedMatchWithJob.toDomain(): FeedItem = FeedItem(
     job = job.toDomain(),
     reasons = item.reasons,
     trackerStatus = item.trackerStatus?.toWireEnum(TrackerStatus::wireValue),

@@ -13,7 +13,7 @@ import me.dthuy.jobflow.domain.model.Salary
 import me.dthuy.jobflow.domain.model.SalaryPeriod
 
 /** A public job posting, shared by every user whose feed lists it. Enums stay wire values, so no value is lost. */
-@Entity(tableName = "job")
+@Entity(tableName = "jobs")
 data class JobEntity(
     @PrimaryKey val jobId: String,
     val title: String,

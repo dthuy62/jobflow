@@ -11,8 +11,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import me.dthuy.jobflow.core.network.ApiJson
 import me.dthuy.jobflow.data.local.dao.FeedDao
-import me.dthuy.jobflow.data.local.entity.FeedItemEntity
-import me.dthuy.jobflow.data.local.entity.FeedItemWithJob
+import me.dthuy.jobflow.data.local.entity.FeedMatchEntity
+import me.dthuy.jobflow.data.local.entity.FeedMatchWithJob
 import me.dthuy.jobflow.data.local.entity.FeedOverviewEntity
 import me.dthuy.jobflow.data.local.entity.JobEntity
 import me.dthuy.jobflow.data.local.entity.toDomain
@@ -95,7 +95,7 @@ class FeedDaoTest {
         dao.replaceFeed("user_a", listOf(entry("user_a", "job_1", 0, "Old")))
         database.useWriterConnection { connection ->
             connection.usePrepared(
-                "CREATE TRIGGER fail_bad BEFORE INSERT ON feed_item WHEN NEW.jobId = 'job_bad' " +
+                "CREATE TRIGGER fail_bad BEFORE INSERT ON feed_matches WHEN NEW.jobId = 'job_bad' " +
                     "BEGIN SELECT RAISE(ABORT, 'full'); END",
             ) { it.step() }
         }
@@ -145,13 +145,13 @@ class FeedDaoTest {
     )
 
     private suspend fun jobIds(): List<String> = database.useReaderConnection { connection ->
-        connection.usePrepared("SELECT jobId FROM job ORDER BY jobId") { statement ->
+        connection.usePrepared("SELECT jobId FROM jobs ORDER BY jobId") { statement ->
             buildList { while (statement.step()) add(statement.getText(0)) }
         }
     }
 
-    private fun entry(user: String, jobId: String, position: Int, title: String = "Nurse") = FeedItemWithJob(
-        item = FeedItemEntity(
+    private fun entry(user: String, jobId: String, position: Int, title: String = "Nurse") = FeedMatchWithJob(
+        item = FeedMatchEntity(
             ownerUserId = user,
             jobId = jobId,
             position = position,
