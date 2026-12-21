@@ -143,8 +143,9 @@ ON CONFLICT (user_id, job_id) DO UPDATE
   The matcher does not change: skipped jobs keep their place among the user's 500
   stored matches. shortcut: a user with more than 500 matches who skips many sees
   fewer than 500; make the matcher leave skipped jobs out if that ever shows. The
-  new-jobs alert needs no change: it counts only matches newer than the user's last
-  look at the feed, and a skipped job was seen. The
+  new-jobs alert leaves skipped jobs out too, so its count equals the feed's
+  `newCount`. A skipped job can still be newer than the user's last look at the feed:
+  a refresh brings it in without a new look (owner, 2026-12-21, after review). The
   overview counts (`newCount`, `totalCount`) leave skipped jobs out too, so the
   numbers match the list (builder's call; see below).
 
