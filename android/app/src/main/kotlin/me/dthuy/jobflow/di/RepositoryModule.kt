@@ -9,10 +9,12 @@ import me.dthuy.jobflow.data.local.DatabaseUserData
 import me.dthuy.jobflow.data.repository.impl.FeedRepositoryImpl
 import me.dthuy.jobflow.data.repository.impl.HealthRepositoryImpl
 import me.dthuy.jobflow.data.repository.impl.PreferencesRepositoryImpl
+import me.dthuy.jobflow.data.repository.impl.TrackerRepositoryImpl
 import me.dthuy.jobflow.domain.auth.UserDataStore
 import me.dthuy.jobflow.domain.repository.FeedRepository
 import me.dthuy.jobflow.domain.repository.HealthRepository
 import me.dthuy.jobflow.domain.repository.PreferencesRepository
+import me.dthuy.jobflow.domain.repository.TrackerRepository
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -25,6 +27,9 @@ abstract class RepositoryModule {
 
     @Binds
     abstract fun bindFeedRepository(impl: FeedRepositoryImpl): FeedRepository
+
+    @Binds
+    abstract fun bindTrackerRepository(impl: TrackerRepositoryImpl): TrackerRepository
 
     @Binds
     @IntoSet

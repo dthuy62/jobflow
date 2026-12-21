@@ -62,3 +62,15 @@ private fun SalaryEntity.toDomain(): Salary = Salary(
     currency = currency,
     period = period?.toWireEnum(SalaryPeriod::wireValue),
 )
+
+fun Job.toEntity(): JobEntity = JobEntity(
+    jobId = jobId,
+    title = title,
+    company = company,
+    location = location,
+    remotePolicy = remotePolicy.wireValue,
+    salary = salary?.let { SalaryEntity(it.min, it.max, it.currency, it.period?.wireValue) },
+    url = url,
+    firstSeenAt = firstSeenAt,
+    closed = closed,
+)
