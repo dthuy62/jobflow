@@ -29,6 +29,7 @@ import {
   SessionTokensDtoSchema,
   SsoRequestSchema,
   SsoResponseDtoSchema,
+  TrackerUpdateRequestSchema,
   operations,
   type Operation
 } from "../src/index.js";
@@ -190,6 +191,18 @@ describe("operations", () => {
     ]) {
       expect(find(name).responses[404], name).toBeDefined();
     }
+  });
+
+  it("putTracker and deleteTracker carry the user's change time", () => {
+    expect(TrackerUpdateRequestSchema.safeParse({ status: "applied" }).success).toBe(false);
+    expect(TrackerUpdateRequestSchema.safeParse({ status: "applied", updatedAt: "2026-12-21T08:00:00.000Z" }).success).toBe(true);
+    const parameters = buildOpenApiDocument(examplesDir).paths["/api/v1/jobs/{jobId}/tracker"]?.delete?.parameters ?? [];
+    expect(parameters.find((parameter: { name: string }) => parameter.name === "updatedAt")).toMatchObject({
+      in: "query",
+      required: true,
+      schema: { format: "date-time" }
+    });
+    expect(find("PUT /api/v1/jobs/{jobId}/tracker").responses[204]).toBeDefined();
   });
 
   it("scopes devices to the user: another user's installation id changes nothing of theirs", () => {

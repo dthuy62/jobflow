@@ -4,7 +4,7 @@ import { JobSummaryDtoSchema } from "./jobs.js";
 
 export const TrackerStatusSchema = named("TrackerStatus", z.enum(["applied", "interview", "rejected", "skipped"]));
 
-export const TrackerUpdateRequestSchema = named("TrackerUpdateRequest", z.strictObject({ status: TrackerStatusSchema }));
+export const TrackerUpdateRequestSchema = named("TrackerUpdateRequest", z.strictObject({ status: TrackerStatusSchema, updatedAt: TimestampSchema }));
 
 export const TrackerEntryDtoSchema = named(
   "TrackerEntryDto",

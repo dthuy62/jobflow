@@ -98,7 +98,7 @@ export function buildOpenApiDocument(examplesDir: string): OpenApiDocument {
   const operationEntry = (operation: Operation) => {
     const parameters = [
       ...(operation.pathParams ?? []).map((name) => ({ name, in: "path", required: true, schema: { type: "string", pattern: OPAQUE_ID_PATTERN } })),
-      ...(operation.query ?? []).map(({ name, description, schema }) => ({ name, in: "query", required: false, description, schema })),
+      ...(operation.query ?? []).map(({ name, description, required, schema }) => ({ name, in: "query", required: required ?? false, description, schema })),
       ...(operation.headers ?? []).map(({ name, required, description }) => ({
         name,
         in: "header",

@@ -38,6 +38,7 @@ export interface HeaderParam {
 export interface QueryParam {
   readonly name: string;
   readonly description: string;
+  readonly required?: boolean;
   readonly schema: Readonly<Record<string, unknown>>;
 }
 
@@ -306,19 +307,25 @@ export const operations: readonly Operation[] = [
     method: "PUT",
     path: "/api/v1/jobs/{jobId}/tracker",
     operationId: "putTracker",
-    summary: "Mark a job. The app never applies for the user.",
+    summary: "Mark a job. The app never applies for the user. `updatedAt` is when the user made the change: the newest change by the user wins, so an older one than the stored mark or removal changes nothing.",
     phase: 2,
     pathParams: ["jobId"],
     request: { kind: "json", schema: TrackerUpdateRequestSchema, example: "requests/tracker-update" },
-    responses: { 200: body("The stored mark.", TrackerEntryDtoSchema, "tracker-entry.valid"), 400: badRequest, 404: notFound }
+    responses: {
+      200: body("The stored mark.", TrackerEntryDtoSchema, "tracker-entry.valid"),
+      204: empty("The stored mark is a newer removal."),
+      400: badRequest,
+      404: notFound
+    }
   }),
   authed({
     method: "DELETE",
     path: "/api/v1/jobs/{jobId}/tracker",
     operationId: "deleteTracker",
-    summary: "Remove the mark from a job.",
+    summary: "Remove the mark from a job. `updatedAt` is when the user removed it: a newer mark by the user is kept.",
     phase: 2,
     pathParams: ["jobId"],
+    query: [{ name: "updatedAt", description: "When the user removed the mark.", required: true, schema: { type: "string", format: "date-time" } }],
     responses: { 204: empty("Removed, or was not marked."), 400: badRequest, 404: notFound }
   }),
   authed({
