@@ -111,7 +111,7 @@ data class TrackerEntryDto(val job: JobSummaryDto, val status: String, val updat
 data class TrackerPageDto(val items: List<TrackerEntryDto>, val nextCursor: String?)
 
 @Serializable
-data class TrackerUpdateRequest(val status: String)
+data class TrackerUpdateRequest(val status: String, val updatedAt: String)
 
 @Serializable
 data class CompanyDto(val companyId: String, val name: String?, val careersUrl: String)
