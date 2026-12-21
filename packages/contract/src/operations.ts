@@ -1,5 +1,5 @@
-import type { z } from "zod";
-import { OPAQUE_ID_PATTERN } from "./common.js";
+import { z } from "zod";
+import { OPAQUE_ID_PATTERN, TimestampSchema } from "./common.js";
 import { CV_IMPORT_RETENTION_HOURS, CV_UPLOAD_MAX_BYTES, CvDtoSchema, CvImportDtoSchema, CvUpdateRequestSchema } from "./cv.js";
 import { DevPushDtoSchema, DevPushRequestSchema } from "./dev.js";
 import { DEVICE_MAX_PER_USER, DeviceUpdateRequestSchema } from "./devices.js";
@@ -325,7 +325,7 @@ export const operations: readonly Operation[] = [
     summary: "Remove the mark from a job. `updatedAt` is when the user removed it: a newer mark by the user is kept.",
     phase: 2,
     pathParams: ["jobId"],
-    query: [{ name: "updatedAt", description: "When the user removed the mark.", required: true, schema: { type: "string", format: "date-time" } }],
+    query: [{ name: "updatedAt", description: "When the user removed the mark.", required: true, schema: z.toJSONSchema(TimestampSchema, { target: "openapi-3.0" }) }],
     responses: { 204: empty("Removed, or was not marked."), 400: badRequest, 404: notFound }
   }),
   authed({

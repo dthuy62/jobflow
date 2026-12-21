@@ -205,6 +205,15 @@ describe("operations", () => {
     expect(find("PUT /api/v1/jobs/{jobId}/tracker").responses[204]).toBeDefined();
   });
 
+  it("documents the DELETE tracker updatedAt query like the body's UTC timestamp", () => {
+    const document = buildOpenApiDocument(examplesDir);
+    const parameters = document.paths["/api/v1/jobs/{jobId}/tracker"].delete.parameters;
+    const query = parameters.find((parameter: { name: string }) => parameter.name === "updatedAt").schema;
+    const body = document.components.schemas.TrackerUpdateRequest.properties.updatedAt;
+    expect(query.pattern).toBeDefined();
+    expect(query).toEqual(body);
+  });
+
   it("scopes devices to the user: another user's installation id changes nothing of theirs", () => {
     for (const name of ["PUT /api/v1/me/devices/{installationId}", "DELETE /api/v1/me/devices/{installationId}"]) {
       expect(find(name).responses[404], name).toBeUndefined();
