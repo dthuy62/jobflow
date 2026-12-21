@@ -242,7 +242,7 @@ New table `tracker_entries`, schema version 4:
   | network, 5xx, storage | keep dirty, `Result.retry()` until the retry cap, as the other workers |
   | 404 (job gone) | delete the local row, go on |
   | 401 / signed out | stop, keep dirty: the next run for the same user sends them (see Sign-out for a different user) |
-  | 400 | drop the row, report through `ErrorReporter`: retrying cannot fix it |
+  | other 4xx (with or without the API's error body) | drop the row, report through `ErrorReporter`, go on: retrying cannot fix it |
 
 - The worker carries no user id or token in its input. It reads the current
   session when it runs and only sends rows whose `ownerUserId` is that user.

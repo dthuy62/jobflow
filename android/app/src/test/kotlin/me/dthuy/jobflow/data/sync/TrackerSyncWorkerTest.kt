@@ -2,6 +2,7 @@ package me.dthuy.jobflow.data.sync
 
 import android.content.Context
 import androidx.room3.Room
+import androidx.room3.useWriterConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker
@@ -144,6 +145,45 @@ class TrackerSyncWorkerTest {
         assertEquals(ListenableWorker.Result.success(), run(api))
         assertEquals(emptyList<TrackerEntryEntity>(), rows())
         assertEquals(1, reports.size)
+    }
+
+    @Test
+    fun `a 4xx without the API's body drops the row and goes on`() = runTest {
+        dao.mark(owner, job("job_1").toEntity(), "job_1", "applied", at(5))
+        dao.mark(owner, job("job_2").toEntity(), "job_2", "applied", at(5))
+        val api = TrackerApi(
+            put = { jobId, request ->
+                if (jobId == "job_1") return@TrackerApi errorResponse(400, "<html>Bad Request</html>")
+                Response.success(entry(jobId, request.status, Instant.parse(request.updatedAt)))
+            },
+        )
+
+        assertEquals(ListenableWorker.Result.success(), run(api))
+        assertTrue(dao.dirty(owner).isEmpty())
+        assertTrue(api.calls.contains("PUT job_2 applied ${at(5)}"))
+        assertEquals(1, reports.size)
+    }
+
+    @Test
+    fun `a 5xx keeps the row dirty and retries`() = runTest {
+        dao.mark(owner, job("job_1").toEntity(), "job_1", "applied", at(5))
+        val api = TrackerApi(put = { _, _ -> errorResponse(503, contractFixture("errors/unavailable.json")) })
+
+        assertEquals(ListenableWorker.Result.retry(), run(api))
+        assertEquals(listOf("job_1"), dao.dirty(owner).map { it.jobId })
+    }
+
+    @Test
+    fun `a storage error while settling keeps the row dirty and retries`() = runTest {
+        dao.mark(owner, job("job_1").toEntity(), "job_1", "applied", at(5))
+        database.useWriterConnection { connection ->
+            connection.usePrepared(
+                "CREATE TRIGGER fail_settle BEFORE UPDATE ON tracker_entries BEGIN SELECT RAISE(ABORT, 'full'); END",
+            ) { it.step() }
+        }
+
+        assertEquals(ListenableWorker.Result.retry(), run(TrackerApi()))
+        assertEquals(listOf("job_1"), dao.dirty(owner).map { it.jobId })
     }
 
     @Test

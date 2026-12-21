@@ -89,9 +89,10 @@ class TrackerSyncWorker @AssistedInject constructor(
             onLeft = { error ->
                 when (error) {
                     NOT_FOUND -> dropIfUnchanged(row)
-                    INVALID -> {
-                        // Retrying cannot fix a request the server finds invalid, so the row goes.
-                        errorReporter.report(IllegalStateException("Tracker mark rejected as invalid"), TAG)
+                    // Any other 4xx (a 401 is SessionExpired), with or without the API's body: retrying cannot fix
+                    // the request, so the row goes and the later rows are still sent.
+                    is DataSourceError.ApiRejected if !error.isPassing() -> {
+                        errorReporter.report(IllegalStateException("Tracker mark rejected: ${error.code}"), TAG)
                         dropIfUnchanged(row)
                     }
                     else -> error.left()
@@ -162,7 +163,6 @@ class TrackerSyncWorker @AssistedInject constructor(
         private const val MAX_RETRIES = 3
         private val BACKOFF_DELAY: Duration = Duration.ofSeconds(30)
         private val NOT_FOUND = DataSourceError.ApiRejected(ApiErrorCode.NOT_FOUND)
-        private val INVALID = DataSourceError.ApiRejected(ApiErrorCode.VALIDATION_ERROR)
 
         // The API's codes for a 5xx or a limit: the same request can pass later.
         private val PASSING_CODES = setOf(
