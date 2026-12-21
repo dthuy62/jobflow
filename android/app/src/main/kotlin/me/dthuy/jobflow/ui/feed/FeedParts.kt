@@ -46,6 +46,7 @@ import me.dthuy.jobflow.ui.components.JobFlowOrb
 import me.dthuy.jobflow.ui.components.JobFlowScoreBadge
 import me.dthuy.jobflow.ui.components.JobFlowTonalButton
 import me.dthuy.jobflow.ui.components.LOGO_TILE
+import me.dthuy.jobflow.ui.components.companyAndPlace
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import me.dthuy.jobflow.ui.theme.Spacing
 
@@ -261,16 +262,7 @@ internal fun AlertsCard(onEnable: () -> Unit, onLater: () -> Unit, modifier: Mod
 }
 
 @Composable
-private fun companyAndPlace(job: FeedJob): String {
-    val place = when (val place = job.place) {
-        is JobPlace.Named -> place.name
-        JobPlace.Remote -> stringResource(R.string.feed_remote)
-        JobPlace.Hybrid -> stringResource(R.string.feed_hybrid)
-        JobPlace.OnSite -> stringResource(R.string.feed_onsite)
-        null -> return job.company
-    }
-    return stringResource(R.string.feed_company_place, job.company, place)
-}
+private fun companyAndPlace(job: FeedJob): String = companyAndPlace(job.company, job.place)
 
 // The hairline starts under the title, past the row's 16 padding, the 40 logo and the 12 gap.
 private val DIVIDER_INSET = 68.dp

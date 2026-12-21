@@ -6,7 +6,7 @@ import me.dthuy.jobflow.R
 import me.dthuy.jobflow.core.common.ErrorAction
 import me.dthuy.jobflow.core.common.UiError
 import me.dthuy.jobflow.domain.model.FeedItem
-import me.dthuy.jobflow.domain.model.JobRemotePolicy
+import me.dthuy.jobflow.ui.components.place
 
 /** Where loading the feed is, before its jobs decide what shows. */
 enum class FeedPhase { Loading, Matching, Ready }
@@ -78,15 +78,8 @@ fun FeedItem.toFeedJob(score: JobScore): FeedJob = FeedJob(
     id = job.jobId,
     title = job.title,
     company = job.company,
-    place = job.location?.let(JobPlace::Named) ?: job.remotePolicy.toJobPlace(),
+    place = job.place(),
     // The contract promises a reason, but one bad item must not crash the whole feed.
     reason = reasons.firstOrNull()?.takeIf { it.isNotBlank() },
     score = score,
 )
-
-private fun JobRemotePolicy.toJobPlace(): JobPlace? = when (this) {
-    JobRemotePolicy.REMOTE -> JobPlace.Remote
-    JobRemotePolicy.HYBRID -> JobPlace.Hybrid
-    JobRemotePolicy.ONSITE -> JobPlace.OnSite
-    JobRemotePolicy.UNKNOWN -> null
-}

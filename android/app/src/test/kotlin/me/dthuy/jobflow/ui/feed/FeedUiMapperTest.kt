@@ -7,6 +7,7 @@ import me.dthuy.jobflow.core.common.UiError
 import me.dthuy.jobflow.domain.model.FeedItem
 import me.dthuy.jobflow.domain.model.Job
 import me.dthuy.jobflow.domain.model.JobRemotePolicy
+import me.dthuy.jobflow.ui.components.JobPlace
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

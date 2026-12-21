@@ -9,13 +9,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.collections.immutable.persistentListOf
 import me.dthuy.jobflow.domain.auth.AuthError
+import me.dthuy.jobflow.domain.model.TrackerStatus
 import me.dthuy.jobflow.ui.auth.AuthKind
 import me.dthuy.jobflow.ui.auth.AuthState
 import me.dthuy.jobflow.ui.auth.toUiError
 import me.dthuy.jobflow.ui.catalog.CatalogScreen
-import me.dthuy.jobflow.ui.home.HomeContent
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
+import me.dthuy.jobflow.ui.tracker.TrackerContent
+import me.dthuy.jobflow.ui.tracker.TrackerUiState
+import me.dthuy.jobflow.ui.tracker.sampleTracker
 import me.dthuy.jobflow.ui.welcome.WelcomeContent
 import me.dthuy.jobflow.ui.welcome.rememberWelcomeState
 import org.junit.Test
@@ -36,11 +40,36 @@ class ScreenshotTest {
     fun design_system() = snap("design_system") { CatalogScreen() }
 
     @Test
-    fun home() = snap("home") { HomeContent(PaddingValues(), {}) }
+    fun tracker() = snap("tracker") { TrackerContent(sampleTracker, PaddingValues(), {}, {}) }
 
     @Test
-    @Config(qualifiers = RobolectricDeviceQualifiers.MediumTablet)
-    fun home_tablet() = snap("home_tablet") { HomeContent(PaddingValues(), {}) }
+    fun tracker_filtered() = snap("tracker_filtered") {
+        TrackerContent(
+            sampleTracker.copy(filter = TrackerStatus.APPLIED, jobs = sampleTracker.jobs.subList(1, 2)),
+            PaddingValues(),
+            {},
+            {},
+        )
+    }
+
+    @Test
+    fun tracker_empty() = snap("tracker_empty") {
+        TrackerContent(TrackerUiState(loading = false), PaddingValues(), {}, {})
+    }
+
+    @Test
+    fun tracker_empty_filter() = snap("tracker_empty_filter") {
+        TrackerContent(
+            sampleTracker.copy(
+                filter = TrackerStatus.REJECTED,
+                jobs = persistentListOf(),
+            ),
+            PaddingValues(),
+            {
+            },
+            {},
+        )
+    }
 
     @Test
     fun welcome() = snap("welcome") { Welcome(newInstall, expanded = false) }

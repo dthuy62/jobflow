@@ -41,6 +41,7 @@ import me.dthuy.jobflow.R
 import me.dthuy.jobflow.ui.components.JobFlowLazyScaffold
 import me.dthuy.jobflow.ui.components.JobFlowListPosition
 import me.dthuy.jobflow.ui.components.JobFlowSectionHeader
+import me.dthuy.jobflow.ui.components.JobPlace
 import me.dthuy.jobflow.ui.components.LocalPageHeight
 import me.dthuy.jobflow.ui.components.PageHeight
 import me.dthuy.jobflow.ui.components.PullRefresh

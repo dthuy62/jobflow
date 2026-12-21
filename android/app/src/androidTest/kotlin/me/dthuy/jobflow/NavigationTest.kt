@@ -21,11 +21,11 @@ class NavigationTest {
     private fun string(id: Int) = composeRule.activity.getString(id)
 
     @Test
-    fun bottom_bar_switches_between_home_and_settings() {
+    fun bottom_bar_switches_between_tracker_and_settings() {
         composeRule.onNodeWithContentDescription(string(R.string.nav_settings)).performClick()
         composeRule.onNodeWithText(string(R.string.settings_title)).assertExists()
 
-        composeRule.onNodeWithContentDescription(string(R.string.nav_home)).performClick()
-        composeRule.onNodeWithText(string(R.string.home_title)).assertExists()
+        composeRule.onNodeWithContentDescription(string(R.string.nav_tracker)).performClick()
+        composeRule.onNodeWithText(string(R.string.tracker_title)).assertExists()
     }
 }

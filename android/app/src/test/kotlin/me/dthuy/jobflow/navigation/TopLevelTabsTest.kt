@@ -3,10 +3,10 @@ package me.dthuy.jobflow.navigation
 import androidx.navigation3.runtime.NavKey
 import me.dthuy.jobflow.ui.feed.FeedRoute
 import me.dthuy.jobflow.ui.getstarted.EditPreferencesRoute
-import me.dthuy.jobflow.ui.home.HomeRoute
 import me.dthuy.jobflow.ui.inputs.InputsRoute
 import me.dthuy.jobflow.ui.jobdetail.JobDetailRoute
 import me.dthuy.jobflow.ui.settings.SettingsRoute
+import me.dthuy.jobflow.ui.tracker.TrackerRoute
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -18,7 +18,7 @@ class TopLevelTabsTest {
 
     @Test
     fun `other tabs sit on top of jobs`() {
-        assertEquals(listOf(FeedRoute, HomeRoute), topLevelStack(HomeRoute))
+        assertEquals(listOf(FeedRoute, TrackerRoute), topLevelStack(TrackerRoute))
         assertEquals(listOf(FeedRoute, InputsRoute), topLevelStack(InputsRoute))
         assertEquals(listOf(FeedRoute, SettingsRoute), topLevelStack(SettingsRoute))
     }
@@ -26,7 +26,7 @@ class TopLevelTabsTest {
     @Test
     fun `selected tab follows the top of the stack`() {
         assertEquals(TopLevelTab.SETTINGS, TopLevelTab.of(topLevelStack(SettingsRoute)))
-        assertEquals(TopLevelTab.HOME, TopLevelTab.of(topLevelStack(HomeRoute)))
+        assertEquals(TopLevelTab.TRACKER, TopLevelTab.of(topLevelStack(TrackerRoute)))
         assertEquals(TopLevelTab.JOBS, TopLevelTab.of(topLevelStack(FeedRoute)))
     }
 
@@ -44,6 +44,10 @@ class TopLevelTabsTest {
         assertEquals(false, TopLevelTab.isTabOnTop(stack))
         assertEquals(true, TopLevelTab.isTabOnTop(stack, detailBeside = true))
         assertEquals(TopLevelTab.JOBS, TopLevelTab.of(stack))
+        // The same for a job opened from the Tracker list, which stays the selected tab.
+        val fromTracker = topLevelStack(TrackerRoute) + JobDetailRoute("7")
+        assertEquals(true, TopLevelTab.isTabOnTop(fromTracker, detailBeside = true))
+        assertEquals(TopLevelTab.TRACKER, TopLevelTab.of(fromTracker))
         // Two panes change nothing for a full-screen task.
         assertEquals(
             false,
