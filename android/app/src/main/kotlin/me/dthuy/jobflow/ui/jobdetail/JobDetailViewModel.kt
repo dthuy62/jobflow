@@ -47,7 +47,7 @@ data class JobDetailUiState(
 
 /**
  * MVVM-lite: one state, a few actions (retry, marking the job). It shows at once what the cached feed holds for
- * the job, then the server's copy with the description. A job that is not in the cached feed shows no match reasons.
+ * the job, then the server's copy with the description. A job never in the cached feed shows no match reasons.
  */
 @HiltViewModel(assistedFactory = JobDetailViewModel.Factory::class)
 class JobDetailViewModel @AssistedInject constructor(
@@ -61,13 +61,13 @@ class JobDetailViewModel @AssistedInject constructor(
     init {
         viewModelScope.launch {
             repository.observeFeed().collect { cached ->
-                // A failed read keeps what is shown; a feed without this job has no reasons for it.
+                // A failed read keeps what is shown; a job that left the feed (skipped) keeps its reasons.
                 val page = cached.getOrNull() ?: return@collect
                 val item = page.items.firstOrNull { it.job.jobId == jobId }
                 // The server's copy is newer than the cache: once it is here, the cache only gives the reasons.
                 _uiState.update {
                     val job = if (it.description is JobDescription.Ready) it.job else item?.job ?: it.job
-                    it.copy(job = job, reasons = item?.reasons.orEmpty())
+                    it.copy(job = job, reasons = item?.reasons ?: it.reasons)
                 }
             }
         }
