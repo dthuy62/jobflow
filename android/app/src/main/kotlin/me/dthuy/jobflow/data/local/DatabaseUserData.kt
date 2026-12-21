@@ -11,7 +11,11 @@ class DatabaseUserData @Inject constructor(
 ) : UserDataStore {
     override suspend fun clearUserData() {
         // The session still names the old user while this runs: a sync left running would write their rows back.
-        trackerSync.cancel()
-        database.clearAllTables()
+        // A failed cancel still clears Room and still throws, so the clean-up is tried again at the next change.
+        try {
+            trackerSync.cancel()
+        } finally {
+            database.clearAllTables()
+        }
     }
 }

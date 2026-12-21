@@ -40,4 +40,20 @@ class DatabaseUserDataTest {
             assertEquals(listOf(1), rowsAtCancel)
             assertTrue(dao.dirty("user_a").isEmpty())
         }
+
+    @Test
+    fun `a cancel that fails still clears the tables and reports the failure`() = runTest {
+        val dao = database.trackerDao()
+        dao.mark("user_a", null, "job_1", "applied", Instant.EPOCH)
+        val scheduler = object : TrackerSyncScheduler {
+            override suspend fun schedule() = error("not used")
+
+            override suspend fun cancel() = error("WorkManager broken")
+        }
+
+        val failure = runCatching { DatabaseUserData(database, scheduler).clearUserData() }.exceptionOrNull()
+
+        assertTrue(failure is IllegalStateException)
+        assertTrue(dao.dirty("user_a").isEmpty())
+    }
 }
