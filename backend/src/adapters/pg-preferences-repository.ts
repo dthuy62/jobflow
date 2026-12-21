@@ -9,11 +9,13 @@ export function createPgPreferencesRepository(pool: Pick<Pool, "query">): Prefer
       return rows[0]?.data;
     },
     async replace(userId, preferences) {
-      await pool.query(
+      const { rows } = await pool.query<{ version: string }>(
         `INSERT INTO preferences (user_id, data) VALUES ($1, $2)
-         ON CONFLICT (user_id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()`,
+         ON CONFLICT (user_id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()
+         RETURNING updated_at::text AS version`,
         [userId, JSON.stringify(preferences)]
       );
+      return (rows[0] as { version: string }).version;
     }
   };
 }

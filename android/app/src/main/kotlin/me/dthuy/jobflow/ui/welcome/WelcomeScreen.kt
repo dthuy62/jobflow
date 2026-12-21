@@ -21,11 +21,15 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,11 +49,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
@@ -66,7 +67,9 @@ import me.dthuy.jobflow.ui.auth.AuthViewModel
 import me.dthuy.jobflow.ui.auth.requestGoogleIdToken
 import me.dthuy.jobflow.ui.components.JobFlowButton
 import me.dthuy.jobflow.ui.components.JobFlowButtonSize
+import me.dthuy.jobflow.ui.components.JobFlowSnackbar
 import me.dthuy.jobflow.ui.components.JobFlowTonalButton
+import me.dthuy.jobflow.ui.components.text
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import me.dthuy.jobflow.ui.theme.Spacing
 import me.dthuy.jobflow.ui.theme.adaptiveContentWidth
@@ -83,6 +86,7 @@ fun WelcomeScreen(modifier: Modifier = Modifier, viewModel: AuthViewModel = hilt
             viewModel.onIntent(AuthIntent.SignInWithGoogle { requestGoogleIdToken(context, webClientId) })
         },
         onContinueAsGuest = { viewModel.onIntent(AuthIntent.ContinueAsGuest) },
+        onErrorShown = { viewModel.onIntent(AuthIntent.ErrorShown) },
         modifier = modifier,
     )
 }
@@ -98,12 +102,16 @@ fun WelcomeContent(
     onSignInWithGoogle: () -> Unit,
     onContinueAsGuest: () -> Unit,
     modifier: Modifier = Modifier,
+    onErrorShown: () -> Unit = {},
     // Opens on the sheet when there is something to say, such as why the session ended.
     welcome: WelcomeState = rememberWelcomeState(expanded = state.error != null),
 ) {
     LaunchedEffect(welcome) { welcome.followSheet() }
     LaunchedEffect(welcome) { welcome.runSlides() }
     SheetBackHandler(welcome)
+    val snackbar = remember { SnackbarHostState() }
+    ErrorSnackbar(state.error?.text(), snackbar, onErrorShown)
+    var actionsHeight by remember { mutableIntStateOf(0) }
 
     val transition = rememberTransition(welcome.sheet, label = "welcome")
     val spatial = transition.animateFloat({ MaterialTheme.motionScheme.defaultSpatialSpec() }, "spatial") { open ->
@@ -132,8 +140,28 @@ fun WelcomeContent(
                     .graphicsLayer { alpha = 1f - effects.value }
                     .hiddenUnless(!welcome.expanded),
             )
-            Actions(state, welcome, spatial, effects, onSignInWithGoogle, onContinueAsGuest)
+            Actions(
+                state,
+                welcome,
+                spatial,
+                effects,
+                onSignInWithGoogle,
+                onContinueAsGuest,
+                Modifier.onSizeChanged { actionsHeight = it.height },
+            )
         }
+        // Above the buttons, so the error never covers the one the user taps again. The Google button is lifted by
+        // RISE in the draw phase, which the measured height does not include.
+        val lift = if (welcome.expanded && state.canContinueAsGuest) RISE else 0.dp
+        SnackbarHost(
+            snackbar,
+            Modifier
+                .align(Alignment.BottomCenter)
+                .adaptiveContentWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = Spacing.md)
+                .padding(bottom = Spacing.lg + Spacing.sm + lift + with(LocalDensity.current) { actionsHeight.toDp() }),
+        ) { JobFlowSnackbar(it, icon = Icons.Filled.Warning) }
     }
 }
 
@@ -189,12 +217,13 @@ private fun Actions(
     effects: State<Float>,
     onSignInWithGoogle: () -> Unit,
     onContinueAsGuest: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val rise = with(LocalDensity.current) { RISE.toPx() }
     val open = welcome.expanded
     val guest = state.canContinueAsGuest
     val googleOnTop = open && !guest
-    Box(Modifier.fillMaxWidth()) {
+    Box(modifier.fillMaxWidth()) {
         JobFlowButton(
             text = stringResource(R.string.welcome_google),
             onClick = {
@@ -276,15 +305,6 @@ private fun SheetHeader(state: AuthState, onCollapse: () -> Unit, modifier: Modi
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        state.error?.let { error ->
-            Spacer(Modifier.height(Spacing.sm))
-            Text(
-                text = stringResource(error.message),
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
     }
 }
 
@@ -354,5 +374,18 @@ private fun WelcomeExpandedPreview() {
             onContinueAsGuest = {},
             welcome = rememberWelcomeState(expanded = true, autoAdvance = false),
         )
+    }
+}
+
+/**
+ * Shows each error once, then [onShown] clears it, so the next failure shows even when it is the same one. A new
+ * attempt clears the error too, which cancels this and hides the snackbar without calling [onShown].
+ */
+@Composable
+private fun ErrorSnackbar(message: String?, host: SnackbarHostState, onShown: () -> Unit) {
+    LaunchedEffect(message) {
+        message ?: return@LaunchedEffect
+        host.showSnackbar(message, withDismissAction = true, duration = SnackbarDuration.Long)
+        onShown()
     }
 }

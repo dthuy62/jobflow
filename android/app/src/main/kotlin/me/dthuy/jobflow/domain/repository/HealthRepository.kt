@@ -4,9 +4,9 @@ import kotlinx.coroutines.flow.StateFlow
 import me.dthuy.jobflow.domain.model.HealthSnapshot
 
 interface HealthRepository {
-    /** The last snapshot from any screen's refresh; `null` until the first check finishes. */
+    /** The last check's snapshot; `null` until someone asks for a check. */
     val latest: StateFlow<HealthSnapshot?>
 
-    /** Returns a fresh-enough snapshot, calling the API only when the cache is stale, failed, or [force]d. */
-    suspend fun refresh(force: Boolean = false): HealthSnapshot
+    /** Asks the server now. Only a user's tap calls it: the app never checks on its own. */
+    suspend fun refresh(): HealthSnapshot
 }

@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -80,14 +82,17 @@ internal fun HeroCard(job: FeedJob, onClick: () -> Unit, modifier: Modifier = Mo
             }
             Text(
                 text = job.title,
-                modifier = Modifier.padding(top = Spacing.xs),
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
             job.reason?.let { reason ->
                 Text(
                     text = reason,
                     style = MaterialTheme.typography.bodyMedium,
                     color = LocalContentColor.current.copy(alpha = HERO_REASON_ALPHA),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -220,6 +225,37 @@ internal fun RetryRow(message: String, action: String?, onAction: () -> Unit, mo
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.ms)) {
             Text(text = message, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             if (action != null) JobFlowTonalButton(text = action, onClick = onAction)
+        }
+    }
+}
+
+/** Old jobs on screen while the new choices are matched: a quiet line over Material 3 Expressive's wavy progress. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun UpdatingCard(modifier: Modifier = Modifier) {
+    JobFlowCompactCard(modifier = modifier) {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.ms)) {
+            Text(text = stringResource(R.string.feed_updating), style = MaterialTheme.typography.bodyMedium)
+            LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/** Asks once for notification permission, saying what it is for, before Android's own dialog. */
+@Composable
+internal fun AlertsCard(onEnable: () -> Unit, onLater: () -> Unit, modifier: Modifier = Modifier) {
+    JobFlowCompactCard(modifier = modifier) {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            Text(text = stringResource(R.string.feed_alerts_title), style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = stringResource(R.string.feed_alerts_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                JobFlowButton(text = stringResource(R.string.feed_alerts_enable), onClick = onEnable)
+                JobFlowTonalButton(text = stringResource(R.string.feed_alerts_later), onClick = onLater)
+            }
         }
     }
 }

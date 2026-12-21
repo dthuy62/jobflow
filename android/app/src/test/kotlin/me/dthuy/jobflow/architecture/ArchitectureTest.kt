@@ -43,7 +43,7 @@ class ArchitectureTest {
 
     @Test
     fun `exceptions are only caught at data boundaries`() {
-        val allowed = listOf("core.common", "core.network", "data.remote", "data.local", "data.auth").map {
+        val allowed = listOf("core.common", "core.network", "data.remote", "data.local", "data.auth", "data.push").map {
             "$root.$it"
         }
         Konsist.scopeFromProduction().files
@@ -78,8 +78,13 @@ class ArchitectureTest {
     }
 
     @Test
-    fun `only the Firebase adapter calls Firebase`() {
-        assertOnlyImportedIn(listOf("data.auth.firebase"), "com.google.firebase.", "com.google.android.gms.")
+    fun `only the Firebase adapters call Firebase`() {
+        // One adapter per Firebase concern: sign-in, and push (FCM).
+        assertOnlyImportedIn(
+            listOf("data.auth.firebase", "data.push.firebase"),
+            "com.google.firebase.",
+            "com.google.android.gms.",
+        )
     }
 
     @Test
@@ -97,7 +102,7 @@ class ArchitectureTest {
         val allowedByLayer = mapOf(
             "domain.auth" to listOf("domain.auth", "core.common"),
             "data.auth" to listOf("data.auth", "domain.auth", "core.common", "core.network"),
-            "ui.auth" to listOf("ui.auth", "domain.auth", "core.common", "core.mvi", "R"),
+            "ui.auth" to listOf("ui.auth", "domain.auth", "core.common", "core.mvi", "core.network", "R"),
         )
         allowedByLayer.forEach { (layer, allowed) ->
             productionFilesIn(layer).assertFalse { file ->

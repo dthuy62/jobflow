@@ -8,6 +8,8 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 import me.dthuy.jobflow.BuildConfig
 import me.dthuy.jobflow.core.network.ApiJson
+import me.dthuy.jobflow.core.network.ConnectivityNetworkMonitor
+import me.dthuy.jobflow.core.network.NetworkMonitor
 import me.dthuy.jobflow.data.auth.AccessTokenSource
 import me.dthuy.jobflow.data.auth.BearerTokenInterceptor
 import me.dthuy.jobflow.data.auth.TokenAuthenticator
@@ -25,6 +27,9 @@ private const val CALL_TIMEOUT_SECONDS = 30L
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
+    @Provides
+    fun provideNetworkMonitor(impl: ConnectivityNetworkMonitor): NetworkMonitor = impl
+
     @Provides
     @Singleton
     fun provideOkHttpClient(tokens: AccessTokenSource): OkHttpClient = OkHttpClient.Builder()

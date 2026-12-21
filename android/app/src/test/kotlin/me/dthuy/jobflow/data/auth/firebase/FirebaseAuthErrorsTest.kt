@@ -7,6 +7,7 @@ import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import kotlinx.coroutines.CancellationException
+import me.dthuy.jobflow.core.common.ErrorCode
 import me.dthuy.jobflow.domain.auth.AuthError
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -21,7 +22,7 @@ class FirebaseAuthErrorsTest {
     @Test
     fun `a Google account Firebase no longer knows can be retried`() {
         assertEquals(
-            AuthError.SignInFailed,
+            AuthError.SignInFailed(ErrorCode.FIREBASE_SIGN_IN_FAILED),
             FirebaseAuthInvalidUserException("ERROR_USER_NOT_FOUND", "x").toAuthError(),
         )
     }
@@ -37,7 +38,7 @@ class FirebaseAuthErrorsTest {
     @Test
     fun `a Google token Firebase rejects can be retried, since no session has ended`() {
         assertEquals(
-            AuthError.SignInFailed,
+            AuthError.SignInFailed(ErrorCode.FIREBASE_SIGN_IN_FAILED),
             FirebaseAuthInvalidCredentialsException("code", "x").toAuthError(),
         )
     }
@@ -49,8 +50,11 @@ class FirebaseAuthErrorsTest {
 
     @Test
     fun `any other Firebase failure can be retried, and keeps the session`() {
-        assertEquals(AuthError.SignInFailed, FirebaseAuthException("code", "x").toAuthError())
-        assertEquals(AuthError.SignInFailed, FirebaseException("x").toAuthError())
+        assertEquals(
+            AuthError.SignInFailed(ErrorCode.FIREBASE_SIGN_IN_FAILED),
+            FirebaseAuthException("code", "x").toAuthError(),
+        )
+        assertEquals(AuthError.SignInFailed(ErrorCode.FIREBASE_SIGN_IN_FAILED), FirebaseException("x").toAuthError())
     }
 
     @Test

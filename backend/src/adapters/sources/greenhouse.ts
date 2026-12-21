@@ -1,6 +1,7 @@
 import { htmlToText } from "@jobflow/safety";
 import { z } from "zod";
 import type { JobSource, SourcedJob } from "../../core/ports.js";
+import { countriesIn } from "../../core/vocabulary.js";
 import { fetchJson } from "./fetch-json.js";
 
 const BoardSchema = z.object({ jobs: z.array(z.unknown()) });
@@ -41,7 +42,8 @@ export function createGreenhouseSource(fetchImpl?: typeof fetch): JobSource {
             remotePolicy: remotePolicyFromText(place),
             salary: null,
             url: absolute_url,
-            acceptedCountries: [],
+            // The board states no country; the location often names it.
+            acceptedCountries: place ? countriesIn(place) : [],
             acceptedTimezones: [],
             // The content is HTML escaped once more: the first pass unescapes it, the second reads the HTML.
             descriptionText: content ? htmlToText(htmlToText(content)) : ""

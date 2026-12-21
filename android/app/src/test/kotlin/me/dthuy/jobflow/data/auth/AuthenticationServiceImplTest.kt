@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import me.dthuy.jobflow.core.common.Either
+import me.dthuy.jobflow.core.common.ErrorCode
 import me.dthuy.jobflow.domain.auth.AuthError
 import me.dthuy.jobflow.domain.auth.IdToken
 import me.dthuy.jobflow.domain.auth.Session
@@ -158,7 +159,7 @@ class AuthenticationServiceImplTest {
 
         val result = service.signIn(SignInMethod.Guest)
 
-        assertEquals(Either.Left(AuthError.SignInFailed), result)
+        assertEquals(Either.Left(AuthError.SignInFailed(ErrorCode.STORAGE_FAILED)), result)
         assertEquals(signedOutFresh, service.session.value)
     }
 
@@ -184,7 +185,7 @@ class AuthenticationServiceImplTest {
 
         val result = service.signIn(SignInMethod.Guest)
 
-        assertEquals(Either.Left(AuthError.SignInFailed), result)
+        assertEquals(Either.Left(AuthError.SignInFailed(ErrorCode.STORAGE_FAILED)), result)
         assertEquals(0, api.guestCalls)
         assertEquals(guest, store.session)
         assertEquals(Session.Guest(GUEST_ID), service.session.value)
@@ -201,7 +202,7 @@ class AuthenticationServiceImplTest {
 
         val result = service.signIn(google)
 
-        assertEquals(Either.Left(AuthError.SignInFailed), result)
+        assertEquals(Either.Left(AuthError.SignInFailed(ErrorCode.STORAGE_FAILED)), result)
         assertTrue(api.ssoRequests.isEmpty())
         assertEquals(guest, store.session)
         assertEquals(Session.Guest(GUEST_ID), service.session.value)
@@ -308,7 +309,7 @@ class AuthenticationServiceImplTest {
 
         val result = service.signIn(google)
 
-        assertEquals(Either.Left(AuthError.SignInFailed), result)
+        assertEquals(Either.Left(AuthError.SignInFailed(ErrorCode.STORAGE_FAILED)), result)
         assertEquals(Session.Guest(GUEST_ID), service.session.value)
     }
 

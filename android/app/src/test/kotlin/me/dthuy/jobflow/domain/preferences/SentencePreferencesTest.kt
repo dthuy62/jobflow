@@ -30,6 +30,14 @@ class SentencePreferencesTest {
     }
 
     @Test
+    fun `a former province is a location in Vietnam`() {
+        val preferences = preferences("Thợ làm bánh ở Bình Dương")!!
+
+        assertEquals(listOf("Bình Dương"), preferences.locations)
+        assertEquals(listOf("VN"), preferences.countries)
+    }
+
+    @Test
     fun `a country is a country, not a location`() {
         val preferences = preferences("Designer ở Singapore")!!
 

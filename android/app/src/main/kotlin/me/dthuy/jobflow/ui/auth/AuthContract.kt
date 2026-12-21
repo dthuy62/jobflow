@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import me.dthuy.jobflow.R
 import me.dthuy.jobflow.core.common.Either
 import me.dthuy.jobflow.core.common.ErrorAction
+import me.dthuy.jobflow.core.common.ErrorCode
 import me.dthuy.jobflow.core.common.UiError
 import me.dthuy.jobflow.core.mvi.UiIntent
 import me.dthuy.jobflow.core.mvi.UiState
@@ -36,6 +37,9 @@ sealed interface AuthIntent : UiIntent {
 
     data object ContinueAsGuest : AuthIntent
 
+    /** The screen has shown [AuthState.error], so the next failure, even the same one, shows again. */
+    data object ErrorShown : AuthIntent
+
     data object SignOut : AuthIntent
 }
 
@@ -43,15 +47,15 @@ sealed interface AuthIntent : UiIntent {
  * [AuthState.kind] always follows the session, so a screen that switches on it does not flicker while a command runs.
  * While one runs the error from the last try is hidden; the service and the ViewModel ignore a second command.
  */
-fun authState(session: Session, running: Boolean, error: AuthError?): AuthState {
+fun authState(session: Session, running: Boolean, error: AuthError?, sessionNotice: Boolean = true): AuthState {
     val failed = error.takeUnless { running }
     val shown = failed?.toUiError()
     return when (session) {
         Session.Unknown -> AuthState(isBusy = running)
         is Session.SignedOut -> AuthState(
             kind = AuthKind.SIGNED_OUT,
-            // Until the user tries again, say why they were signed out.
-            error = shown ?: SESSION_EXPIRED.takeIf { session.expired },
+            // Say once why they were signed out: until the screen has shown it or the user tries again.
+            error = shown ?: SESSION_EXPIRED.takeIf { session.expired && sessionNotice },
             canSignIn = true,
             canContinueAsGuest = session.canStartGuest,
             isBusy = running,
@@ -79,12 +83,14 @@ private val SESSION_EXPIRED = UiError(R.string.auth_session_expired, ErrorAction
 
 /** Exhaustive on purpose: a new [AuthError] does not compile until it has a message. */
 fun AuthError.toUiError(): UiError = when (this) {
-    AuthError.Network -> UiError(R.string.error_auth_network, ErrorAction.Retry)
+    AuthError.Network -> UiError(R.string.error_auth_network, ErrorAction.Retry, ErrorCode.NO_CONNECTION)
     AuthError.NoGoogleAccount -> UiError(R.string.error_auth_no_google_account, ErrorAction.None)
-    AuthError.GoogleUnavailable -> UiError(R.string.error_auth_google_unavailable, ErrorAction.None)
-    AuthError.SignInFailed -> UiError(R.string.error_auth_sign_in_failed, ErrorAction.Retry)
+    AuthError.GoogleUnavailable ->
+        UiError(R.string.error_auth_google_unavailable, ErrorAction.None, ErrorCode.GOOGLE_UNAVAILABLE)
+    is AuthError.SignInFailed -> UiError(R.string.error_auth_sign_in_failed, ErrorAction.Retry, code)
     AuthError.TooManyAttempts -> UiError(R.string.error_auth_too_many_attempts, ErrorAction.Retry)
     AuthError.AccountDisabled -> UiError(R.string.error_auth_account_disabled, ErrorAction.None)
     AuthError.GuestAlreadyUsed -> UiError(R.string.error_auth_guest_already_used, ErrorAction.SignIn)
-    AuthError.SignOutFailed -> UiError(R.string.error_auth_sign_out_failed, ErrorAction.Retry)
+    AuthError.SignOutFailed ->
+        UiError(R.string.error_auth_sign_out_failed, ErrorAction.Retry, ErrorCode.STORAGE_FAILED)
 }

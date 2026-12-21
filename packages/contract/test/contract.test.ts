@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
   CV_IMPORT_RETENTION_HOURS,
+  DevPushRequestSchema,
   CV_UPLOAD_MAX_BYTES,
   CompanyCreateRequestSchema,
   DEVICE_MAX_PER_USER,
@@ -86,9 +87,29 @@ describe("operations", () => {
         "POST /api/v1/jobs/{jobId}/evaluations",
         "GET /api/v1/evaluations/{evaluationId}",
         "GET /api/v1/me/entitlement",
-        "POST /api/v1/me/purchases"
+        "POST /api/v1/me/purchases",
+        "POST /api/v1/dev/push",
+        "GET /api/v1/dev/push/{pushId}"
       ].sort()
     );
+  });
+
+  it("marks the dev routes development only: signed in, and nowhere else in the API", () => {
+    const dev = operations.filter((operation) => operation.devOnly);
+    expect(dev.map(operationName).sort()).toEqual(["GET /api/v1/dev/push/{pushId}", "POST /api/v1/dev/push"]);
+    for (const operation of dev) {
+      expect(operation.public, operationName(operation)).toBe(false);
+      expect(operation.summary).toMatch(/^Development only\./);
+      expect(operation.path.startsWith("/api/v1/dev/"), operationName(operation)).toBe(true);
+    }
+    expect(operations.filter((operation) => operation.path.startsWith("/api/v1/dev/") && !operation.devOnly)).toEqual([]);
+  });
+
+  it("lets a dev push go only to the caller: its request names no user, device or token", () => {
+    const request = DevPushRequestSchema.safeParse({ type: "feed_ready", userId: "00000000-0000-4000-8000-000000000001" });
+    expect(request.success).toBe(false);
+    expect(DevPushRequestSchema.safeParse({ type: "new_matches", count: 0 }).success).toBe(false);
+    expect(DevPushRequestSchema.safeParse({ type: "new_matches", count: 3 }).success).toBe(true);
   });
 
   it("requires bearer auth on every operation except health and the routes that start or renew a session", () => {

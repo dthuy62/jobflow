@@ -33,7 +33,7 @@ Both share one idea: **unidirectional data flow with a single immutable state**.
 | Input           | public functions on the ViewModel     | one `onIntent(Intent)` entry point                                                                |
 | One-shot events | in state, cleared by a "shown" call   | in state, cleared by a "shown" intent; UI-started navigation never passes through the ViewModel   |
 | Pick it when    | simple screens, settings, small forms | interdependent state, async work with ordering, you want inputs logged                            |
-| Example         | `ui/settings`                         | `ui/home`                                                                                         |
+| Example         | `ui/settings`                         | `ui/feed`                                                                                         |
 
 Start with MVVM-lite. Move a screen to MVI when you would add a third boolean flag, a `SharedFlow` for events, or you
 hit ordering bugs between async calls. Never mix both in one screen. Why this split and not MVC, MVP or many flows per
@@ -52,34 +52,10 @@ with a "shown" intent.
 
 ## Checking API health
 
-Home is the reference for async work, caching and a show-once dialog.
-
-```mermaid
-sequenceDiagram
-    participant U as User
-    participant S as HomeScreen
-    participant V as HomeViewModel
-    participant R as HealthRepositoryImpl
-    participant A as JobFlowApi
-    S->>V: created (init)
-    V->>R: refresh(force = false)
-    alt fresh READY answer cached (< 3 h)
-        R-->>V: cached HealthSnapshot
-    else stale, failed, not ready or forced
-        R->>A: GET api/v1/health
-        A-->>R: HealthDto or exception
-        R->>R: Either.catch(ApiErrorMapper::map), toDomain(), checkedAt = clock
-        R-->>V: HealthSnapshot (also published on latest)
-    end
-    V-->>S: state.health, showUnhealthyDialog (once)
-    U->>S: tap Details in the dialog
-    S->>V: onIntent(DismissDialog)
-    S->>S: onOpenSettings()
-```
-
-`HealthRepositoryImpl` is an app singleton, so Home and Settings share one cache and one `latest` stream. Only a
-OK answer is reused: failures and degraded answers are checked again, so tapping Check again (or reopening the app)
-recovers at once.
+Health is a debugging aid in Settings, not a product feature: no flow depends on it, and the app never checks on its
+own. Tapping Check calls `HealthRepository.refresh()`, which asks `GET api/v1/health` every time and publishes the
+answer on `latest`. Until then the card reads "Not checked". `HealthRepositoryImpl` is an app singleton, so the last
+answer outlives the Settings screen until the process ends.
 
 ## Network
 
@@ -180,6 +156,9 @@ flowchart LR
 - Every `toUiError()` is exhaustive with no `else`: errors that show the same thing share a branch, and "show nothing"
   is a branch.
 - No error holds a `Throwable`, so states compare equal and exception text never reaches the UI.
+- A failure whose message cannot say where it failed carries an `ErrorCode`, a five-digit number the UI shows after the
+  message ("… (20002)") so users can quote it. The first digit is the area: 1 connection, 2 Google and Firebase, 4 API
+  refused, 5 API failed, 6 storage, 9 app bug ([ADR 22](decisions/0022-number-errors-the-message-cannot-explain.md)).
 - An API error code (`ApiErrorCode`, mirrored from `contracts/error-codes.json` and checked by `ApiErrorCodeContractTest`) that
   is a normal branch of a flow becomes part of the success type.
 - `CancellationException` is always rethrown. Konsist fails the build if `ui/` or `domain/` catches exceptions.
@@ -192,13 +171,18 @@ listed in the [codebase summary](codebase-summary.md#lifetimes).
 
 ## Navigation
 
-Navigation 3 with three top-level tabs (`navigation/TopLevelTab.kt`): Home, Inputs and Settings. Selecting a tab
-replaces the back stack with `topLevelStack(tab)`, which always keeps `HomeRoute` at the bottom, so back from any tab
-returns Home and `HomeViewModel` is never cleared while the app runs. Each feature exposes `XRoute : NavKey` and
+Navigation 3 with four top-level tabs (`navigation/TopLevelTab.kt`): Jobs, Home, Inputs and Settings. Selecting a tab
+replaces the back stack with `topLevelStack(tab)`, which always keeps `FeedRoute` at the bottom, so back from any tab
+returns to Jobs and `FeedViewModel` is never cleared while the app runs. Each feature exposes `XRoute : NavKey` and
 `XScreen`; `navigation/NavGraph.kt` is the only place that knows every feature and passes navigation to screens as
 callbacks. Two entry decorators (saved-state holder, then ViewModel store) scope `hiltViewModel()` to the back stack
 entry. The bottom bar draws a blurred copy of the page behind it (kyant backdrop), so pages receive the scaffold's
-`contentPadding` and scroll under it.
+`contentPadding` and scroll under it. It hides under full-screen tasks such as the preferences editor
+([ADR 21](decisions/0021-hide-the-tab-bar-under-full-screen-tasks.md)).
+
+A job row adds `JobDetailRoute(jobId)` on top of `FeedRoute`. `NavDisplay`'s `ListDetailSceneStrategy` shows the two
+as one pane on a phone (the detail covers the list and the bar hides) and side by side from 600 dp wide, where the
+first job opens by itself. `TopLevelTab.isTabOnTop(stack, detailBeside)` keeps the rail showing beside a detail.
 
 ## Working with AI agents
 

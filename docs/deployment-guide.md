@@ -12,8 +12,12 @@ docker compose logs worker
 
 This starts PostgreSQL, runs the migrations once with the owner role, then starts the API and
 the worker with the app role. The worker logs a heartbeat every minute, scans the seed
-companies' public job boards at 17 minutes past each hour (so it needs outbound HTTPS), and
-every minute matches the jobs scans found new or changed, and users whose preferences changed. All ports bind to
+companies' public job boards at 06:00 and 14:00 Vietnam time (so it needs outbound HTTPS),
+every minute matches the jobs scans found new or changed and users whose preferences changed,
+and 45 minutes after each scan queues new-match alerts. It only logs the pushes it would send
+unless you set `JOBFLOW_FCM_KEY` to the path of a Firebase service account JSON key for the
+**dev** project, kept outside the repository (for example `~/.config/jobflow/fcm-dev.json`,
+mode 600). Compose mounts it read-only into the worker alone, never the API. All ports bind to
 `127.0.0.1`. To rebuild the image alone, use `docker compose build migrate`, the one service
 that builds it.
 
@@ -22,6 +26,26 @@ the raw document at `/openapi.json`. The page is on the API's own origin, so "Tr
 calls the running API; press "Authorize" and paste an access token from `/api/v1/auth/guest`.
 It lists every phase's routes, and those not built yet answer 404. Other environments do not
 serve either route.
+
+To check push end to end, send a test push to the device that registered last. It goes through the
+real queue, worker and FCM, and prints what happened (sent to how many devices, or FCM's code):
+
+```bash
+npm run push:test
+npm run push:test -- --type feed_ready
+npm run push:test -- --count 5 --user <user id>
+```
+
+The same test is `POST /api/v1/dev/push` and `GET /api/v1/dev/push/{pushId}` in Swagger, for the
+signed-in caller's own devices only. These routes and the script exist only in development; after
+pulling a change to them, rebuild with `docker compose up -d --build api worker`.
+
+If the push is sent but the phone gets nothing, FCM is holding it: the phone's connection to
+Google has gone stale, which an emulator's does after the computer sleeps. Turn the phone's
+Wi-Fi off and on (`adb shell svc wifi disable`, then `enable`) and the held pushes arrive.
+`adb shell dumpsys activity service com.google.android.gms/.gcm.GcmService` shows that
+connection's heartbeats and each push the phone received. A push to an app that was
+force-stopped and not opened since is dropped by Android.
 
 To run the backend's tests, start only the database:
 
@@ -60,7 +84,11 @@ docker compose down
   never hold the owner's URL. This step also installs pg-boss, in the `pgboss` schema, and creates
   each queue, so run it before starting a release that adds a job. A pg-boss upgrade can queue
   index builds, which this step waits for, up to 30 minutes; it fails if one fails.
-- Run the worker with `node backend/dist/worker.js`, with `DATABASE_URL` and `JOBFLOW_ENV`. It
+- Run the worker with `node backend/dist/worker.js`, with `DATABASE_URL`, `JOBFLOW_ENV` and
+  `FCM_SERVICE_ACCOUNT_FILE`: the path to a Firebase service account JSON key that may send
+  Cloud Messaging (Firebase console, Project settings, Service accounts, for the production
+  project). Only the worker holds it, never the API, and it is never committed. A production
+  worker refuses to start without it. It
   exits 1 if it cannot run, so give it a restart policy. On SIGTERM it waits up to 30 seconds for
   running jobs, so allow it longer than that before a kill; a job cut off is retried.
 - After restoring the database from a dump (`pg_dump`/`pg_restore`, or logical replication into

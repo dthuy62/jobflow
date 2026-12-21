@@ -25,6 +25,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.LayoutDirection
@@ -51,7 +53,8 @@ fun Modifier.jobFlowGlass(shape: Shape, color: Color): Modifier = this
 private const val GLASS_EDGE = 0.85f
 
 /**
- * A grouped block of content, a Material card: radius 20, padding 16, 12 between rows. On the gradient it keeps the
+ * A grouped block of content, a Material card: radius 20, padding 12 (the adaptive design's density), 12 between
+ * rows. On the gradient it keeps the
  * default translucent panel, lifted by a faint violet shadow.
  */
 @Composable
@@ -70,7 +73,7 @@ fun JobFlowCard(
         color = containerColor,
     ) {
         Column(
-            modifier = Modifier.padding(Spacing.md),
+            modifier = Modifier.padding(Spacing.ms),
             verticalArrangement = Arrangement.spacedBy(Spacing.ms),
             content = content,
         )
@@ -113,7 +116,7 @@ fun JobFlowCompactCard(
 fun JobFlowSectionHeader(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text.uppercase(),
-        modifier = modifier,
+        modifier = modifier.semantics { heading() },
         style = MaterialTheme.typography.labelLarge.copy(letterSpacing = SECTION_TRACKING),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

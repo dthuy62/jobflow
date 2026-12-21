@@ -32,6 +32,8 @@
     <string name="error_storage_full">Your phone is out of storage. Free up some space, then try again.</string>
     <string name="error_storage">Saved data could not be read. Try again.</string>
     <string name="error_unexpected">Something went wrong. Please try again.</string>
+    <!-- An error message, then the number the user can quote to support. -->
+    <string name="error_with_code">%1$s (%2$d)</string>
     <!-- One message per AuthError case (ui/auth/AuthContract.kt) -->
     <string name="error_auth_network">Check your connection and try again.</string>
     <string name="error_auth_no_google_account">Add a Google account to this device, then sign in.</string>
@@ -100,14 +102,14 @@
 
     <!-- Health -->
     <string name="health_section_system">System health</string>
-    <string name="health_section_readiness">Readiness snapshot</string>
-    <string name="health_section_details">Details</string>
+    <string name="health_title_not_checked">Not checked</string>
     <string name="health_title_loading">Checking</string>
     <string name="health_title_ready">Ready</string>
     <string name="health_title_degraded">Degraded</string>
     <string name="health_title_unreachable">Unreachable</string>
     <string name="health_title_sign_in_required">Sign in required</string>
     <string name="health_title_invalid_response">Invalid response</string>
+    <string name="health_message_not_checked">Check whether the app reaches JobFlow.</string>
     <string name="health_message_loading">Checking JobFlow.</string>
     <string name="health_message_ready">JobFlow is ready.</string>
     <string name="health_message_degraded">JobFlow is having trouble right now.</string>
@@ -120,10 +122,10 @@
     <string name="health_status_unknown">unknown</string>
     <string name="health_last_checked">Last checked: %1$s</string>
     <string name="health_not_checked_yet">not yet</string>
+    <string name="health_check">Check</string>
     <string name="health_check_again">Check again</string>
-    <string name="health_dialog_title">JobFlow needs attention</string>
-    <string name="health_dialog_details">Details</string>
-    <string name="health_dialog_dismiss">Dismiss</string>
+    <string name="snackbar_dismiss">Dismiss</string>
+    <string name="action_refresh">Refresh</string>
 
     <!-- Get Started. Samples and options are read by the sentence parser: keep them in words it knows. -->
     <string name="onboarding_retry">Try again</string>
@@ -200,12 +202,42 @@
     <string name="feed_evaluate_description">Score %1$s with AI</string>
     <string name="feed_evaluating">Scoring with AI</string>
     <string name="feed_loading">Loading jobs</string>
+    <string name="feed_updating">Updating your jobs to match your new choices…</string>
     <string name="feed_matching_title">Finding jobs for you</string>
-    <string name="feed_matching_body">Matching jobs to what you want. This can take a minute, and the feed fills in on its own.</string>
+    <string name="feed_matching_body">Matching jobs to what you want. The feed fills in on its own in a few seconds.</string>
+    <string name="feed_refresh">Refresh</string>
+    <string name="feed_alerts_title">Get told about new jobs</string>
+    <string name="feed_alerts_body">JobFlow checks for jobs twice a day. Allow notifications and you hear when new ones match you, even with the app closed.</string>
+    <string name="feed_alerts_enable">Allow</string>
+    <string name="feed_alerts_later">Not now</string>
     <string name="feed_empty_title">No matching jobs yet</string>
     <string name="feed_empty_body">Nothing fits what you asked for right now. Loosen a filter, such as place or salary, to see more.</string>
     <string name="feed_edit_preferences">Edit what you want</string>
+    <string name="settings_preferences_section">What you want</string>
+    <string name="edit_preferences_close">Close</string>
     <string name="feed_retry">Try again</string>
     <string name="feed_sign_in">Sign in</string>
     <string name="feed_error_title">Could not load jobs</string>
+    <string name="job_detail_back">Back to jobs</string>
+    <string name="job_detail_open_posting">Open the posting</string>
+    <string name="job_detail_why">Why it fits</string>
+    <string name="job_detail_description">About the job</string>
+    <string name="job_detail_loading">Loading the description…</string>
+    <string name="job_detail_retry">Try again</string>
+    <string name="job_detail_closed">This job is closed</string>
+    <string name="job_detail_cannot_open">Could not open the posting</string>
+    <string name="job_detail_placeholder">Choose a job to see it here</string>
+    <string name="job_detail_per_hour">per hour</string>
+    <string name="job_detail_per_day">per day</string>
+    <string name="job_detail_per_week">per week</string>
+    <string name="job_detail_per_month">per month</string>
+    <string name="job_detail_per_year">per year</string>
+    <!-- Notifications -->
+    <string name="notification_channel_new_jobs">New jobs</string>
+    <string name="notification_channel_sync">Background updates</string>
+    <string name="notification_sync">Updating jobs</string>
+    <plurals name="notification_new_jobs">
+        <item quantity="one">%d new job matches you</item>
+        <item quantity="other">%d new jobs match you</item>
+    </plurals>
 </resources>

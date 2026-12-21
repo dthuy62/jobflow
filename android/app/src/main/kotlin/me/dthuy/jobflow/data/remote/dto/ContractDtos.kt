@@ -122,6 +122,14 @@ data class CompanyCreateRequest(val careersUrl: String)
 @Serializable
 data class DeviceUpdateRequest(val fcmToken: String)
 
+/** Development only: a test push to the caller's own devices. `count` is for `new_matches`; null is left out. */
+@Serializable
+data class DevPushRequest(val type: String, val count: Long? = null)
+
+/** What became of a test push: `queued`, `sending`, `sent` or `failed`, with FCM's code in `error`. */
+@Serializable
+data class DevPushDto(val id: String, val state: String, val sent: Long, val removedTokens: Long, val error: String?)
+
 @Serializable
 data class EvaluationDto(
     val evaluationId: String,

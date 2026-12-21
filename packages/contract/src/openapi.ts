@@ -4,6 +4,8 @@ import { z } from "zod";
 import { OPAQUE_ID_PATTERN, contractRegistry } from "./common.js";
 import { CV_UPLOAD_MAX_BYTES } from "./cv.js";
 import { operations, type Operation, type ResponseSpec } from "./operations.js";
+// No route carries push messages; importing registers their schema, so the document lists it for the app.
+import "./push.js";
 
 const COMPONENT_PREFIX = "#/components/schemas/";
 
@@ -109,6 +111,7 @@ export function buildOpenApiDocument(examplesDir: string): OpenApiDocument {
       operationId: operation.operationId,
       summary: operation.summary,
       "x-phase": operation.phase,
+      ...(operation.devOnly ? { "x-dev-only": true } : {}),
       security: operation.public ? [] : [{ bearerAuth: [] }],
       ...(parameters.length > 0 ? { parameters } : {}),
       ...requestBody(operation),

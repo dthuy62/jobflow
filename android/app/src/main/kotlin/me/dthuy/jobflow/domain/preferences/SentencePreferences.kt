@@ -15,12 +15,13 @@ fun ParsedSentence.toPreferences(): Preferences? {
     if (!hasRole) return null
     fun values(kind: PartKind) = parts.filter { it.kind == kind }.map { it.value.take(MAX_TEXT_LENGTH) }.distinct()
     val places = values(PartKind.PLACE)
+    fun inVietnam(place: String) = place in PROVINCES || place in FORMER_PROVINCES
     return Preferences(
         roles = listOfNotNull(valueOf(PartKind.ROLE)?.take(MAX_TEXT_LENGTH)),
         keywordsExclude = values(PartKind.EXCLUDE),
-        locations = places.filter { it in PROVINCES },
+        locations = places.filter(::inVietnam),
         remotePolicies = values(PartKind.MODE),
-        countries = places.mapNotNull { if (it in PROVINCES) VIETNAM_CODE else COUNTRY_CODES[it] }.distinct(),
+        countries = places.mapNotNull { if (inVietnam(it)) VIETNAM_CODE else COUNTRY_CODES[it] }.distinct(),
         minimumSalary = textOf(PartKind.SALARY)?.let(::minimumSalaryOf),
         seniority = values(PartKind.LEVEL),
         aim = text.trim().take(MAX_AIM_LENGTH).ifEmpty { null },

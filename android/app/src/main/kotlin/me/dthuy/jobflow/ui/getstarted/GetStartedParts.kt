@@ -48,6 +48,7 @@ import me.dthuy.jobflow.R
 import me.dthuy.jobflow.domain.preferences.ParsedSentence
 import me.dthuy.jobflow.domain.preferences.PartKind
 import me.dthuy.jobflow.ui.components.JobFlowChip
+import me.dthuy.jobflow.ui.components.text
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import me.dthuy.jobflow.ui.theme.JobFlowTokens
 import me.dthuy.jobflow.ui.theme.JobFlowTone
@@ -86,7 +87,7 @@ internal fun Understanding(parsed: ParsedSentence, state: GetStartedState, onAdd
         }
         state.error?.let {
             Text(
-                stringResource(it.message),
+                it.text(),
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodyMedium,

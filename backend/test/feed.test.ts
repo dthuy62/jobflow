@@ -1,6 +1,8 @@
 import { FeedPageDtoSchema, GuestResponseDtoSchema, JobDtoSchema, SsoResponseDtoSchema, type PreferencesDto } from "@jobflow/contract";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { matchUserAndTell, notifyNewMatches } from "../src/core/push.js";
+import { createPgDeviceRepository } from "../src/adapters/pg-device-repository.js";
 import { createPgFeedReader } from "../src/adapters/pg-feed-reader.js";
 import { createPgJobIndex } from "../src/adapters/pg-job-index.js";
 import { createPgMatchStore } from "../src/adapters/pg-match-store.js";
@@ -104,7 +106,9 @@ describe("the feed, with real PostgreSQL and the app role", () => {
       pool,
       auth: createRealAuth(pool),
       preferences: createPgPreferencesRepository(pool),
-      feed: createPgFeedReader(pool)
+      feed: createPgFeedReader(pool),
+      devices: createPgDeviceRepository(pool),
+      matchSoon: async () => undefined
     });
     await index.addCompanies([{ source: "greenhouse", slug: "example", name: "Example Hospital" }]);
     await index.addCompanies([{ source: "greenhouse", slug: "example", name: "Renamed" }]);
@@ -210,7 +214,8 @@ describe("the feed, with real PostgreSQL and the app role", () => {
       trackerStatus: null
     });
     expect(page.overview).toMatchObject({ newCount: 1, totalCount: 1 });
-    // Opening the feed resets the new count.
+    // Showing the feed (markSeen=true) resets the new count.
+    await feed(guest.tokens.accessToken, "?markSeen=true");
     expect((await feed(guest.tokens.accessToken)).overview?.newCount).toBe(0);
   });
 
@@ -219,7 +224,7 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     // Countries unknown on these jobs: half of one of four weights.
     await savePreferences(guest.tokens.accessToken, { roles: ["Staff Nurse"], remotePolicies: ["remote", "onsite"], countries: ["VN"] });
     await matchAllPending();
-    expect((await feed(guest.tokens.accessToken)).items.map(({ matchScore }) => matchScore)).toEqual([88, 88]);
+    expect((await feed(guest.tokens.accessToken, "?markSeen=true")).items.map(({ matchScore }) => matchScore)).toEqual([88, 88]);
 
     board = [
       posting("1"),
@@ -255,12 +260,13 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     expect(first.overview?.newCount).toBe(total);
     expect((await feed(token, `?limit=1&cursor=${first.nextCursor}`)).overview).toBeNull();
     expect((await feed(token, "?markSeen=false")).overview?.newCount).toBe(total);
-    // markSeen=true returns the full count and resets it; the default is markSeen=true.
+    // markSeen=true returns the full count and resets it.
     expect((await feed(token, "?markSeen=true")).overview?.newCount).toBe(total);
     expect((await feed(token, "?markSeen=false")).overview?.newCount).toBe(0);
+    // Without markSeen nothing is marked seen: a caller that forgets it cannot reset the count.
     await pool.query("UPDATE feed_state SET opened_at = '-infinity' WHERE user_id = $1", [userIdOf(guest)]);
     expect((await feed(token)).overview?.newCount).toBe(total);
-    expect((await feed(token, "?markSeen=false")).overview?.newCount).toBe(0);
+    expect((await feed(token)).overview?.newCount).toBe(total);
   });
 
   it("pages through every match once, with an opaque cursor and the overview only on the first page", async () => {
@@ -379,10 +385,14 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     const old = await store.preferences(userIdOf(guest));
     await savePreferences(guest.tokens.accessToken, { roles: ["Accountant"] });
     const [job] = await index.openJobs(null, 1);
-    await store.replaceMatches(userIdOf(guest), old?.version as string, old as Read, [
+    const wrote = await store.replaceMatches(userIdOf(guest), old?.version as string, old as Read, [
       { jobId: job?.id as string, score: 100, reasons: [{ code: "role", values: ["Staff Nurse"] }] }
     ]);
+    expect(wrote).toBe(false);
     expect(await feed(guest.tokens.accessToken)).toMatchObject({ items: [], state: "matching" });
+    // The full match of the version saved now writes, and says so: that is when the app is told the feed is ready.
+    expect(await matchUser({ index, store }, userIdOf(guest))).toBe(true);
+    expect(await matchUser({ index, store }, userIdOf(guest))).toBe(false);
   });
 
   it("matches a scanned job on the next run when matching failed, and only then clears its mark", async () => {
@@ -629,5 +639,131 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     const page = await feed(member.tokens.accessToken);
     expect(page.state).toBe("ready");
     expect(page.items.length).toBeGreaterThan(0);
+  });
+
+  it("closes the jobs of a company whose source is switched off, such as a development-only source in production", async () => {
+    board = [posting("off-1")];
+    await scan();
+    const open = async () => (await index.openJobs(null, 1000)).map((job) => job.title);
+    expect(await open()).toContain("Staff Nurse off-1");
+    expect(await scanCompany({ index, store, sources: {} }, companyId, new AbortController().signal)).toMatchObject({ seen: 0 });
+    expect(await open()).not.toContain("Staff Nurse off-1");
+  });
+
+  const notify = async () => {
+    const queued: { userId: string; count: number }[] = [];
+    await notifyNewMatches(store, async (userId, count) => {
+      queued.push({ userId, count });
+    });
+    return queued;
+  };
+
+  it("alerts new matches: the unseen total, only when something arrived since the last alert, only for users with a device", async () => {
+    const midwife = (id: string, change: Partial<SourcedJob> = {}) => posting(`mw-${id}`, { title: `Midwife ${id}`, ...change });
+    const alertsFor = async (userId: UserId) => (await notify()).filter((alert) => alert.userId === userId);
+    board = [midwife("1"), midwife("2"), midwife("3")];
+    await scan();
+    await matchDue();
+    const guest = await newGuest();
+    const user = userIdOf(guest);
+    const silent = await newGuest();
+    await savePreferences(guest.tokens.accessToken, { roles: ["Midwife"] });
+    await savePreferences(silent.tokens.accessToken, { roles: ["Midwife"] });
+    await matchAllPending();
+    await createPgDeviceRepository(pool).upsert(user, "phone", "alert-token", 10);
+
+    // Three unseen: one alert, then none until something new arrives.
+    expect(await alertsFor(user)).toEqual([{ userId: user, count: 3 }]);
+    expect(await alertsFor(user)).toEqual([]);
+    // No device, no alert.
+    expect(await alertsFor(userIdOf(silent))).toEqual([]);
+
+    // Two more, the first alert ignored: the next says the unseen total, as the feed's newCount does.
+    board = [midwife("1"), midwife("2"), midwife("3"), midwife("4"), midwife("5")];
+    await scan();
+    await matchDue();
+    const [alert] = await alertsFor(user);
+    expect(alert).toEqual({ userId: user, count: 5 });
+    expect((await feed(guest.tokens.accessToken)).overview?.newCount).toBe(5);
+
+    // Seen, and nothing new since: no alert, though the scan ran.
+    await feed(guest.tokens.accessToken, "?markSeen=true");
+    await scan();
+    await matchDue();
+    expect(await alertsFor(user)).toEqual([]);
+
+    // A closed job is not counted.
+    board = [midwife("1"), midwife("2"), midwife("3"), midwife("4"), midwife("6"), midwife("7")];
+    await scan();
+    await matchDue();
+    expect(await alertsFor(user)).toEqual([{ userId: user, count: 2 }]);
+    board = [midwife("1"), midwife("2"), midwife("3"), midwife("4"), midwife("6"), midwife("8")];
+    await scan();
+    await matchDue();
+    expect(await alertsFor(user)).toEqual([{ userId: user, count: 2 }]);
+  });
+
+  it("a notify run that fails part-way alerts every due user when it is retried", async () => {
+    board = [posting("dl-1", { title: "Doula 1" })];
+    await scan();
+    await matchDue();
+    const guests = [await newGuest(), await newGuest()];
+    for (const [i, guest] of guests.entries()) {
+      await savePreferences(guest.tokens.accessToken, { roles: ["Doula"] });
+      await createPgDeviceRepository(pool).upsert(userIdOf(guest), "phone", `doula-token-${i}`, 10);
+    }
+    await matchAllPending();
+    const users = guests.map(userIdOf);
+    const queued: string[] = [];
+    let calls = 0;
+    const queueAlert = async (userId: UserId) => {
+      if (++calls === 1) throw new Error("queue down");
+      queued.push(userId);
+    };
+    await expect(notifyNewMatches(store, queueAlert)).rejects.toThrow("queue down");
+    await notifyNewMatches(store, queueAlert);
+    expect(queued.filter((userId) => users.includes(userId as UserId)).sort()).toEqual([...users].sort());
+  });
+
+  it("tells the app its feed is ready once the version the job was queued for is matched, on a retry too", async () => {
+    board = [posting("dl-2", { title: "Doula 2" })];
+    await scan();
+    await matchDue();
+    const guest = await newGuest();
+    await savePreferences(guest.tokens.accessToken, { roles: ["Doula"] });
+    const user = userIdOf(guest);
+    const saved = await store.preferences(user);
+    const told: string[] = [];
+    let calls = 0;
+    const tell = async (version: string) => {
+      if (++calls === 1) throw new Error("queue down");
+      told.push(version);
+    };
+    await expect(matchUserAndTell({ index, store }, user, tell)).rejects.toThrow("queue down");
+    await matchUserAndTell({ index, store }, user, tell);
+    expect(told).toEqual([saved?.version]);
+  });
+
+  it("tells the app about a second save in the same minute, whose own job the queue dropped", async () => {
+    const guest = await newGuest();
+    const user = userIdOf(guest);
+    // Both saves before the first save's job runs: the second save's job shares its key and is dropped.
+    await savePreferences(guest.tokens.accessToken, { roles: ["Doula"] });
+    await savePreferences(guest.tokens.accessToken, { roles: ["Doula", "Midwife"] });
+    const latest = (await store.preferences(user))?.version;
+    const told: string[] = [];
+    await matchUserAndTell({ index, store }, user, async (version) => {
+      told.push(version);
+    });
+    expect(told).toEqual([latest]);
+    // Nothing is left for the sweep: this job was the only chance to tell.
+    expect((await store.pendingUsers(100)).map(({ userId }) => userId)).not.toContain(user);
+  });
+
+  it("stores titles and locations tidied, whatever the board wrote", async () => {
+    board = [posting("tidy-1", { title: "JUNIOR AI ENGINEER", location: "Da Nang, Da Nang, Vietnam" })];
+    await scan();
+    const stored = (await index.openJobs(null, 1000)).find((job) => job.title.startsWith("Junior"));
+    expect(stored).toMatchObject({ title: "Junior AI Engineer", location: "Da Nang, Vietnam" });
   });
 });

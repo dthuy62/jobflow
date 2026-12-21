@@ -10,6 +10,7 @@ import me.dthuy.jobflow.domain.model.FeedEvaluation
 import me.dthuy.jobflow.domain.model.FeedItem
 import me.dthuy.jobflow.domain.model.FeedOverview
 import me.dthuy.jobflow.domain.model.FeedPage
+import me.dthuy.jobflow.domain.model.JobPosting
 import me.dthuy.jobflow.domain.model.TrackerStatus
 
 /** An unknown state from a newer server reads as ready: the items are what it has. */
@@ -37,4 +38,12 @@ fun FeedItemDto.toDomain(): FeedItem = FeedItem(
     evaluation = evaluation?.let {
         FeedEvaluation(stage = it.stage.toWireEnum(EvaluationStage::wireValue), score = it.score?.roundToInt())
     },
+)
+
+// Through the feed's own job mapping, so a job reads the same in the list and in its detail.
+fun JobDto.toDomain(): JobPosting = JobPosting(
+    job = JobSummaryDto(jobId, title, company, location, remotePolicy, salary, url, firstSeenAt, closed)
+        .toEntity()
+        .toDomain(),
+    description = descriptionText,
 )

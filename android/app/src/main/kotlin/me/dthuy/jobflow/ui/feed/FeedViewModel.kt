@@ -5,31 +5,38 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Clock
 import javax.inject.Inject
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.dthuy.jobflow.core.common.fold
 import me.dthuy.jobflow.core.mvi.MviViewModel
 import me.dthuy.jobflow.domain.model.EvaluationStage
 import me.dthuy.jobflow.domain.model.FeedItem
 import me.dthuy.jobflow.domain.model.FeedPage
+import me.dthuy.jobflow.domain.notifications.AlertsOffer
 import me.dthuy.jobflow.domain.repository.FeedRepository
 import me.dthuy.jobflow.ui.components.toUiError
 
 /**
- * MVI: the cache, the sync, the matching poll, retries and the clock all change what the Job tab shows. The ViewModel
- * keeps a [FeedSnapshot] and publishes `snapshot.toUiState(now)`, so the screen only renders. It shows the cached feed
- * at once and syncs on open; the background sync (`FeedSyncWorker`) keeps that cache recent between visits.
+ * MVI: the cache, the sync, retries and the clock all change what the Job tab shows. The ViewModel keeps a
+ * [FeedSnapshot] and publishes `snapshot.toUiState(now)`, so the screen only renders. It shows the cached feed at once
+ * and syncs each time the tab is shown. It does not poll: after a save the server pushes `feed_ready`, and the sync
+ * that push starts (`FeedSyncWorker`) writes the cache this ViewModel follows. A late push is the user's to cover, with
+ * a pull to refresh.
  */
 @HiltViewModel
-class FeedViewModel @Inject constructor(private val repository: FeedRepository, private val clock: Clock) :
-    MviViewModel<FeedUiState, FeedIntent>(FeedUiState.Loading) {
+class FeedViewModel @Inject constructor(
+    private val repository: FeedRepository,
+    private val clock: Clock,
+    private val alertsOffer: AlertsOffer,
+) : MviViewModel<FeedUiState, FeedIntent>(FeedUiState.Loading) {
     private var snapshot = FeedSnapshot()
     private var loadJob: Job? = null
 
-    // "New" means new since the user's previous visit. The first successful sync of this visit marks the feed seen and
-    // reports that count; after it the server (and so the cache) counts only what arrived during this visit.
+    // "New" means new since the user's previous visit. Each show of the tab but a rotation is a visit: its first
+    // successful sync marks the feed seen and reports that count; after it the server, and so the cache, counts only
+    // what arrived since. Moving the server's marker on every visit keeps a new-jobs alert's count equal to the tab's.
     private var markedSeen = false
     private var newSinceLastSeen = 0
+    private var rotating = false
 
     init {
         viewModelScope.launch {
@@ -47,7 +54,12 @@ class FeedViewModel @Inject constructor(private val repository: FeedRepository, 
                 publish()
             }
         }
-        load()
+        viewModelScope.launch {
+            alertsOffer.isOpen.collect { open ->
+                snapshot = snapshot.copy(offerAlerts = open)
+                publish()
+            }
+        }
     }
 
     override fun handleIntent(intent: FeedIntent) {
@@ -58,7 +70,26 @@ class FeedViewModel @Inject constructor(private val repository: FeedRepository, 
                 publish()
                 load()
             }
+            FeedIntent.Refresh -> if (snapshot.jobs.isEmpty()) {
+                handleIntent(FeedIntent.Retry)
+            } else if (!snapshot.refreshing) {
+                snapshot = snapshot.copy(refreshing = true)
+                publish()
+                // A sync already running answers this pull: cancelling the visit's first would lose its new count.
+                if (loadJob?.isActive != true) load()
+            }
+            is FeedIntent.Hidden -> rotating = intent.changingConfiguration
+            FeedIntent.Shown -> {
+                // A rotation keeps this visit's count; marking seen again would answer 0 and lose it.
+                if (rotating) {
+                    rotating = false
+                } else {
+                    markedSeen = false
+                    load()
+                }
+            }
             FeedIntent.Tick -> publish()
+            FeedIntent.AlertsAnswered -> viewModelScope.launch { alertsOffer.close() }
             // shortcut: no evaluations API or in-feed sign-in yet (phase 3); the rows offer neither until then.
             FeedIntent.SignIn, is FeedIntent.Evaluate -> Unit
         }
@@ -67,25 +98,21 @@ class FeedViewModel @Inject constructor(private val repository: FeedRepository, 
     private fun load() {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            // The server matches new preferences within a minute; ask again until it says the feed is ready.
-            repeat(MATCHING_POLLS) {
-                val markSeen = !markedSeen
-                val result = if (markSeen) repository.syncAndMarkSeen() else repository.sync()
-                result.fold(
-                    onLeft = { error -> snapshot = snapshot.copy(error = error.toUiError()) },
-                    onRight = { page ->
-                        val count = page.overview?.newCount ?: 0
-                        if (markSeen) {
-                            markedSeen = true
-                            newSinceLastSeen = count
-                        }
-                        snapshot = page.toSnapshot(newWhileOpen = if (markSeen) 0 else count)
-                    },
-                )
-                publish()
-                if (snapshot.phase != FeedPhase.Matching || snapshot.error != null) return@launch
-                delay(MATCHING_POLL_MILLIS)
-            }
+            val markSeen = !markedSeen
+            val result = if (markSeen) repository.syncAndMarkSeen() else repository.sync()
+            result.fold(
+                onLeft = { error -> snapshot = snapshot.copy(error = error.toUiError()) },
+                onRight = { page ->
+                    val count = page.overview?.newCount ?: 0
+                    if (markSeen) {
+                        markedSeen = true
+                        newSinceLastSeen = count
+                    }
+                    snapshot = page.toSnapshot(newWhileOpen = if (markSeen) 0 else count)
+                },
+            )
+            snapshot = snapshot.copy(refreshing = false)
+            publish()
         }
     }
 
@@ -97,14 +124,9 @@ class FeedViewModel @Inject constructor(private val repository: FeedRepository, 
         newCount = newSinceLastSeen + newWhileOpen,
         totalCount = overview?.totalCount ?: items.size,
         updatedAt = overview?.lastScanAt,
+        offerAlerts = snapshot.offerAlerts,
+        refreshing = snapshot.refreshing,
     )
-
-    private companion object {
-        const val MATCHING_POLL_MILLIS = 10_000L
-
-        // Five minutes; a match still running after that shows as matching until the next retry or visit.
-        const val MATCHING_POLLS = 30
-    }
 }
 
 /** The AI score a row shows. Before any evaluation there is nothing to show and, until phase 3, nothing to ask for. */

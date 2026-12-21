@@ -1,6 +1,12 @@
 package me.dthuy.jobflow.ui.settings
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,13 +27,17 @@ import me.dthuy.jobflow.ui.auth.AuthKind
 import me.dthuy.jobflow.ui.auth.AuthState
 import me.dthuy.jobflow.ui.auth.AuthViewModel
 import me.dthuy.jobflow.ui.auth.requestGoogleIdToken
+import me.dthuy.jobflow.ui.components.JobFlowListItem
+import me.dthuy.jobflow.ui.components.JobFlowListPosition
 import me.dthuy.jobflow.ui.components.JobFlowScaffold
-import me.dthuy.jobflow.ui.health.HealthDetailsCard
-import me.dthuy.jobflow.ui.health.HealthSummaryCard
+import me.dthuy.jobflow.ui.components.JobFlowSectionHeader
+import me.dthuy.jobflow.ui.health.HealthGroup
+import me.dthuy.jobflow.ui.theme.Spacing
 
 @Composable
 fun SettingsScreen(
     contentPadding: PaddingValues,
+    onEditPreferences: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
     authViewModel: AuthViewModel = hiltViewModel(),
 ) {
@@ -39,21 +49,27 @@ fun SettingsScreen(
         state = state,
         auth = auth,
         contentPadding = contentPadding,
+        onEditPreferences = onEditPreferences,
         onCheckAgain = viewModel::onCheckAgain,
         onAuthIntent = authViewModel::onIntent,
         requestGoogleToken = { requestGoogleIdToken(context, webClientId) },
+        developer = { DeveloperGroup() },
     )
 }
 
+@Suppress("LongParameterList") // The screen's callbacks, passed through unchanged.
 @Composable
 fun SettingsContent(
     state: SettingsUiState,
     auth: AuthState,
     contentPadding: PaddingValues,
+    onEditPreferences: () -> Unit,
     onCheckAgain: () -> Unit,
     onAuthIntent: (AuthIntent) -> Unit,
     requestGoogleToken: suspend () -> Either<AuthError, IdToken?>,
     modifier: Modifier = Modifier,
+    // The dev flavor's test push; a slot, so previews and screenshots need no ViewModel.
+    developer: @Composable () -> Unit = {},
 ) {
     var confirmingMerge by rememberSaveable { mutableStateOf(false) }
     val signIn = { onAuthIntent(AuthIntent.SignInWithGoogle(requestGoogleToken)) }
@@ -78,8 +94,25 @@ fun SettingsContent(
             onContinueAsGuest = { onAuthIntent(AuthIntent.ContinueAsGuest) },
             onSignOut = { onAuthIntent(AuthIntent.SignOut) },
         )
-        HealthSummaryCard(state.health)
-        HealthDetailsCard(state.health, onCheckAgain = onCheckAgain)
+        JobFlowSectionHeader(
+            text = stringResource(R.string.settings_preferences_section),
+            modifier = Modifier.padding(start = Spacing.xs, top = Spacing.sm),
+        )
+        // One tappable row instead of a card holding a full-width button.
+        JobFlowListItem(position = JobFlowListPosition.Only, onClick = onEditPreferences) {
+            Text(
+                text = stringResource(R.string.feed_edit_preferences),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        HealthGroup(state.health, onCheckAgain = onCheckAgain)
+        developer()
     }
 }
 
@@ -90,6 +123,7 @@ private fun SettingsContentPreview() {
         state = SettingsUiState(),
         auth = AuthState(),
         contentPadding = PaddingValues(),
+        onEditPreferences = {},
         onCheckAgain = {},
         onAuthIntent = {},
         requestGoogleToken = { Either.Right(null) },

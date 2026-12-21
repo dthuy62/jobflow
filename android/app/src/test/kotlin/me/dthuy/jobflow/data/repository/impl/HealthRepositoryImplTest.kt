@@ -6,9 +6,6 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
 import me.dthuy.jobflow.core.common.ApiErrorCode
 import me.dthuy.jobflow.core.common.DataSourceError
@@ -16,8 +13,10 @@ import me.dthuy.jobflow.core.common.Either
 import me.dthuy.jobflow.core.common.getOrNull
 import me.dthuy.jobflow.core.network.ApiJson
 import me.dthuy.jobflow.data.remote.JobFlowApi
+import me.dthuy.jobflow.data.remote.dto.DeviceUpdateRequest
 import me.dthuy.jobflow.data.remote.dto.FeedPageDto
 import me.dthuy.jobflow.data.remote.dto.HealthDto
+import me.dthuy.jobflow.data.remote.dto.JobDto
 import me.dthuy.jobflow.data.remote.dto.PreferencesDto
 import me.dthuy.jobflow.domain.model.HealthStatus
 import me.dthuy.jobflow.testing.contractFixture
@@ -32,36 +31,12 @@ class HealthRepositoryImplTest {
     private val readyDto = ApiJson.decodeFromString<HealthDto>(contractFixture("health.ok.json"))
 
     @Test
-    fun `cached success is reused within the freshness window`() = runTest {
+    fun `every check asks the server, since a check is only ever asked for`() = runTest {
         val api = FakeJobFlowApi { Response.success(readyDto) }
         val repository = HealthRepositoryImpl(api, clock)
 
         repository.refresh()
-        clock.advance(Duration.ofHours(1))
         repository.refresh()
-
-        assertEquals(1, api.calls)
-    }
-
-    @Test
-    fun `success expires after the freshness window`() = runTest {
-        val api = FakeJobFlowApi { Response.success(readyDto) }
-        val repository = HealthRepositoryImpl(api, clock)
-
-        repository.refresh()
-        clock.advance(Duration.ofMillis(HealthRepositoryImpl.FRESHNESS_WINDOW_MILLIS + 1))
-        repository.refresh()
-
-        assertEquals(2, api.calls)
-    }
-
-    @Test
-    fun `force bypasses the cache`() = runTest {
-        val api = FakeJobFlowApi { Response.success(readyDto) }
-        val repository = HealthRepositoryImpl(api, clock)
-
-        repository.refresh()
-        repository.refresh(force = true)
 
         assertEquals(2, api.calls)
     }
@@ -170,20 +145,6 @@ class HealthRepositoryImplTest {
         assertEquals(Either.Left(DataSourceError.NetworkUnavailable), snapshot.result)
     }
 
-    @Test
-    fun `concurrent refreshes share one request`() = runTest {
-        val gate = CompletableDeferred<HealthDto>()
-        val api = FakeJobFlowApi { Response.success(gate.await()) }
-        val repository = HealthRepositoryImpl(api, clock)
-
-        val pending = List(2) { async { repository.refresh() } }
-        testScheduler.advanceUntilIdle()
-        gate.complete(readyDto)
-        pending.awaitAll()
-
-        assertEquals(1, api.calls)
-    }
-
     private class FakeJobFlowApi(private val respond: suspend () -> Response<HealthDto>) : JobFlowApi {
         var calls = 0
             private set
@@ -198,6 +159,10 @@ class HealthRepositoryImplTest {
         override suspend fun putPreferences(preferences: PreferencesDto): PreferencesDto = error("not used")
 
         override suspend fun getFeed(cursor: String?, markSeen: Boolean?): FeedPageDto = error("not used")
+
+        override suspend fun getJob(jobId: String): JobDto = error("not used")
+
+        override suspend fun putDevice(installationId: String, request: DeviceUpdateRequest) = error("not used")
     }
 
     private fun httpError(status: Int, body: String): Response<HealthDto> =

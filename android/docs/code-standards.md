@@ -13,7 +13,9 @@
   `Throwable` in errors or UI state ([ADR 16](decisions/0016-translate-errors-at-three-boundaries.md),
   [ADR 19](decisions/0019-classify-data-source-errors-by-meaning.md)). A stream from
   Room or DataStore goes through `catchToEither(onError = ...)`, so a failure reaches the UI as one `Left` instead of a
-  crash. Release builds send what `unexpected()` logs to `ErrorReporter` (`di/ErrorReportingModule.kt`).
+  crash. Release builds send what `unexpected()` logs to `ErrorReporter` (`di/ErrorReportingModule.kt`). Show an error with `UiError.text()`, never
+  `stringResource(error.message)`: it adds the error's number when it has one
+  ([ADR 22](decisions/0022-number-errors-the-message-cannot-explain.md)).
 - **UI events:** state only, no effect channel. A tap that only navigates calls the navigation callback in the UI;
   something the ViewModel must show once is a state field cleared by a "shown" intent
   ([ADR 18](decisions/0018-model-ui-events-as-state.md)).
@@ -43,7 +45,7 @@ when a concrete pain appears:
 | Level | Shape                                                                                                    | Example       |
 |-------|----------------------------------------------------------------------------------------------------------|---------------|
 | 0     | screen, ViewModel, repository interface; one model shared by `ui/` and `domain/`; no use case, no mapper | `ui/settings` |
-| 1     | add a use case for real or shared logic; split entity/DTO from the domain model when shapes differ       | `ui/home`     |
+| 1     | add a use case for real or shared logic; split entity/DTO from the domain model when shapes differ       | `ui/feed`     |
 | 2     | value objects and invariants in `domain/` when business rules need guarding                              | none yet      |
 | 3     | Gradle modules, only when build time, ownership or compiler-enforced boundaries justify it               | none yet      |
 
