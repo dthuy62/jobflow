@@ -749,6 +749,22 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     expect(await alertsFor(user)).toEqual([{ userId: user, count: 2 }]);
   });
 
+  it("does not alert for jobs the user skipped, as the feed's newCount leaves them out", async () => {
+    board = [posting("sk-1", { title: "Midwife sk-1" }), posting("sk-2", { title: "Midwife sk-2" })];
+    await scan();
+    await matchDue();
+    const guest = await newGuest();
+    const user = userIdOf(guest);
+    await savePreferences(guest.tokens.accessToken, { roles: ["Midwife"] });
+    await matchAllPending();
+    await createPgDeviceRepository(pool).upsert(user, "phone", "skip-alert-token", 10);
+    const { items } = await feed(guest.tokens.accessToken);
+    expect(items.length).toBeGreaterThan(0);
+    for (const { job } of items) await createPgTrackerRepository(pool).mark(user, job.jobId, "skipped", new Date());
+    expect((await feed(guest.tokens.accessToken, "?markSeen=false")).overview?.newCount).toBe(0);
+    expect((await notify()).filter((alert) => alert.userId === user)).toEqual([]);
+  });
+
   it("a notify run that fails part-way alerts every due user when it is retried", async () => {
     board = [posting("dl-1", { title: "Doula 1" })];
     await scan();

@@ -103,7 +103,8 @@ export function createPgMatchStore(pool: Pick<Pool, "query" | "connect">): Match
            JOIN jobs j ON j.id = m.job_id AND NOT j.closed
            JOIN users u ON u.id = m.user_id AND u.deleted_at IS NULL
            LEFT JOIN feed_state f ON f.user_id = m.user_id
-           WHERE EXISTS (SELECT 1 FROM devices d WHERE d.user_id = m.user_id)
+           LEFT JOIN tracker_entries t ON t.user_id = m.user_id AND t.job_id = m.job_id
+           WHERE t.status IS DISTINCT FROM 'skipped' AND EXISTS (SELECT 1 FROM devices d WHERE d.user_id = m.user_id)
            GROUP BY m.user_id
          )
          SELECT now()::text AS at, due.user_id, due.unseen AS count
