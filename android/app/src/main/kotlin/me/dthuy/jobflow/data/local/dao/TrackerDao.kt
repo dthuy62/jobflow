@@ -49,6 +49,15 @@ interface TrackerDao {
     )
     suspend fun deleteIfUnchanged(ownerUserId: String, jobId: String, sentUpdatedAt: Instant): Int
 
+    /** A PUT's answer, which may be another device's newer mark: stored only if the row is still the one sent. */
+    @Transaction
+    suspend fun acceptFromServer(fromServer: TrackerEntryWithJob, sentUpdatedAt: Instant) {
+        val entry = fromServer.entry
+        if (clearDirty(entry.ownerUserId, entry.jobId, sentUpdatedAt) == 0) return
+        insertJob(fromServer.job)
+        upsert(entry.copy(dirty = false))
+    }
+
     /** Takes the server's list as truth for every row that has nothing waiting to be sent. */
     @Transaction
     suspend fun replaceFromServer(ownerUserId: String, entries: List<TrackerEntryWithJob>) {

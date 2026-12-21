@@ -10,11 +10,13 @@ import me.dthuy.jobflow.data.repository.impl.FeedRepositoryImpl
 import me.dthuy.jobflow.data.repository.impl.HealthRepositoryImpl
 import me.dthuy.jobflow.data.repository.impl.PreferencesRepositoryImpl
 import me.dthuy.jobflow.data.repository.impl.TrackerRepositoryImpl
+import me.dthuy.jobflow.data.sync.WorkManagerTrackerSyncScheduler
 import me.dthuy.jobflow.domain.auth.UserDataStore
 import me.dthuy.jobflow.domain.repository.FeedRepository
 import me.dthuy.jobflow.domain.repository.HealthRepository
 import me.dthuy.jobflow.domain.repository.PreferencesRepository
 import me.dthuy.jobflow.domain.repository.TrackerRepository
+import me.dthuy.jobflow.domain.repository.TrackerSyncScheduler
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -30,6 +32,9 @@ abstract class RepositoryModule {
 
     @Binds
     abstract fun bindTrackerRepository(impl: TrackerRepositoryImpl): TrackerRepository
+
+    @Binds
+    abstract fun bindTrackerSyncScheduler(impl: WorkManagerTrackerSyncScheduler): TrackerSyncScheduler
 
     @Binds
     @IntoSet
