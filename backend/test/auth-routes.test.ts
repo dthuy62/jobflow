@@ -301,6 +301,65 @@ describe("the auth routes, with real PostgreSQL and the app role", () => {
       expect(await devicesOf(guest.account.userId)).toEqual([]);
     });
 
+    describe("tracker marks", () => {
+      const at = (minutes: number) => new Date(Date.UTC(2026, 0, 1, 0, minutes));
+      let jobIds: string[];
+      beforeAll(async () => {
+        const owner = new pg.Pool({ connectionString: database.ownerUrl });
+        const company = (await owner.query("INSERT INTO companies (source, slug, name) VALUES ('test', 'merge-co', 'Merge Co') RETURNING id")).rows[0].id;
+        jobIds = [];
+        for (let i = 0; i < 3; i++) {
+          const { rows } = await owner.query(
+            `INSERT INTO jobs (company_id, external_id, source, title, company, remote_policy, url, description_text)
+             VALUES ($1, $2, 'test', $3, 'Merge Co', 'remote', $4, 'text') RETURNING id`,
+            [company, `m${i}`, `Merge job ${i}`, `https://jobs.example.com/merge/${i}`]
+          );
+          jobIds.push(rows[0].id);
+        }
+        await owner.end();
+      });
+      const marksOf = async (userId: string) =>
+        (await pool.query("select job_id, status, updated_at from tracker_entries where user_id = $1", [userId])).rows.map((r) => [r.job_id, r.status, r.updated_at.getTime()]);
+      const mark = (userId: string, jobId: string, status: "applied" | "interview" | "rejected" | "skipped" | null, minutes: number) =>
+        createPgTrackerRepository(pool).mark(userId, jobId, status, at(minutes));
+
+      it("a guest's marks move to the member at sign-in", async () => {
+        const member = await signIn("member-tracker-move");
+        const guest = await newGuest();
+        await mark(guest.account.userId, jobIds[0]!, "applied", 1);
+        await mark(member.account.userId, jobIds[1]!, "interview", 2);
+        expect((await signIn("member-tracker-move", guest.tokens.refreshToken)).guestMerged).toBe(true);
+        expect(await marksOf(member.account.userId)).toEqual(
+          expect.arrayContaining([[jobIds[0], "applied", at(1).getTime()], [jobIds[1], "interview", at(2).getTime()]])
+        );
+        expect(await marksOf(member.account.userId)).toHaveLength(2);
+      });
+
+      it("for the same job the newer mark wins, a newer guest removal included", async () => {
+        const member = await signIn("member-tracker-newer");
+        const guest = await newGuest();
+        await mark(member.account.userId, jobIds[0]!, "rejected", 1);
+        await mark(guest.account.userId, jobIds[0]!, "applied", 2); // newer guest mark wins
+        await mark(member.account.userId, jobIds[1]!, "interview", 2);
+        await mark(guest.account.userId, jobIds[1]!, null, 3); // newer guest removal wins
+        await mark(member.account.userId, jobIds[2]!, "skipped", 5);
+        await mark(guest.account.userId, jobIds[2]!, "applied", 4); // newer member mark stays
+        await signIn("member-tracker-newer", guest.tokens.refreshToken);
+        const byJob = new Map((await marksOf(member.account.userId)).map(([job, status, time]) => [job, [status, time]]));
+        expect(byJob.get(jobIds[0])).toEqual(["applied", at(2).getTime()]);
+        expect(byJob.get(jobIds[1])).toEqual([null, at(3).getTime()]);
+        expect(byJob.get(jobIds[2])).toEqual(["skipped", at(5).getTime()]);
+      });
+
+      it("the guest's rows are gone after the merge", async () => {
+        const guest = await newGuest();
+        await mark(guest.account.userId, jobIds[0]!, "applied", 1);
+        await mark(guest.account.userId, jobIds[1]!, null, 2);
+        await signIn("member-tracker-gone", guest.tokens.refreshToken);
+        expect(await marksOf(guest.account.userId)).toEqual([]);
+      });
+    });
+
     it("drops the guest's devices and leaves the member's", async () => {
       const member = await signIn("member-phone");
       await seedDevice(member.account.userId, "member-phone");

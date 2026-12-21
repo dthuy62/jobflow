@@ -2,6 +2,7 @@ import type { Pool } from "pg";
 import type { UserId } from "../core/identity.js";
 import type { UserRepository } from "../core/ports.js";
 import { mergeGuestFeed } from "./pg-match-store.js";
+import { mergeGuestTracker } from "./pg-tracker-repository.js";
 import { mergeGuestPreferences } from "./pg-preferences-repository.js";
 import { inTransaction, type Queryable } from "./pg-transaction.js";
 
@@ -22,14 +23,15 @@ export type GuestMergeStep = (client: Queryable, guestId: string, memberId: stri
 
 /**
  * One step per table with user data, run inside the merge's transaction. Add a table here when it
- * ships. Planned rules: tracker entries combine, and for the same job the newer wins; a CV moves
- * only if the member has none, encrypted again with the member's key.
+ * ships. Tracker marks combine, and for the same job the newer wins, a removal included. Planned: a
+ * CV moves only if the member has none, encrypted again with the member's key.
  */
 export const GUEST_MERGE_STEPS: readonly GuestMergeStep[] = [
   // An FCM token belongs to a phone and a user. The member's app registers its own.
   (client, guestId) => client.query("DELETE FROM devices WHERE user_id = $1", [guestId]),
   mergeGuestPreferences,
-  mergeGuestFeed
+  mergeGuestFeed,
+  mergeGuestTracker
 ];
 
 export function createPgUserRepository(pool: Pick<Pool, "query" | "connect">, guestMergeSteps = GUEST_MERGE_STEPS): UserRepository {

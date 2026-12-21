@@ -1,5 +1,6 @@
 import type { Pool } from "pg";
 import type { TrackerRepository, TrackerStatus } from "../core/ports.js";
+import type { GuestMergeStep } from "./pg-user-repository.js";
 import { JOB_SUMMARY_COLUMNS, toSummary, type JobRow } from "./pg-feed-reader.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -55,3 +56,15 @@ export function createPgTrackerRepository(pool: Pick<Pool, "query">): TrackerRep
     }
   };
 }
+
+/** Tombstones move too, so a newer guest removal beats an older member mark. updated_at is copied as stored; strict <, so on a tie the member's row stays. */
+export const mergeGuestTracker: GuestMergeStep = async (client, guestId, memberId) => {
+  await client.query(
+    `INSERT INTO tracker_entries (user_id, job_id, status, updated_at)
+     SELECT $2, job_id, status, updated_at FROM tracker_entries WHERE user_id = $1
+     ON CONFLICT (user_id, job_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at
+     WHERE tracker_entries.updated_at < excluded.updated_at`,
+    [guestId, memberId]
+  );
+  await client.query("DELETE FROM tracker_entries WHERE user_id = $1", [guestId]);
+};
