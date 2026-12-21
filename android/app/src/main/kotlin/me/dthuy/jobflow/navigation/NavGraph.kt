@@ -275,7 +275,8 @@ internal fun MutableList<NavKey>.fillDetailPane(twoPanes: Boolean, firstJob: Str
             removeLastOrNull()
             null
         }
-        else -> opened
+        // Once anything else is on top the opened job is gone: the same job opened again later was chosen.
+        else -> opened?.takeIf { top == JobDetailRoute(it) }
     }
 }
 

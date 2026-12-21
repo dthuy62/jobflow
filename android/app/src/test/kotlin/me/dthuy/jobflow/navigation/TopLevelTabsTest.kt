@@ -83,4 +83,28 @@ class TopLevelTabsTest {
         chosen.fillDetailPane(twoPanes = false, firstJob = "1", opened = "1")
         assertEquals(listOf(FeedRoute, JobDetailRoute("2")), chosen)
     }
+
+    @Test
+    fun `a job opened from Tracker stays on one pane even when the Jobs tab had opened it by itself`() {
+        val stack = mutableListOf<NavKey>(FeedRoute)
+        var opened = stack.fillDetailPane(twoPanes = true, firstJob = "A", opened = null)
+        stack.clear()
+        stack.addAll(topLevelStack(TrackerRoute))
+        opened = stack.fillDetailPane(twoPanes = true, firstJob = "A", opened = opened)
+        opened = stack.fillDetailPane(twoPanes = false, firstJob = "A", opened = opened)
+        stack.add(JobDetailRoute("A"))
+        stack.fillDetailPane(twoPanes = false, firstJob = "A", opened = opened)
+        assertEquals(listOf(FeedRoute, TrackerRoute, JobDetailRoute("A")), stack)
+    }
+
+    @Test
+    fun `a job chosen again after the one that opened by itself left stays on one pane`() {
+        val stack = mutableListOf<NavKey>(FeedRoute)
+        var opened = stack.fillDetailPane(twoPanes = true, firstJob = "A", opened = null)
+        stack.removeLastOrNull()
+        opened = stack.fillDetailPane(twoPanes = false, firstJob = "A", opened = opened)
+        stack.add(JobDetailRoute("A"))
+        stack.fillDetailPane(twoPanes = false, firstJob = "A", opened = opened)
+        assertEquals(listOf(FeedRoute, JobDetailRoute("A")), stack)
+    }
 }
