@@ -27,6 +27,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -111,7 +112,7 @@ private fun MainTabs(openJobs: Int) {
     val backStack = rememberNavBackStack(FeedRoute)
     val directive = jobsPaneDirective()
     var firstJob by rememberSaveable { mutableStateOf<String?>(null) }
-    FillDetailPane(backStack, directive.showsTwoPanes, firstJob)
+    val openJob = rememberDetailPane(backStack, directive.showsTwoPanes, firstJob)
     val selectTab: (TopLevelTab) -> Unit = { tab ->
         backStack.clear()
         backStack.addAll(topLevelStack(tab.route))
@@ -145,7 +146,7 @@ private fun MainTabs(openJobs: Int) {
                 ) {
                     FeedScreen(
                         contentPadding = innerPadding,
-                        onOpenJob = backStack::openJob,
+                        onOpenJob = openJob,
                         onFirstJob = { firstJob = it },
                         onEditPreferences = { backStack.add(EditPreferencesRoute) },
                     )
@@ -157,7 +158,7 @@ private fun MainTabs(openJobs: Int) {
                 entry<TrackerRoute>(
                     metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { JobDetailPlaceholder() }),
                 ) {
-                    TrackerScreen(contentPadding = innerPadding, onOpenJob = backStack::openJob)
+                    TrackerScreen(contentPadding = innerPadding, onOpenJob = openJob)
                 }
                 entry<InputsRoute> { InputsScreen(contentPadding = innerPadding) }
                 entry<SettingsRoute> {
@@ -245,25 +246,32 @@ private fun JobDetailPane(jobId: String, innerPadding: PaddingValues, onBack: ()
     )
 }
 
-/** Beside the list, another job replaces the one shown instead of stacking on it. */
-private fun MutableList<NavKey>.openJob(jobId: String) {
+/**
+ * Beside the list, another job replaces the one shown instead of stacking on it. Answers the auto-open marker of
+ * [fillDetailPane], always null: the user chose this job, even when it is equal to the one that opened by itself.
+ */
+internal fun MutableList<NavKey>.openJob(jobId: String): String? {
     if (lastOrNull() is JobDetailRoute) removeLastOrNull()
     add(JobDetailRoute(jobId))
+    return null
 }
 
 /**
  * With two panes the feed's first job opens by itself whenever the list has nothing beside it, so half the window is
  * never empty. When the window drops to one pane, that job leaves again: a job nobody chose must not cover the list.
+ * Answers how a list opens a job.
  */
 @Composable
-private fun FillDetailPane(backStack: MutableList<NavKey>, twoPanes: Boolean, firstJob: String?) {
+private fun rememberDetailPane(backStack: MutableList<NavKey>, twoPanes: Boolean, firstJob: String?): (String) -> Unit {
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(twoPanes, firstJob, backStack.lastOrNull()) {
         opened = backStack.fillDetailPane(twoPanes, firstJob, opened)
     }
+    // Opening a job is the user's choice: it clears the marker even when the route equals the auto-opened one.
+    return remember(backStack) { { jobId: String -> opened = backStack.openJob(jobId) } }
 }
 
-/** One step of [FillDetailPane]: [opened] is the job it opened by itself; the answer is that job after this step. */
+/** One step of [rememberDetailPane]: [opened] is the job it opened by itself; the answer is that job afterwards. */
 internal fun MutableList<NavKey>.fillDetailPane(twoPanes: Boolean, firstJob: String?, opened: String?): String? {
     val top = lastOrNull()
     return when {

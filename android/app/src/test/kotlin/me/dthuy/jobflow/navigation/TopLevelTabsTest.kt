@@ -107,4 +107,15 @@ class TopLevelTabsTest {
         stack.fillDetailPane(twoPanes = false, firstJob = "A", opened = opened)
         assertEquals(listOf(FeedRoute, JobDetailRoute("A")), stack)
     }
+
+    @Test
+    fun `the job that opened by itself, then tapped in the list, stays on one pane`() {
+        val stack = mutableListOf<NavKey>(FeedRoute)
+        var opened = stack.fillDetailPane(twoPanes = true, firstJob = "A", opened = null)
+        // An equal route replaces the top, so only openJob can tell the pane the user chose it.
+        opened = stack.openJob("A")
+        opened = stack.fillDetailPane(twoPanes = true, firstJob = "A", opened = opened)
+        stack.fillDetailPane(twoPanes = false, firstJob = "A", opened = opened)
+        assertEquals(listOf(FeedRoute, JobDetailRoute("A")), stack)
+    }
 }
