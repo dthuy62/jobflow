@@ -256,7 +256,7 @@ runs only for the user signed in now.
 
 - `tracker_entries` is cleared with the rest of the database by the existing
   `UserDataStore` clean-up whenever the data owner changes (sign-out, an expired
-  session, a guest signing in, another user). Sign-out also cancels `tracker-sync`.
+  session, a guest signing in, another user). Sign-out does not cancel `tracker-sync`: Room is cleared, so a later run finds no rows.
 - The one thing only Room holds is a mark not yet sent, normally for the seconds
   between the tap and the worker's run. If the owner changes in that window
   (offline, then sign-out or sign-in), the mark is lost. Accepted (owner's view,
