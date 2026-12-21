@@ -16,7 +16,9 @@ import me.dthuy.jobflow.core.common.UiError
 import me.dthuy.jobflow.core.common.fold
 import me.dthuy.jobflow.core.common.getOrNull
 import me.dthuy.jobflow.domain.model.Job
+import me.dthuy.jobflow.domain.model.TrackerStatus
 import me.dthuy.jobflow.domain.repository.FeedRepository
+import me.dthuy.jobflow.domain.repository.TrackerRepository
 import me.dthuy.jobflow.ui.components.toUiError
 
 /** The posting's text: it comes from the server after the rest is on screen. */
@@ -29,22 +31,29 @@ sealed interface JobDescription {
     data class Failed(val error: UiError) : JobDescription
 }
 
-/** [job] is null only until the cache or the server answers; [reasons] are the feed's, empty for a job not in it. */
+/**
+ * [job] is null only until the cache or the server answers; [reasons] are the feed's, empty for a job not in it.
+ * [status] is the user's mark, [markError] a mark that could not be saved.
+ */
 @Immutable
 data class JobDetailUiState(
     val job: Job? = null,
     val reasons: List<String> = emptyList(),
     val description: JobDescription = JobDescription.Loading,
+    val status: TrackerStatus? = null,
+    val statusSheetOpen: Boolean = false,
+    val markError: UiError? = null,
 )
 
 /**
- * MVVM-lite: one state, one action (retry). It shows at once what the cached feed holds for the job, then the
- * server's copy with the description. A job that is not in the cached feed shows no match reasons.
+ * MVVM-lite: one state, a few actions (retry, marking the job). It shows at once what the cached feed holds for
+ * the job, then the server's copy with the description. A job that is not in the cached feed shows no match reasons.
  */
 @HiltViewModel(assistedFactory = JobDetailViewModel.Factory::class)
 class JobDetailViewModel @AssistedInject constructor(
     @Assisted private val jobId: String,
     private val repository: FeedRepository,
+    private val tracker: TrackerRepository,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(JobDetailUiState())
     val uiState: StateFlow<JobDetailUiState> = _uiState.asStateFlow()
@@ -62,7 +71,28 @@ class JobDetailViewModel @AssistedInject constructor(
                 }
             }
         }
+        viewModelScope.launch {
+            tracker.observeStatus(jobId).collect { status -> _uiState.update { it.copy(status = status) } }
+        }
         load()
+    }
+
+    fun onOpenStatus() = _uiState.update { it.copy(statusSheetOpen = true) }
+
+    fun onDismissStatus() = _uiState.update { it.copy(statusSheetOpen = false) }
+
+    fun onErrorShown() = _uiState.update { it.copy(markError = null) }
+
+    /** Null removes the mark. The shown status follows Room, so a failed save leaves the old one in place. */
+    fun onMark(status: TrackerStatus?) {
+        val job = _uiState.value.job ?: return
+        _uiState.update { it.copy(statusSheetOpen = false) }
+        viewModelScope.launch {
+            tracker.mark(job, status).fold(
+                onLeft = { error -> _uiState.update { it.copy(markError = error.toUiError()) } },
+                onRight = {},
+            )
+        }
     }
 
     fun onRetry() {

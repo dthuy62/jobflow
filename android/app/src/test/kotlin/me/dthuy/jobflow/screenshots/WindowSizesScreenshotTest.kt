@@ -165,6 +165,10 @@ class WindowSizesScreenshotTest {
                                     onBack = if (beside) null else ({}),
                                     onOpenPosting = {},
                                     onRetry = {},
+                                    onOpenStatus = {},
+                                    onDismissStatus = {},
+                                    onMark = {},
+                                    onErrorShown = {},
                                 )
                             }
                         },

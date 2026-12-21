@@ -17,6 +17,10 @@ class FakeTrackerRepository(vararg marks: TrackedJob) : TrackerRepository {
     val marks = MutableStateFlow(marks.toList())
     var error: DataSourceError? = null
 
+    /** Every [mark] call; [markResult] is what the next ones answer. */
+    val marked = mutableListOf<Pair<Job, TrackerStatus?>>()
+    var markResult: Either<DataSourceError, Unit> = Unit.right()
+
     override fun observeTracked(
         status: TrackerStatus?,
         sort: TrackerSort,
@@ -29,5 +33,8 @@ class FakeTrackerRepository(vararg marks: TrackedJob) : TrackerRepository {
     override fun observeStatus(jobId: String): Flow<TrackerStatus?> =
         marks.map { all -> all.firstOrNull { it.job.jobId == jobId }?.status }
 
-    override suspend fun mark(job: Job, status: TrackerStatus?): Either<DataSourceError, Unit> = Unit.right()
+    override suspend fun mark(job: Job, status: TrackerStatus?): Either<DataSourceError, Unit> {
+        marked += job to status
+        return markResult
+    }
 }

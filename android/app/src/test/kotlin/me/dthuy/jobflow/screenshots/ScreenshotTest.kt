@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -16,6 +17,10 @@ import me.dthuy.jobflow.ui.auth.AuthKind
 import me.dthuy.jobflow.ui.auth.AuthState
 import me.dthuy.jobflow.ui.auth.toUiError
 import me.dthuy.jobflow.ui.catalog.CatalogScreen
+import me.dthuy.jobflow.ui.components.JobFlowSheetSurface
+import me.dthuy.jobflow.ui.jobdetail.JobDetailContent
+import me.dthuy.jobflow.ui.jobdetail.StatusOptions
+import me.dthuy.jobflow.ui.jobdetail.sampleJobDetail
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import me.dthuy.jobflow.ui.tracker.TrackerContent
 import me.dthuy.jobflow.ui.tracker.TrackerUiState
@@ -69,6 +74,29 @@ class ScreenshotTest {
             },
             {},
         )
+    }
+
+    @Test
+    fun job_detail_marked() = snap("job_detail_marked") {
+        JobDetailContent(
+            sampleJobDetail.copy(status = TrackerStatus.APPLIED),
+            PaddingValues(),
+            onBack = {},
+            onOpenPosting = {},
+            onRetry = {},
+            onOpenStatus = {},
+            onDismissStatus = {},
+            onMark = {},
+            onErrorShown = {},
+        )
+    }
+
+    // A Robolectric screenshot does not draw the sheet's dialog, so this draws its card as the sheet does.
+    @Test
+    fun job_detail_status_sheet() = snap("job_detail_status_sheet") {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim), Alignment.BottomCenter) {
+            JobFlowSheetSurface(title = "Status") { StatusOptions(TrackerStatus.APPLIED) {} }
+        }
     }
 
     @Test
