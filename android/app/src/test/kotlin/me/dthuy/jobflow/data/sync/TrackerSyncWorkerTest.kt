@@ -279,6 +279,18 @@ class TrackerSyncWorkerTest {
         assertTrue(live(workManager).any { it.id == first })
     }
 
+    @Test
+    fun `cancel stops every queued sync`() = runTest {
+        WorkManagerTestInitHelper.initializeTestWorkManager(context())
+        val workManager = WorkManager.getInstance(context())
+        TrackerSyncWorker.enqueue(workManager)
+        TrackerSyncWorker.enqueue(workManager)
+
+        WorkManagerTrackerSyncScheduler(context()) { _, message -> reports += message }.cancel()
+
+        assertEquals(emptyList<Any>(), live(workManager))
+    }
+
     private fun live(workManager: WorkManager) =
         workManager.getWorkInfosForUniqueWork(TrackerSyncWorker.UNIQUE_WORK_NAME).get().filterNot {
             it.state.isFinished

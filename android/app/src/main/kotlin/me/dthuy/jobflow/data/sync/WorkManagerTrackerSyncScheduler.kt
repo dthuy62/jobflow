@@ -2,6 +2,7 @@ package me.dthuy.jobflow.data.sync
 
 import android.content.Context
 import androidx.work.WorkManager
+import androidx.work.await
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import me.dthuy.jobflow.core.common.Either
@@ -19,5 +20,9 @@ class WorkManagerTrackerSyncScheduler @Inject constructor(
         Either.catch(onError = { it }) { TrackerSyncWorker.enqueue(WorkManager.getInstance(context)) }
             .leftOrNull()
             ?.let { errorReporter.report(it, "Could not schedule the tracker sync") }
+    }
+
+    override suspend fun cancel() {
+        WorkManager.getInstance(context).cancelUniqueWork(TrackerSyncWorker.UNIQUE_WORK_NAME).await()
     }
 }

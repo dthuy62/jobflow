@@ -41,7 +41,8 @@ import timber.log.Timber
 /**
  * Sends the signed-in user's tracker marks that Room holds as dirty, then reads the server's whole list back. Each sent
  * row is settled only if it is still the one sent, so a tap made during the send stays dirty for the next run. Carries
- * no user id or token: it reads the session when it runs and sends only that user's rows.
+ * no user id or token: it reads the session when it runs and sends only that user's rows. Sign-out cancels
+ * `tracker-sync`, then clears Room (`DatabaseUserData`), so a run cannot write the old user's rows back.
  *
  * shortcut: a mark not yet sent is lost when the data owner changes (sign-out, sign-in, expired session), because
  * `DatabaseUserData` clears Room and this worker sends only the current user's rows. Accepted 2026-12-21: local data

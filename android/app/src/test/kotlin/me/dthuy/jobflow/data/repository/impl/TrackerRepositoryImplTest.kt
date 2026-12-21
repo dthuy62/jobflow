@@ -92,6 +92,8 @@ class TrackerRepositoryImplTest {
         override suspend fun schedule() {
             calls++
         }
+
+        override suspend fun cancel() = error("not used")
     }
 
     private class FakeTrackerDao : TrackerDao {
