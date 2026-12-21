@@ -14,8 +14,11 @@ const PageQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(MAX_LIMIT).default(DEFAULT_LIMIT)
 });
 
-/** The cursor is the last row's sort key as hex JSON, like the feed's. */
-const CursorSchema = z.tuple([z.string().regex(/^-?\d{1,19}$/), z.uuid()]);
+/**
+ * The cursor is the last row's sort key as hex JSON, like the feed's.
+ * Micros have at most 17 digits: every such value casts to a timestamptz (about 1200 BC to 5138 AD) and the contract's years 0000-9999 fit; more digits can overflow in PostgreSQL.
+ */
+const CursorSchema = z.tuple([z.string().regex(/^-?\d{1,17}$/), z.uuid()]);
 
 const encodeCursor = ({ updatedAtMicros, jobId }: TrackerCursor): string => Buffer.from(JSON.stringify([updatedAtMicros, jobId])).toString("hex");
 

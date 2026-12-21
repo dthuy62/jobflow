@@ -231,7 +231,7 @@ describe("tracker routes, with real PostgreSQL and the app role", () => {
     expect(second.items[0]?.job.jobId).not.toBe(first.items[0]?.job.jobId);
   });
 
-  it.each(["zz", "00", Buffer.from('["x","y"]').toString("hex")])("GET /tracker answers 400 for the bad cursor %s", async (cursor) => {
+  it.each(["zz", "00", Buffer.from('["x","y"]').toString("hex"), Buffer.from(JSON.stringify(["9999999999999999999", "00000000-0000-4000-8000-000000000000"])).toString("hex"), Buffer.from(JSON.stringify(["-999999999999999999", "00000000-0000-4000-8000-000000000000"])).toString("hex"), Buffer.from(JSON.stringify(["9223372036854775807", "00000000-0000-4000-8000-000000000000"])).toString("hex")])("GET /tracker answers 400 for the bad cursor %s", async (cursor) => {
     const response = await list(await newToken(), `?cursor=${cursor}`);
     expect(response.statusCode).toBe(400);
     expect(response.json()).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
