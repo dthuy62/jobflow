@@ -85,6 +85,19 @@ Preferences are one `jsonb` document per user in `preferences`, behind the
 storage failure gets 503. A guest merge moves the guest's row: the member's preferences keep, and
 each field of the member's that is an empty list or null takes the guest's value.
 
+### Tracker
+
+| Route | Auth | Does |
+| --- | --- | --- |
+| `PUT /jobs/{jobId}/tracker` | Bearer | Marks a job `applied`, `interview`, `rejected` or `skipped` with the user's `updatedAt`; the newest change wins. Returns the stored entry (200), or 204 when a newer removal won; 404 if the job does not exist |
+| `DELETE /jobs/{jobId}/tracker?updatedAt=` | Bearer | Removes the mark if `updatedAt` is newer than the stored one; 204 either way, 404 if the job does not exist |
+| `GET /tracker` | Bearer | The caller's marked jobs with their status, keyset paging |
+
+Marks are rows in `tracker_entries` (one per user and job; a removal keeps the row with a null
+status so an older change from another device cannot bring the mark back). The feed leaves out
+`skipped` jobs and fills `trackerStatus`. A guest merge moves the guest's marks, the newer
+`updatedAt` winning per job.
+
 ### Feed
 
 | Route | Auth | Does |
