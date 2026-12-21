@@ -28,7 +28,18 @@ function requestInit(operation: Operation, prefer?: string, authorized = true): 
   return { method: operation.method, headers };
 }
 
-const url = (operation: Operation) => `${baseUrl}${operation.path.replace(/\{\w+\}/g, "id_01")}`;
+// The mock refuses a request without its required query values, so send a synthetic one.
+const syntheticQuery = (operation: Operation) =>
+  new URLSearchParams(
+    (operation.query ?? [])
+      .filter((param) => param.required)
+      .map((param) => [param.name, param.schema.format === "date-time" ? "2026-01-01T00:00:00Z" : "id_01"])
+  ).toString();
+
+const url = (operation: Operation) => {
+  const query = syntheticQuery(operation);
+  return `${baseUrl}${operation.path.replace(/\{\w+\}/g, "id_01")}${query ? `?${query}` : ""}`;
+};
 
 async function waitForMock(): Promise<void> {
   const deadline = Date.now() + READY_TIMEOUT_MS;
