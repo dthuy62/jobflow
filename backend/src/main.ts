@@ -1,6 +1,7 @@
 import { createJwtAccessTokens } from "./adapters/jwt-access-tokens.js";
 import { createPgBossQueue } from "./adapters/pg-boss-queue.js";
 import { createFirebaseIdentityVerifier } from "./adapters/oidc-auth-verifier.js";
+import { createPgTrackerRepository } from "./adapters/pg-tracker-repository.js";
 import { createPgDeviceRepository } from "./adapters/pg-device-repository.js";
 import { createPgFeedReader } from "./adapters/pg-feed-reader.js";
 import { createPgPreferencesRepository } from "./adapters/pg-preferences-repository.js";
@@ -29,6 +30,7 @@ async function main(): Promise<void> {
     preferences: createPgPreferencesRepository(pool),
     feed: createPgFeedReader(pool),
     devices: createPgDeviceRepository(pool),
+    tracker: createPgTrackerRepository(pool),
     matchSoon: (userId, version) => queue.enqueue(matchUserJob, { userId, version }, { idempotencyKey: matchSoonKey(userId, new Date()) }),
     // Used only in development, for the test push routes. Late-bound, like matchSoon: the queue needs the server's log.
     jobs: {

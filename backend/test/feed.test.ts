@@ -2,6 +2,7 @@ import { FeedPageDtoSchema, GuestResponseDtoSchema, JobDtoSchema, SsoResponseDto
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { matchUserAndTell, notifyNewMatches } from "../src/core/push.js";
+import { createPgTrackerRepository } from "../src/adapters/pg-tracker-repository.js";
 import { createPgDeviceRepository } from "../src/adapters/pg-device-repository.js";
 import { createPgFeedReader } from "../src/adapters/pg-feed-reader.js";
 import { createPgJobIndex } from "../src/adapters/pg-job-index.js";
@@ -107,7 +108,7 @@ describe("the feed, with real PostgreSQL and the app role", () => {
       auth: createRealAuth(pool),
       preferences: createPgPreferencesRepository(pool),
       feed: createPgFeedReader(pool),
-      devices: createPgDeviceRepository(pool),
+      devices: createPgDeviceRepository(pool), tracker: createPgTrackerRepository(pool),
       matchSoon: async () => undefined
     });
     await index.addCompanies([{ source: "greenhouse", slug: "example", name: "Example Hospital" }]);

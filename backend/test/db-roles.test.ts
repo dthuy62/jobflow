@@ -1,3 +1,4 @@
+import { createPgTrackerRepository } from "../src/adapters/pg-tracker-repository.js";
 import { createPgDeviceRepository } from "../src/adapters/pg-device-repository.js";
 import { createPgFeedReader } from "../src/adapters/pg-feed-reader.js";
 import { createPgPreferencesRepository } from "../src/adapters/pg-preferences-repository.js";
@@ -68,7 +69,7 @@ describe("database roles", () => {
 
   it("health answers ok against the real database with the app role", async () => {
     const pool = createPool(database.appUrl, () => undefined);
-    const server = await createServer({ config: testConfig, pool, auth: createStubAuth(), preferences: createPgPreferencesRepository(pool), feed: createPgFeedReader(pool), devices: createPgDeviceRepository(pool), matchSoon: async () => undefined });
+    const server = await createServer({ config: testConfig, pool, auth: createStubAuth(), preferences: createPgPreferencesRepository(pool), feed: createPgFeedReader(pool), devices: createPgDeviceRepository(pool), tracker: createPgTrackerRepository(pool), matchSoon: async () => undefined });
     const response = await server.inject({ url: "/api/v1/health" });
     expect(response.json()).toEqual({ status: "ok", checks: { database: "ok" } });
     await server.close();
