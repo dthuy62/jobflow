@@ -77,11 +77,11 @@ class JobDetailViewModelTest {
     }
 
     @Test
-    fun `the reasons stay when the job leaves the cached feed`() = runTest {
+    fun `the reasons go when the job leaves the cached feed`() = runTest {
         val feed = FakeFeedRepository(cached = cached)
         val vm = JobDetailViewModel("1", feed, FakeTrackerRepository())
         feed.cache.value = cached.copy(items = emptyList()).right()
-        assertEquals(listOf("Matches your role"), vm.uiState.value.reasons)
+        assertEquals(emptyList<String>(), vm.uiState.value.reasons)
         assertEquals("Cached title", vm.uiState.value.job?.title)
     }
 
@@ -125,11 +125,16 @@ class JobDetailViewModelTest {
     @Test
     fun `skipping the job keeps why it matches on the open detail`() = runTest {
         val feed = FakeFeedRepository(cached = cached)
-        val vm = JobDetailViewModel("1", feed, FakeTrackerRepository())
+        val tracker = FakeTrackerRepository()
+        val vm = JobDetailViewModel("1", feed, tracker)
         vm.onMark(TrackerStatus.SKIPPED)
-        // The feed leaves out skipped jobs.
+        // The feed leaves out skipped jobs, and may say so before the status arrives.
         feed.cache.value = cached.copy(items = emptyList()).right()
+        tracker.marks.value = listOf(TrackedJob(aJob("Cached title"), TrackerStatus.SKIPPED, Instant.EPOCH))
         assertEquals(listOf("Matches your role"), vm.uiState.value.reasons)
+        // Unskipped while still out of the feed: nothing says it matches any more.
+        tracker.marks.value = emptyList()
+        assertEquals(emptyList<String>(), vm.uiState.value.reasons)
     }
 
     @Test

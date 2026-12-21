@@ -58,24 +58,36 @@ class JobDetailViewModel @AssistedInject constructor(
     private val _uiState = MutableStateFlow(JobDetailUiState())
     val uiState: StateFlow<JobDetailUiState> = _uiState.asStateFlow()
 
+    // The feed's last reasons for this job, and whether the cached feed still holds it.
+    private var feedReasons = emptyList<String>()
+    private var inFeed = false
+
     init {
         viewModelScope.launch {
             repository.observeFeed().collect { cached ->
-                // A failed read keeps what is shown; a job that left the feed (skipped) keeps its reasons.
+                // A failed read keeps what is shown.
                 val page = cached.getOrNull() ?: return@collect
                 val item = page.items.firstOrNull { it.job.jobId == jobId }
+                inFeed = item != null
+                if (item != null) feedReasons = item.reasons
                 // The server's copy is newer than the cache: once it is here, the cache only gives the reasons.
                 _uiState.update {
                     val job = if (it.description is JobDescription.Ready) it.job else item?.job ?: it.job
-                    it.copy(job = job, reasons = item?.reasons ?: it.reasons)
+                    it.copy(job = job, reasons = reasonsFor(it.status))
                 }
             }
         }
         viewModelScope.launch {
-            tracker.observeStatus(jobId).collect { status -> _uiState.update { it.copy(status = status) } }
+            tracker.observeStatus(jobId).collect { status ->
+                _uiState.update { it.copy(status = status, reasons = reasonsFor(status)) }
+            }
         }
         load()
     }
+
+    /** The feed leaves out a skipped job, so its detail keeps why it matched; a job gone for other reasons does not. */
+    private fun reasonsFor(status: TrackerStatus?) =
+        if (inFeed || status == TrackerStatus.SKIPPED) feedReasons else emptyList()
 
     fun onOpenStatus() = _uiState.update { it.copy(statusSheetOpen = true) }
 
