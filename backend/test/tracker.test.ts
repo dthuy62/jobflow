@@ -220,6 +220,17 @@ describe("tracker routes, with real PostgreSQL and the app role", () => {
     expect(second.nextCursor).toBeNull();
   });
 
+  it("GET /tracker continues after the cursor of a mark dated before 1653", async () => {
+    const token = await newToken();
+    for (const jobId of jobIds.slice(0, 2)) await put(token, jobId, { status: "applied", updatedAt: "1600-01-01T00:00:00Z" });
+    const first = TrackerPageDtoSchema.parse((await list(token, "?limit=1")).json());
+    const response = await list(token, `?limit=1&cursor=${first.nextCursor}`);
+    expect(response.statusCode).toBe(200);
+    const second = TrackerPageDtoSchema.parse(response.json());
+    expect(second.items).toHaveLength(1);
+    expect(second.items[0]?.job.jobId).not.toBe(first.items[0]?.job.jobId);
+  });
+
   it.each(["zz", "00", Buffer.from('["x","y"]').toString("hex")])("GET /tracker answers 400 for the bad cursor %s", async (cursor) => {
     const response = await list(await newToken(), `?cursor=${cursor}`);
     expect(response.statusCode).toBe(400);

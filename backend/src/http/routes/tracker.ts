@@ -15,7 +15,7 @@ const PageQuerySchema = z.object({
 });
 
 /** The cursor is the last row's sort key as hex JSON, like the feed's. */
-const CursorSchema = z.tuple([z.string().regex(/^-?\d{1,16}$/), z.uuid()]);
+const CursorSchema = z.tuple([z.string().regex(/^-?\d{1,19}$/), z.uuid()]);
 
 const encodeCursor = ({ updatedAtMicros, jobId }: TrackerCursor): string => Buffer.from(JSON.stringify([updatedAtMicros, jobId])).toString("hex");
 
