@@ -2,6 +2,7 @@ import { Writable } from "node:stream";
 import type { FastifyInstance, RouteOptions } from "fastify";
 import type { Pool } from "pg";
 import { createJwtAccessTokens } from "../../src/adapters/jwt-access-tokens.js";
+import { createPgTrackerRepository } from "../../src/adapters/pg-tracker-repository.js";
 import { createPgDeviceRepository } from "../../src/adapters/pg-device-repository.js";
 import { createPgFeedReader } from "../../src/adapters/pg-feed-reader.js";
 import { createPgPreferencesRepository } from "../../src/adapters/pg-preferences-repository.js";
@@ -105,6 +106,7 @@ export async function createTestServer(overrides: Partial<ServerDeps> = {}): Pro
     preferences: createPgPreferencesRepository(healthyPool),
     feed: createPgFeedReader(healthyPool),
     devices: createPgDeviceRepository(healthyPool as never),
+    tracker: createPgTrackerRepository(healthyPool as never),
     matchSoon: async () => undefined,
     logStream,
     observeRoute: (route) => routes.push(route),

@@ -202,6 +202,7 @@ export interface FeedRow {
   readonly score: number;
   readonly reasons: readonly MatchReason[];
   readonly matchedAt: Date;
+  readonly trackerStatus: TrackerStatus | null;
   readonly cursor: FeedCursor;
 }
 
@@ -220,6 +221,29 @@ export interface FeedReader {
   status(userId: UserId, open: boolean, markSeen: boolean): Promise<{ readonly matching: boolean; readonly overview: FeedOverview | null }>;
   /** A job in the contract's JobDto shape, open or closed, or undefined. Jobs are public postings, not user data. */
   job(jobId: string): Promise<Readonly<Record<string, unknown>> | undefined>;
+}
+
+export type TrackerStatus = "applied" | "interview" | "rejected" | "skipped";
+
+export interface TrackerRow {
+  /** The job in the contract's JobSummaryDto shape; the HTTP layer validates it. */
+  readonly job: Readonly<Record<string, unknown>>;
+  readonly status: TrackerStatus;
+  readonly updatedAt: Date;
+}
+
+/** Microseconds as text: a Date holds only milliseconds, and a cursor must match the stored value exactly. */
+export interface TrackerCursor {
+  readonly updatedAtMicros: string;
+  readonly jobId: string;
+}
+
+/** Reads and writes one user's job marks. Every query is scoped to the user id it is given. */
+export interface TrackerRepository {
+  /** Stores the mark if newer. Returns the stored row, null if it is a removal, undefined if the job does not exist. */
+  mark(userId: UserId, jobId: string, status: TrackerStatus | null, updatedAt: Date): Promise<TrackerRow | null | undefined>;
+  /** Marked jobs, newest change first, after `after`; removals left out. */
+  page(userId: UserId, after: TrackerCursor | null, limit: number): Promise<(TrackerRow & { cursor: TrackerCursor })[]>;
 }
 
 /** Sends one push to one device. Throws on a failure worth retrying (rate limit, server error, network). */

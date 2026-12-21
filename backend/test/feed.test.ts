@@ -2,6 +2,7 @@ import { FeedPageDtoSchema, GuestResponseDtoSchema, JobDtoSchema, SsoResponseDto
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { matchUserAndTell, notifyNewMatches } from "../src/core/push.js";
+import { createPgTrackerRepository } from "../src/adapters/pg-tracker-repository.js";
 import { createPgDeviceRepository } from "../src/adapters/pg-device-repository.js";
 import { createPgFeedReader } from "../src/adapters/pg-feed-reader.js";
 import { createPgJobIndex } from "../src/adapters/pg-job-index.js";
@@ -107,7 +108,7 @@ describe("the feed, with real PostgreSQL and the app role", () => {
       auth: createRealAuth(pool),
       preferences: createPgPreferencesRepository(pool),
       feed: createPgFeedReader(pool),
-      devices: createPgDeviceRepository(pool),
+      devices: createPgDeviceRepository(pool), tracker: createPgTrackerRepository(pool),
       matchSoon: async () => undefined
     });
     await index.addCompanies([{ source: "greenhouse", slug: "example", name: "Example Hospital" }]);
@@ -305,6 +306,51 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     const response = await server.inject({ url: `/api/v1/jobs/${closing?.job.jobId}`, headers: bearer(guest.tokens.accessToken) });
     expect(response.statusCode).toBe(200);
     expect(JobDtoSchema.parse(response.json())).toMatchObject({ title: "Staff Nurse 4", closed: true, source: "greenhouse", externalId: "4" });
+  });
+
+  describe("with the user's tracker marks", () => {
+    const tracker = () => createPgTrackerRepository(pool);
+    const setup = async () => {
+      const guest = await newGuest();
+      const token = guest.tokens.accessToken;
+      await savePreferences(token, { roles: ["Staff Nurse"] });
+      await matchAllPending();
+      return { guest, token, items: (await feed(token)).items };
+    };
+
+    it("a skipped job is not in the feed, and the next job takes its page slot", async () => {
+      const { guest, token, items } = await setup();
+      expect(items.length).toBeGreaterThanOrEqual(2);
+      await tracker().mark(userIdOf(guest), items[0]?.job.jobId as string, "skipped", new Date());
+      const ids = items.slice(1).map(({ job }) => job.jobId);
+      expect((await feed(token)).items.map(({ job }) => job.jobId)).toEqual(ids);
+      const first = await feed(token, "?limit=1");
+      expect(first.items.map(({ job }) => job.jobId)).toEqual(ids.slice(0, 1));
+    });
+
+    it("a marked job carries trackerStatus, and an unmarked one null", async () => {
+      const { guest, token, items } = await setup();
+      await tracker().mark(userIdOf(guest), items[0]?.job.jobId as string, "applied", new Date());
+      const after = (await feed(token)).items;
+      expect(after.map(({ trackerStatus }) => trackerStatus)).toEqual(["applied", ...items.slice(1).map(() => null)]);
+    });
+
+    it("totalCount and newCount leave skipped jobs out", async () => {
+      const { guest, token, items } = await setup();
+      await tracker().mark(userIdOf(guest), items[0]?.job.jobId as string, "skipped", new Date());
+      const overview = (await feed(token, "?markSeen=false")).overview;
+      expect(overview).toMatchObject({ totalCount: items.length - 1, newCount: items.length - 1 });
+    });
+
+    it("a removed mark leaves trackerStatus null and the job in the feed", async () => {
+      const { guest, token, items } = await setup();
+      const jobId = items[0]?.job.jobId as string;
+      await tracker().mark(userIdOf(guest), jobId, "skipped", new Date(1000));
+      await tracker().mark(userIdOf(guest), jobId, null, new Date(2000));
+      const after = (await feed(token)).items;
+      expect(after.map(({ job }) => job.jobId)).toEqual(items.map(({ job }) => job.jobId));
+      expect(after[0]?.trackerStatus).toBeNull();
+    });
   });
 
   it("answers 404 for an unknown job and 400 for an id the contract refuses", async () => {
@@ -701,6 +747,22 @@ describe("the feed, with real PostgreSQL and the app role", () => {
     await scan();
     await matchDue();
     expect(await alertsFor(user)).toEqual([{ userId: user, count: 2 }]);
+  });
+
+  it("does not alert for jobs the user skipped, as the feed's newCount leaves them out", async () => {
+    board = [posting("sk-1", { title: "Midwife sk-1" }), posting("sk-2", { title: "Midwife sk-2" })];
+    await scan();
+    await matchDue();
+    const guest = await newGuest();
+    const user = userIdOf(guest);
+    await savePreferences(guest.tokens.accessToken, { roles: ["Midwife"] });
+    await matchAllPending();
+    await createPgDeviceRepository(pool).upsert(user, "phone", "skip-alert-token", 10);
+    const { items } = await feed(guest.tokens.accessToken);
+    expect(items.length).toBeGreaterThan(0);
+    for (const { job } of items) await createPgTrackerRepository(pool).mark(user, job.jobId, "skipped", new Date());
+    expect((await feed(guest.tokens.accessToken, "?markSeen=false")).overview?.newCount).toBe(0);
+    expect((await notify()).filter((alert) => alert.userId === user)).toEqual([]);
   });
 
   it("a notify run that fails part-way alerts every due user when it is retried", async () => {

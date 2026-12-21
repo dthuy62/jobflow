@@ -2479,7 +2479,7 @@
     "/api/v1/jobs/{jobId}/tracker": {
       "put": {
         "operationId": "putTracker",
-        "summary": "Mark a job. The app never applies for the user.",
+        "summary": "Mark a job. The app never applies for the user. `updatedAt` is when the user made the change: the newest change by the user wins, so an older one than the stored mark or removal changes nothing.",
         "x-phase": 2,
         "security": [
           {
@@ -2507,7 +2507,8 @@
               "examples": {
                 "requests.tracker-update": {
                   "value": {
-                    "status": "applied"
+                    "status": "applied",
+                    "updatedAt": "2026-12-21T08:00:00.000Z"
                   }
                 }
               }
@@ -2548,6 +2549,9 @@
                 }
               }
             }
+          },
+          "204": {
+            "description": "The stored mark is a newer removal."
           },
           "400": {
             "description": "The request is not valid.",
@@ -2689,7 +2693,7 @@
       },
       "delete": {
         "operationId": "deleteTracker",
-        "summary": "Remove the mark from a job.",
+        "summary": "Remove the mark from a job. `updatedAt` is when the user removed it: a newer mark by the user is kept.",
         "x-phase": 2,
         "security": [
           {
@@ -2704,6 +2708,17 @@
             "schema": {
               "type": "string",
               "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$"
+            }
+          },
+          {
+            "name": "updatedAt",
+            "in": "query",
+            "required": true,
+            "description": "When the user removed the mark.",
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
             }
           }
         ],
@@ -6146,10 +6161,16 @@
         "properties": {
           "status": {
             "$ref": "#/components/schemas/TrackerStatus"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           }
         },
         "required": [
-          "status"
+          "status",
+          "updatedAt"
         ],
         "additionalProperties": false
       }

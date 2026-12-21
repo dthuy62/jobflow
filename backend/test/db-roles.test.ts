@@ -1,3 +1,4 @@
+import { createPgTrackerRepository } from "../src/adapters/pg-tracker-repository.js";
 import { createPgDeviceRepository } from "../src/adapters/pg-device-repository.js";
 import { createPgFeedReader } from "../src/adapters/pg-feed-reader.js";
 import { createPgPreferencesRepository } from "../src/adapters/pg-preferences-repository.js";
@@ -39,7 +40,7 @@ describe("database roles", () => {
     await owner.connect();
     const { rows } = await owner.query("select name from pgmigrations");
     await owner.end();
-    expect(rows.map((row: { name: string }) => row.name)).toEqual(["0001_users", "0002_auth", "0003_drop_linked_at", "0004_sessions", "0005_preferences", "0006_feed", "0007_push"]);
+    expect(rows.map((row: { name: string }) => row.name)).toEqual(["0001_users", "0002_auth", "0003_drop_linked_at", "0004_sessions", "0005_preferences", "0006_feed", "0007_push", "0008_tracker_entries"]);
   });
 
   it("the app role can read and write users", async () => {
@@ -68,7 +69,7 @@ describe("database roles", () => {
 
   it("health answers ok against the real database with the app role", async () => {
     const pool = createPool(database.appUrl, () => undefined);
-    const server = await createServer({ config: testConfig, pool, auth: createStubAuth(), preferences: createPgPreferencesRepository(pool), feed: createPgFeedReader(pool), devices: createPgDeviceRepository(pool), matchSoon: async () => undefined });
+    const server = await createServer({ config: testConfig, pool, auth: createStubAuth(), preferences: createPgPreferencesRepository(pool), feed: createPgFeedReader(pool), devices: createPgDeviceRepository(pool), tracker: createPgTrackerRepository(pool), matchSoon: async () => undefined });
     const response = await server.inject({ url: "/api/v1/health" });
     expect(response.json()).toEqual({ status: "ok", checks: { database: "ok" } });
     await server.close();

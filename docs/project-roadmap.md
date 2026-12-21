@@ -24,10 +24,15 @@ Status: in progress. Plan: `docs/superpowers/plans/2026-11-02-hosted-backend-pha
 
 Status: in progress. Preferences, CV import and encrypted storage, job index with
 scheduled scans, stage-1 matcher, feed, tracker sync, new-job push, guest merge
-and clean-up of inactive guests. Android: onboarding, feed, job detail, tracker.
+and clean-up of inactive guests. Android: onboarding, feed, push, job detail, tracker.
+Done: backend tracker sync and guest merge of marks; Android onboarding, feed, push and
+job detail. Left: Android tracker and clean-up of inactive guests.
 
 - [x] `GET` and `PUT /me/preferences`, moved on guest merge (#68).
 - [x] Job index with hourly scans of Greenhouse, Lever and Ashby boards, stage-1 matcher, `GET /feed` and `GET /jobs/{id}` (#74).
+- [x] Tracker sync: `PUT` and `DELETE /jobs/{id}/tracker`, `GET /tracker`, the feed leaves out skipped jobs and shows each job's mark, guest marks move on merge (newer `updatedAt` wins).
+- [ ] Clean-up of inactive guests.
+- [ ] Android: tracker.
 
 ### Phase 3: AI Evaluation And Payment
 

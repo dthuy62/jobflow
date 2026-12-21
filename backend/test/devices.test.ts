@@ -1,6 +1,7 @@
 import { DEVICE_MAX_PER_USER, GuestResponseDtoSchema, SsoResponseDtoSchema } from "@jobflow/contract";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createPgTrackerRepository } from "../src/adapters/pg-tracker-repository.js";
 import { createPgDeviceRepository } from "../src/adapters/pg-device-repository.js";
 import { createPgFeedReader } from "../src/adapters/pg-feed-reader.js";
 import { createPgPreferencesRepository } from "../src/adapters/pg-preferences-repository.js";
@@ -38,6 +39,7 @@ describe("/api/v1/me/devices, with real PostgreSQL and the app role", () => {
       preferences: createPgPreferencesRepository(pool),
       feed: createPgFeedReader(pool),
       devices: devices(),
+      tracker: createPgTrackerRepository(pool),
       matchSoon: async () => undefined
     });
   });

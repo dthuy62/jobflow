@@ -1,5 +1,5 @@
-import type { z } from "zod";
-import { OPAQUE_ID_PATTERN } from "./common.js";
+import { z } from "zod";
+import { OPAQUE_ID_PATTERN, TimestampSchema } from "./common.js";
 import { CV_IMPORT_RETENTION_HOURS, CV_UPLOAD_MAX_BYTES, CvDtoSchema, CvImportDtoSchema, CvUpdateRequestSchema } from "./cv.js";
 import { DevPushDtoSchema, DevPushRequestSchema } from "./dev.js";
 import { DEVICE_MAX_PER_USER, DeviceUpdateRequestSchema } from "./devices.js";
@@ -38,6 +38,7 @@ export interface HeaderParam {
 export interface QueryParam {
   readonly name: string;
   readonly description: string;
+  readonly required?: boolean;
   readonly schema: Readonly<Record<string, unknown>>;
 }
 
@@ -306,19 +307,25 @@ export const operations: readonly Operation[] = [
     method: "PUT",
     path: "/api/v1/jobs/{jobId}/tracker",
     operationId: "putTracker",
-    summary: "Mark a job. The app never applies for the user.",
+    summary: "Mark a job. The app never applies for the user. `updatedAt` is when the user made the change: the newest change by the user wins, so an older one than the stored mark or removal changes nothing.",
     phase: 2,
     pathParams: ["jobId"],
     request: { kind: "json", schema: TrackerUpdateRequestSchema, example: "requests/tracker-update" },
-    responses: { 200: body("The stored mark.", TrackerEntryDtoSchema, "tracker-entry.valid"), 400: badRequest, 404: notFound }
+    responses: {
+      200: body("The stored mark.", TrackerEntryDtoSchema, "tracker-entry.valid"),
+      204: empty("The stored mark is a newer removal."),
+      400: badRequest,
+      404: notFound
+    }
   }),
   authed({
     method: "DELETE",
     path: "/api/v1/jobs/{jobId}/tracker",
     operationId: "deleteTracker",
-    summary: "Remove the mark from a job.",
+    summary: "Remove the mark from a job. `updatedAt` is when the user removed it: a newer mark by the user is kept.",
     phase: 2,
     pathParams: ["jobId"],
+    query: [{ name: "updatedAt", description: "When the user removed the mark.", required: true, schema: z.toJSONSchema(TimestampSchema, { target: "openapi-3.0" }) }],
     responses: { 204: empty("Removed, or was not marked."), 400: badRequest, 404: notFound }
   }),
   authed({
