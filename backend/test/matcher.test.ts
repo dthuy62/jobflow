@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { MAX_MATCHES_PER_USER } from "../src/core/feed.js";
 import { matchSoonKey, matchUserKey } from "../src/core/jobs.js";
 import { compileMatcher, seniorityOf, type MatchableJob, type MatchPreferences } from "../src/core/matcher.js";
+import { countriesIn } from "../src/core/vocabulary.js";
 
 const NONE: MatchPreferences = {
   roles: [],
@@ -85,6 +86,35 @@ describe("the stage-1 matcher", () => {
     expect(match({ roles: ["Nurse"], countries: ["VN", "TH"] })?.reasons).toContainEqual({ code: "country", values: ["VN"] });
     expect(match({ roles: ["Nurse"], countries: ["US"] })).toBeNull();
     expect(match({ roles: ["Nurse"], countries: ["US"] }, { acceptedCountries: [] })?.score).toBe(83);
+  });
+
+  it("reads the countries a location names, and none when it names none", () => {
+    expect(countriesIn("Da Nang, Da Nang, Vietnam")).toEqual(["VN"]);
+    expect(countriesIn("Hà Nội, Việt Nam")).toEqual(["VN"]);
+    expect(countriesIn("Remote - US")).toEqual(["US"]);
+    expect(countriesIn("London, UK")).toEqual(["GB"]);
+    expect(countriesIn("Hong Kong; Singapore; Taiwan").sort()).toEqual(["HK", "SG", "TW"]);
+    expect(countriesIn("Remote (United States | Canada)").sort()).toEqual(["CA", "US"]);
+    expect(countriesIn("Belfast, Northern Ireland")).toEqual(["GB"]);
+    expect(countriesIn("Papua New Guinea")).toEqual(["PG"]);
+    // A city, a region of the world, or a word that only looks like a code names no country.
+    expect(countriesIn("San Francisco, CA | New York City, NY")).toEqual([]);
+    expect(countriesIn("Remote, Global")).toEqual([]);
+    expect(countriesIn("Join us in Paris")).toEqual([]);
+    // US states that share a country's name.
+    expect(countriesIn("Atlanta, Georgia")).toEqual([]);
+    expect(countriesIn("Newark, New Jersey")).toEqual([]);
+    expect(countriesIn("Albuquerque, New Mexico")).toEqual([]);
+    expect(countriesIn("Mexico City, Mexico")).toEqual(["MX"]);
+    // A wrong or partial country hides the job, so a list with one unknown place is unknown.
+    expect(countriesIn("San Francisco, CA; London, UK")).toEqual([]);
+    expect(countriesIn("Remote (US, CA)")).toEqual([]);
+    expect(countriesIn("Sao Paulo / SP / Brazil")).toEqual([]);
+    // US towns named after countries.
+    expect(countriesIn("Jersey City, NJ")).toEqual([]);
+    expect(countriesIn("Lebanon, NH")).toEqual([]);
+    expect(countriesIn("Peru, IL")).toEqual([]);
+    expect(countriesIn("New England")).toEqual([]);
   });
 
   it("compares stated pay in the same currency, across periods", () => {

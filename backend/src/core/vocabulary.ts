@@ -93,6 +93,76 @@ export function placeNames(location: string): string[] {
   return term ? [term] : [];
 }
 
+const REGION_NAMES = new Intl.DisplayNames(["en"], { type: "region", fallback: "none" });
+/** Not one country, or more often a US place: "Atlanta, Georgia", "Jersey City". */
+const NOT_A_COUNTRY = new Set(["EU", "EZ", "UN", "QO", "XA", "XB", "ZZ", "GE", "JE"]);
+/** What postings write for a country besides the name the runtime gives it. Cleaned, as `clean` does. */
+const COUNTRY_ALIASES: Readonly<Record<string, string>> = {
+  usa: "US",
+  "u s": "US",
+  "u k": "GB",
+  "viet nam": "VN",
+  "hong kong": "HK",
+  macau: "MO",
+  turkey: "TR",
+  "czech republic": "CZ",
+  korea: "KR",
+  myanmar: "MM",
+  uae: "AE",
+  "great britain": "GB",
+  england: "GB",
+  scotland: "GB",
+  "northern ireland": "GB"
+};
+const US_STATES = new Set("AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC".split(" "));
+
+/**
+ * Every country's English name, cleaned, with its ISO 3166-1 alpha-2 code, longest name first. A code the runtime
+ * renamed ("BU") is skipped.
+ */
+const COUNTRIES: readonly (readonly [string, string])[] = (() => {
+  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  const named: [string, string][] = Object.entries(COUNTRY_ALIASES);
+  for (const first of letters) {
+    for (const second of letters) {
+      const code = first + second;
+      const name = REGION_NAMES.of(code);
+      if (name && !NOT_A_COUNTRY.has(code) && new Intl.Locale(`und-${code}`).region === code) named.push([clean(name), code]);
+    }
+  }
+  return named.sort(([a], [b]) => b.length - a.length);
+})();
+
+/** The countries one place names; none for a town in a US state, whatever it is named after ("Lebanon, NH"). */
+function countriesInPlace(place: string): string[] {
+  const state = /,\s*([A-Z]{2})\W*$/.exec(place)?.[1];
+  if (state && US_STATES.has(state)) return [];
+  // "New Mexico" and "New Jersey" are US states, "New England" a US region.
+  let text = ` ${clean(place).replace(/new (?:mexico|jersey|england)/g, "")} `;
+  const found: string[] = [];
+  for (const [name, code] of COUNTRIES) {
+    if (!text.includes(` ${name} `)) continue;
+    found.push(code);
+    // The longest name wins: "Northern Ireland" is not also Ireland.
+    text = text.replace(` ${name} `, "  ");
+  }
+  // Only in capitals: "us" and "uk" are also words.
+  if (/\bUSA?\b/.test(place)) found.push("US");
+  if (/\bUK\b/.test(place)) found.push("GB");
+  return found;
+}
+
+/**
+ * The countries a posting's location names: "Remote (United States)", "London, UK", "Da Nang, Vietnam". For boards that
+ * state no country. A wrong or partial answer hides the job from users elsewhere, so when in doubt it gives none,
+ * which the matcher reads as unknown: a place naming no country ("San Francisco, CA", "Remote, Global"), or a list
+ * where any place names none ("San Francisco, CA; London, UK").
+ */
+export function countriesIn(location: string): string[] {
+  const places = location.split(/[;|/]|\s+or\s+/i).filter((place) => place.trim()).map(countriesInPlace);
+  return places.some((found) => found.length === 0) ? [] : [...new Set(places.flat())];
+}
+
 /** Titles of one kind of work; a title naming one names them all. */
 const ROLE_FAMILIES: readonly (readonly string[])[] = [
   ["engineer", "developer", "programmer", "dev", "lap trinh vien", "ky su"],
