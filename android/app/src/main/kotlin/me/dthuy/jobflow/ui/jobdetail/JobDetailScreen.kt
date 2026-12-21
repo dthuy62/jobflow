@@ -148,7 +148,7 @@ fun JobDetailContent(
                 onDismiss = onDismissStatus,
                 title = stringResource(R.string.job_detail_status_title),
             ) {
-                StatusOptions(state.status, onMark)
+                StatusOptions(state.status, onMark, onDismissStatus)
             }
         }
         if (onBack != null) {
@@ -211,12 +211,17 @@ private fun StatusButton(status: TrackerStatus?, onClick: () -> Unit) {
 
 /** The four statuses as radio rows, the current one selected, and a way to remove the mark once there is one. */
 @Composable
-internal fun ColumnScope.StatusOptions(current: TrackerStatus?, onMark: (TrackerStatus?) -> Unit) {
+internal fun ColumnScope.StatusOptions(
+    current: TrackerStatus?,
+    onMark: (TrackerStatus?) -> Unit,
+    onDismiss: () -> Unit,
+) {
     TrackerStatusChoices.forEach { status ->
         JobFlowSheetOption(
             text = stringResource(requireNotNull(status.label())),
             selected = status == current,
-            onClick = { onMark(status) },
+            // Marking the current status again would rewrite the mark and move the job to the top of the list.
+            onClick = { if (status == current) onDismiss() else onMark(status) },
         )
     }
     if (current != null) {

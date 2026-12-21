@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -175,9 +176,11 @@ private fun FilterChips(selected: TrackerStatus?, onSelect: (TrackerStatus?) -> 
     }
 }
 
-/** Logo tile, title over company and place, and the status tag over when it was set. */
+/** Logo tile, title over company and place over when it was set, then the status tag. */
 @Composable
 private fun TrackedRow(job: TrackedJobUi, now: Instant, position: JobFlowListPosition, onClick: () -> Unit) {
+    // At a large font the tag takes a third of the row and cuts the title to a few letters, so it goes under the text.
+    val stacked = LocalDensity.current.fontScale >= STACKED_FONT_SCALE
     JobFlowListItem(position = position, dividerInset = DIVIDER_INSET, onClick = onClick) {
         JobFlowLogoTile(job.company)
         Column(Modifier.weight(1f)) {
@@ -194,15 +197,15 @@ private fun TrackedRow(job: TrackedJobUi, now: Instant, position: JobFlowListPos
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-        }
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            TrackerStatusTag(job.status)
             Text(
                 text = ago(job.updatedAt, now),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
             )
+            if (stacked) TrackerStatusTag(job.status, Modifier.padding(top = Spacing.xs))
         }
+        if (!stacked) TrackerStatusTag(job.status)
     }
 }
 
@@ -242,6 +245,7 @@ private fun TrackerSort.label(): Int = when (this) {
 
 // The hairline starts under the title, past the row's 16 padding, the 40 logo and the 12 gap.
 private val DIVIDER_INSET = 68.dp
+private const val STACKED_FONT_SCALE = 1.5f
 private val MESSAGE_ORB = 72.dp
 
 internal val sampleNow: Instant = Instant.parse("2026-12-21T10:00:00Z")

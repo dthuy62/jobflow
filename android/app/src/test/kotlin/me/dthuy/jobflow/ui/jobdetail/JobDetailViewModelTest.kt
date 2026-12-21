@@ -141,6 +141,7 @@ class JobDetailViewModelTest {
         vm.onMark(TrackerStatus.REJECTED)
         assertEquals(DataSourceError.StorageFull.toUiError(), vm.uiState.value.markError)
         assertEquals(TrackerStatus.APPLIED, vm.uiState.value.status)
+        assertEquals(TrackerStatus.APPLIED, tracker.marks.value.single().status)
         assertFalse(vm.uiState.value.statusSheetOpen)
         vm.onErrorShown()
         assertEquals(null, vm.uiState.value.markError)

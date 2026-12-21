@@ -24,9 +24,10 @@ class StatusSheetTest {
     val compose = createComposeRule()
 
     private val marked = mutableListOf<TrackerStatus?>()
+    private var dismissed = 0
 
     private fun show(current: TrackerStatus?) = compose.setContent {
-        JobFlowTheme { JobFlowSheetSurface("Status") { StatusOptions(current) { marked += it } } }
+        JobFlowTheme { JobFlowSheetSurface("Status") { StatusOptions(current, { marked += it }, { dismissed++ }) } }
     }
 
     private val isRadio = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
@@ -43,6 +44,14 @@ class StatusSheetTest {
         show(null)
         compose.onNodeWithText("Rejected").performClick()
         assertEquals(listOf<TrackerStatus?>(TrackerStatus.REJECTED), marked)
+    }
+
+    @Test
+    fun `a tap on the current status only dismisses`() {
+        show(TrackerStatus.APPLIED)
+        compose.onNodeWithText("Applied").performClick()
+        assertEquals(emptyList<TrackerStatus?>(), marked)
+        assertEquals(1, dismissed)
     }
 
     @Test

@@ -95,7 +95,7 @@ class ScreenshotTest {
     @Test
     fun job_detail_status_sheet() = snap("job_detail_status_sheet") {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim), Alignment.BottomCenter) {
-            JobFlowSheetSurface(title = "Status") { StatusOptions(TrackerStatus.APPLIED) {} }
+            JobFlowSheetSurface(title = "Status") { StatusOptions(TrackerStatus.APPLIED, {}, {}) }
         }
     }
 
