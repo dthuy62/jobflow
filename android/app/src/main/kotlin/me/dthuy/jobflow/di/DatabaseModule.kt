@@ -10,6 +10,7 @@ import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 import me.dthuy.jobflow.data.local.JobFlowDatabase
 import me.dthuy.jobflow.data.local.dao.FeedDao
+import me.dthuy.jobflow.data.local.dao.TrackerDao
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -23,4 +24,7 @@ object DatabaseModule {
 
     @Provides
     fun provideFeedDao(database: JobFlowDatabase): FeedDao = database.feedDao()
+
+    @Provides
+    fun provideTrackerDao(database: JobFlowDatabase): TrackerDao = database.trackerDao()
 }

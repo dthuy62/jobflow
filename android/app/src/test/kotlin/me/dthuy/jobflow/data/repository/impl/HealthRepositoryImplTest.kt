@@ -18,6 +18,9 @@ import me.dthuy.jobflow.data.remote.dto.FeedPageDto
 import me.dthuy.jobflow.data.remote.dto.HealthDto
 import me.dthuy.jobflow.data.remote.dto.JobDto
 import me.dthuy.jobflow.data.remote.dto.PreferencesDto
+import me.dthuy.jobflow.data.remote.dto.TrackerEntryDto
+import me.dthuy.jobflow.data.remote.dto.TrackerPageDto
+import me.dthuy.jobflow.data.remote.dto.TrackerUpdateRequest
 import me.dthuy.jobflow.domain.model.HealthStatus
 import me.dthuy.jobflow.testing.contractFixture
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -163,6 +166,13 @@ class HealthRepositoryImplTest {
         override suspend fun getJob(jobId: String): JobDto = error("not used")
 
         override suspend fun putDevice(installationId: String, request: DeviceUpdateRequest) = error("not used")
+
+        override suspend fun putTracker(jobId: String, request: TrackerUpdateRequest): Response<TrackerEntryDto> =
+            error("not used")
+
+        override suspend fun deleteTracker(jobId: String, updatedAt: String) = error("not used")
+
+        override suspend fun getTracker(cursor: String?, limit: Int?): TrackerPageDto = error("not used")
     }
 
     private fun httpError(status: Int, body: String): Response<HealthDto> =
