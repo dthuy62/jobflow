@@ -239,7 +239,7 @@ New table `tracker_entries`, schema version 4:
 
   | Error | Action |
   | --- | --- |
-  | network, 5xx, storage | keep dirty, `Result.retry()` until the retry cap, as the other workers |
+  | network, 5xx, a proxy's 408 or 425, storage | keep dirty, `Result.retry()` until the retry cap, as the other workers |
   | 404 (job gone) | delete the local row, go on |
   | 401 / signed out | stop, keep dirty: the next run for the same user sends them (see Sign-out for a different user) |
   | other 4xx (with or without the API's error body) | drop the row, report through `ErrorReporter`, go on: retrying cannot fix it |

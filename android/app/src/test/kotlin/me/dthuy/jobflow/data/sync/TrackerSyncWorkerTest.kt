@@ -165,6 +165,15 @@ class TrackerSyncWorkerTest {
     }
 
     @Test
+    fun `a proxy's 408 keeps the row dirty and retries`() = runTest {
+        dao.mark(owner, job("job_1").toEntity(), "job_1", "applied", at(5))
+        val api = TrackerApi(put = { _, _ -> errorResponse(408, "<html>Request Timeout</html>") })
+
+        assertEquals(ListenableWorker.Result.retry(), run(api))
+        assertEquals(listOf("job_1"), dao.dirty(owner).map { it.jobId })
+    }
+
+    @Test
     fun `a 5xx keeps the row dirty and retries`() = runTest {
         dao.mark(owner, job("job_1").toEntity(), "job_1", "applied", at(5))
         val api = TrackerApi(put = { _, _ -> errorResponse(503, contractFixture("errors/unavailable.json")) })

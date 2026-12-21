@@ -66,6 +66,12 @@ class ApiErrorMapperTest {
     }
 
     @Test
+    fun `a 408 or 425 from in front of the API can pass later, like a 5xx`() {
+        assertEquals(DataSourceError.ServerUnavailable, ApiErrorMapper.map(httpError(408, "")))
+        assertEquals(DataSourceError.ServerUnavailable, ApiErrorMapper.map(httpError(425, "<html>Too Early</html>")))
+    }
+
+    @Test
     fun `unknown API code maps to the UNKNOWN entry`() {
         assertEquals(
             DataSourceError.ApiRejected(ApiErrorCode.UNKNOWN),
