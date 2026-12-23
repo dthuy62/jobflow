@@ -60,7 +60,7 @@ class WindowChangeStateTest {
     @Test
     fun `the tracker keeps its scroll position`() {
         val jobs = (1..30).map { sampleTracker.jobs[0].copy(id = "job-$it", title = "Job $it") }
-        val tracker = sampleTracker.copy(jobs = jobs.toImmutableList())
+        val tracker = sampleTracker.copy(showAll = true, jobs = jobs.toImmutableList())
         restoration.setContent { JobFlowTheme { TrackerContent(tracker, PaddingValues(), {}, {}) } }
         // The list, not the sideways chip row.
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Job 25"))

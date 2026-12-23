@@ -10,6 +10,15 @@
     <string name="nav_settings">Settings</string>
 
     <string name="tracker_title">Tracker</string>
+    <plurals name="tracker_interviews">
+        <item quantity="one">%1$d interview</item>
+        <item quantity="other">%1$d interviews</item>
+    </plurals>
+    <string name="tracker_waiting">%1$d waiting for a reply</string>
+    <string name="tracker_no_salary">Salary not listed</string>
+    <string name="tracker_closed">Closed</string>
+    <string name="tracker_see_all">See all</string>
+    <string name="tracker_all_title">All jobs</string>
     <string name="tracker_filter_all">All</string>
     <string name="tracker_status_applied">Applied</string>
     <string name="tracker_status_interview">Interview</string>
@@ -240,6 +249,8 @@
     <string name="job_detail_status_change">Status: %1$s. Change status</string>
     <string name="job_detail_status_remove">Remove mark</string>
     <string name="job_detail_placeholder">Choose a job to see it here</string>
+    <string name="salary_from">From %1$s</string>
+    <string name="salary_up_to">Up to %1$s</string>
     <string name="job_detail_per_hour">per hour</string>
     <string name="job_detail_per_day">per day</string>
     <string name="job_detail_per_week">per week</string>

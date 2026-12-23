@@ -19,6 +19,10 @@ data class JobFlowTone(val container: Color, val content: Color)
 @Immutable
 data class JobFlowBloom(val color: Color, val center: Offset, val radius: Size)
 
+/** A small card's gradient: [blooms] on [base]. */
+@Immutable
+data class JobFlowBloomFill(val base: Color, val blooms: List<JobFlowBloom>)
+
 /** What the design needs and `MaterialTheme` has no slot for. Read it through `JobFlowTheme.tokens`. */
 @Immutable
 data class JobFlowTokens(
@@ -27,6 +31,8 @@ data class JobFlowTokens(
     /** The Welcome card: the screen's blooms, stronger, on a warm base. */
     val heroBase: Color,
     val heroBlooms: List<JobFlowBloom>,
+    /** The Tracker's job cards take these in turn, so neighbours never match. They carry no meaning. */
+    val jobCards: List<JobFlowBloomFill>,
     /** The fill of a score pill. */
     val score: Brush,
     val panel: Color,
@@ -56,6 +62,16 @@ private val Green = JobFlowTone(Color(0xFFDCFCE7), Color(0xFF166534))
 private val Rose = JobFlowTone(Color(0xFFFFE4E6), Color(0xFF9F1239))
 private val Amber = JobFlowTone(Color(0xFFFEF3C7), Color(0xFF92400E))
 
+/** One colour from the top end, one from the start, one from the bottom end, as on the Welcome card. */
+private fun cardFill(base: Long, top: Long, start: Long, bottom: Long) = JobFlowBloomFill(
+    base = Color(base),
+    blooms = listOf(
+        JobFlowBloom(Color(top), Offset(1f, 0f), Size(0.9f, 0.75f)),
+        JobFlowBloom(Color(start).copy(alpha = 0.6f), Offset(0f, 0.45f), Size(0.85f, 0.65f)),
+        JobFlowBloom(Color(bottom).copy(alpha = 0.8f), Offset(1f, 1f), Size(1f, 0.7f)),
+    ),
+)
+
 internal val VividTokens =
     JobFlowTokens(
         // Light and airy (owner, 2026-12-14): near white, warm blooms at the top, cool at the bottom.
@@ -79,6 +95,14 @@ internal val VividTokens =
             JobFlowBloom(Color(0x8CFFA0C8), Offset(0.00f, 0.45f), Size(0.80f, 0.40f)), // rose
             JobFlowBloom(Color(0xA6A78BFA), Offset(1.00f, 0.85f), Size(1.00f, 0.45f)), // lilac
             JobFlowBloom(Color(0x8C7DD3FC), Offset(0.00f, 1.00f), Size(0.80f, 0.35f)), // sky
+        ),
+        jobCards =
+        listOf(
+            cardFill(base = 0xFFFFF3E6, top = 0xFFFFBE78, start = 0xFFFFA0C8, bottom = 0xFFA78BFA),
+            cardFill(base = 0xFFEAF6FF, top = 0xFF7DD3FC, start = 0xFFA78BFA, bottom = 0xFFFFB3D1),
+            cardFill(base = 0xFFF3EEFF, top = 0xFFB8A4FF, start = 0xFF7DD3FC, bottom = 0xFFFFC98C),
+            cardFill(base = 0xFFFFF0F5, top = 0xFFFFA0C8, start = 0xFFFFC98C, bottom = 0xFFB8A4FF),
+            cardFill(base = 0xFFEFFAFF, top = 0xFF8CD6FF, start = 0xFF86EFAC, bottom = 0xFFB8A4FF),
         ),
         score = Brush.horizontalGradient(listOf(Color(0xFFFFD978), Color(0xFFFFA8CB))),
         panel = Panel,

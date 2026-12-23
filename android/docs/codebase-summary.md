@@ -34,7 +34,7 @@ There is no theme choice yet: the soft palette is light-only until a dark palett
 
 | Feature       | Pattern              | Structure level                                    | Notes                                              |
 |---------------|----------------------|----------------------------------------------------|----------------------------------------------------|
-| `ui/tracker`  | MVVM-lite            | 0: ViewModel over `TrackerRepository`              | Tracker tab: status chips, sort sheet, rows from Room; a row opens the job detail, where the status sheet marks it |
+| `ui/tracker`  | MVVM-lite            | 0: ViewModel over `TrackerRepository`              | Tracker tab: cards for open jobs and rows for closed ones (`TrackerOverview`), and a full list with status chips and sort sheet; a job opens the job detail, where the status sheet marks it |
 | `ui/settings` | MVVM-lite            | 0: ViewModel talks to the repositories directly    | health checked only on tap (debugging aid), Check   |
 | `ui/inputs`   | stateless screen     | placeholder                                        | CV, profile and portal editors arrive in Stories 2.5 and 3.3 |
 | `ui/welcome`  | stateless screen + state holder | shared `AuthViewModel`; `WelcomeState` keeps sheet, slide and animations | first screen when signed out; `navigation/` picks it from the session |

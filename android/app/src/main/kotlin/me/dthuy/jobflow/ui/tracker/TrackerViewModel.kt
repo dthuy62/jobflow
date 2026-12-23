@@ -20,9 +20,9 @@ import me.dthuy.jobflow.domain.repository.TrackerRepository
 import me.dthuy.jobflow.ui.components.toUiError
 
 /**
- * MVI: the filter, the sort and Room all change what the tab shows. Filter and sort live in [SavedStateHandle], so
- * they survive rotation and process death and reset on a new launch; Room answers each pair with a live list, so a
- * mark made on the job detail shows here at once.
+ * MVI: the open list, its filter and sort, and Room all change what the tab shows. The first three live in
+ * [SavedStateHandle], so they survive rotation and process death and reset on a new launch; Room answers each choice
+ * with a live list, so a mark made on the job detail shows here at once.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -32,12 +32,20 @@ class TrackerViewModel @Inject constructor(
     private val clock: Clock,
 ) : MviViewModel<TrackerUiState, TrackerIntent>(TrackerUiState()) {
     init {
+        val showAll = savedState.getStateFlow(SHOW_ALL, false)
         val filter = savedState.getStateFlow<TrackerStatus?>(FILTER, null)
         val sort = savedState.getStateFlow(SORT, TrackerSort.NEWEST_FIRST)
         viewModelScope.launch {
-            combine(filter, sort, ::Pair)
-                .onEach { (status, order) -> setState { copy(filter = status, sort = order) } }
-                .flatMapLatest { (status, order) -> repository.observeTracked(status, order) }
+            combine(showAll, filter, sort, ::Triple)
+                .onEach { (all, status, order) -> setState { copy(showAll = all, filter = status, sort = order) } }
+                .flatMapLatest { (all, status, order) ->
+                    // The overview has no filter or sort control, so the list's choices do not reach it.
+                    if (all) {
+                        repository.observeTracked(status, order)
+                    } else {
+                        repository.observeTracked(null, TrackerSort.NEWEST_FIRST)
+                    }
+                }
                 .collect { result ->
                     result.fold(
                         onLeft = { error ->
@@ -56,6 +64,11 @@ class TrackerViewModel @Inject constructor(
 
     override fun handleIntent(intent: TrackerIntent) {
         when (intent) {
+            TrackerIntent.ShowAll -> savedState[SHOW_ALL] = true
+            TrackerIntent.CloseAll -> {
+                savedState[FILTER] = null
+                savedState[SHOW_ALL] = false
+            }
             is TrackerIntent.SelectFilter -> savedState[FILTER] = intent.status
             TrackerIntent.OpenSort -> setState { copy(sortSheetOpen = true) }
             is TrackerIntent.SelectSort -> {
@@ -67,6 +80,7 @@ class TrackerViewModel @Inject constructor(
     }
 
     private companion object {
+        const val SHOW_ALL = "showAll"
         const val FILTER = "filter"
         const val SORT = "sort"
     }
