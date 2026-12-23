@@ -12,13 +12,9 @@ import me.dthuy.jobflow.core.common.DataSourceError
 import me.dthuy.jobflow.core.common.Either
 import me.dthuy.jobflow.core.common.getOrNull
 import me.dthuy.jobflow.core.network.ApiJson
-import me.dthuy.jobflow.data.remote.JobFlowApi
-import me.dthuy.jobflow.data.remote.dto.DeviceUpdateRequest
-import me.dthuy.jobflow.data.remote.dto.FeedPageDto
 import me.dthuy.jobflow.data.remote.dto.HealthDto
-import me.dthuy.jobflow.data.remote.dto.JobDto
-import me.dthuy.jobflow.data.remote.dto.PreferencesDto
 import me.dthuy.jobflow.domain.model.HealthStatus
+import me.dthuy.jobflow.testing.FakeJobFlowApi
 import me.dthuy.jobflow.testing.contractFixture
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
@@ -32,7 +28,7 @@ class HealthRepositoryImplTest {
 
     @Test
     fun `every check asks the server, since a check is only ever asked for`() = runTest {
-        val api = FakeJobFlowApi { Response.success(readyDto) }
+        val api = HealthApi { Response.success(readyDto) }
         val repository = HealthRepositoryImpl(api, clock)
 
         repository.refresh()
@@ -44,7 +40,7 @@ class HealthRepositoryImplTest {
     @Test
     fun `failure is never served from cache`() = runTest {
         var down = true
-        val api = FakeJobFlowApi { Response.success(if (down) throw IOException() else readyDto) }
+        val api = HealthApi { Response.success(if (down) throw IOException() else readyDto) }
         val repository = HealthRepositoryImpl(api, clock)
 
         val first = repository.refresh()
@@ -60,7 +56,7 @@ class HealthRepositoryImplTest {
     fun `a degraded answer is never served from cache`() = runTest {
         val degradedDto = ApiJson.decodeFromString<HealthDto>(contractFixture("health.degraded.json"))
         var current = degradedDto
-        val api = FakeJobFlowApi { Response.success(current) }
+        val api = HealthApi { Response.success(current) }
         val repository = HealthRepositoryImpl(api, clock)
 
         repository.refresh()
@@ -73,7 +69,7 @@ class HealthRepositoryImplTest {
 
     @Test
     fun `a 503 with a degraded body is an answer, not a failure`() = runTest {
-        val api = FakeJobFlowApi { httpError(503, contractFixture("health.degraded.json")) }
+        val api = HealthApi { httpError(503, contractFixture("health.degraded.json")) }
 
         val snapshot = HealthRepositoryImpl(api, clock).refresh()
 
@@ -82,7 +78,7 @@ class HealthRepositoryImplTest {
 
     @Test
     fun `a 503 with an error code keeps that code`() = runTest {
-        val api = FakeJobFlowApi { httpError(503, contractFixture("errors/auth-unavailable.json")) }
+        val api = HealthApi { httpError(503, contractFixture("errors/auth-unavailable.json")) }
 
         val snapshot = HealthRepositoryImpl(api, clock).refresh()
 
@@ -91,7 +87,7 @@ class HealthRepositoryImplTest {
 
     @Test
     fun `a 503 with no readable body is a server failure`() = runTest {
-        val api = FakeJobFlowApi { httpError(503, "<html>down</html>") }
+        val api = HealthApi { httpError(503, "<html>down</html>") }
 
         val snapshot = HealthRepositoryImpl(api, clock).refresh()
 
@@ -100,7 +96,7 @@ class HealthRepositoryImplTest {
 
     @Test
     fun `a health body on another failure status is not taken as an answer`() = runTest {
-        val api = FakeJobFlowApi { httpError(500, contractFixture("health.ok.json")) }
+        val api = HealthApi { httpError(500, contractFixture("health.ok.json")) }
 
         val snapshot = HealthRepositoryImpl(api, clock).refresh()
 
@@ -109,7 +105,7 @@ class HealthRepositoryImplTest {
 
     @Test
     fun `a success status with no body is an invalid response`() = runTest {
-        val api = FakeJobFlowApi { Response.success<HealthDto>(204, null) }
+        val api = HealthApi { Response.success<HealthDto>(204, null) }
 
         val snapshot = HealthRepositoryImpl(api, clock).refresh()
 
@@ -118,7 +114,7 @@ class HealthRepositoryImplTest {
 
     @Test
     fun `a 429 keeps the rate limit code`() = runTest {
-        val api = FakeJobFlowApi { httpError(429, contractFixture("errors/rate-limited.json")) }
+        val api = HealthApi { httpError(429, contractFixture("errors/rate-limited.json")) }
 
         val snapshot = HealthRepositoryImpl(api, clock).refresh()
 
@@ -127,7 +123,7 @@ class HealthRepositoryImplTest {
 
     @Test
     fun `latest publishes every snapshot with the clock time`() = runTest {
-        val repository = HealthRepositoryImpl(FakeJobFlowApi { Response.success(readyDto) }, clock)
+        val repository = HealthRepositoryImpl(HealthApi { Response.success(readyDto) }, clock)
 
         val snapshot = repository.refresh()
 
@@ -137,7 +133,7 @@ class HealthRepositoryImplTest {
 
     @Test
     fun `latest publishes a failure too, so screens stop showing the last good answer`() = runTest {
-        val repository = HealthRepositoryImpl(FakeJobFlowApi { throw IOException() }, clock)
+        val repository = HealthRepositoryImpl(HealthApi { throw IOException() }, clock)
 
         val snapshot = repository.refresh()
 
@@ -145,7 +141,7 @@ class HealthRepositoryImplTest {
         assertEquals(Either.Left(DataSourceError.NetworkUnavailable), snapshot.result)
     }
 
-    private class FakeJobFlowApi(private val respond: suspend () -> Response<HealthDto>) : JobFlowApi {
+    private class HealthApi(private val respond: suspend () -> Response<HealthDto>) : FakeJobFlowApi() {
         var calls = 0
             private set
 
@@ -153,16 +149,6 @@ class HealthRepositoryImplTest {
             calls++
             return respond()
         }
-
-        override suspend fun getPreferences(): PreferencesDto = error("not used")
-
-        override suspend fun putPreferences(preferences: PreferencesDto): PreferencesDto = error("not used")
-
-        override suspend fun getFeed(cursor: String?, markSeen: Boolean?): FeedPageDto = error("not used")
-
-        override suspend fun getJob(jobId: String): JobDto = error("not used")
-
-        override suspend fun putDevice(installationId: String, request: DeviceUpdateRequest) = error("not used")
     }
 
     private fun httpError(status: Int, body: String): Response<HealthDto> =

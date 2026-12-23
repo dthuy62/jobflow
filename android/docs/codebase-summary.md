@@ -17,15 +17,15 @@ done with `mobile-app-config`.
 | `data/remote`               | `JobFlowApi`, `healthOrThrow`, `normalizeBaseUrl` | UI types              |
 | `data/remote/dto`           | `@Serializable` API DTOs and their `toDomain()` mappers             | domain rules                           |
 | `data/local`                | Room 3: `JobFlowDatabase`, `StringListConverter`         | UI types and domain rules |
-| `data/local/dao`            | `FeedDao`                                                                | UI types and domain rules |
-| `data/local/entity`         | `JobEntity`, `FeedItemEntity`, `FeedOverviewEntity` and their `toEntity()`/`toDomain()` mappers | UI types and domain rules |
+| `data/local/dao`            | `FeedDao`, `TrackerDao`                                                                | UI types and domain rules |
+| `data/local/entity`         | tables `jobs` (public job rows), `feed_matches` (per user: a job's match in the feed), `feed_overview` and `tracker_entries` (per user: the mark and when it was set, plus a pending flag until sent): `JobEntity`, `FeedMatchEntity`, `FeedOverviewEntity`, `TrackerEntryEntity` and their `toEntity()`/`toDomain()` mappers | UI types and domain rules |
 | `data/repository/impl`      | port implementations (`HealthRepositoryImpl`, `FeedRepositoryImpl`: cached feed, sync) | UI types                               |
-| `data/sync`                 | `FeedSyncWorker`: one expedited WorkManager sync of the feed cache per server push (unique, `REPLACE`) | UI types                               |
+| `data/sync`                 | `FeedSyncWorker`: one expedited WorkManager sync of the feed cache per server push (unique, `REPLACE`). `TrackerSyncWorker` (unique `tracker-sync`, `APPEND_OR_REPLACE`, network constraint, backoff): sends pending tracker marks, newest change kept, and pulls `GET /tracker`; `TrackerSyncSetup` and `WorkManagerTrackerSyncScheduler` enqueue it | UI types                               |
 | `data/push`                 | `PushMessage` parser, `RegisterDeviceWorker` (`PUT /me/devices`), `PushNotifications` (channels, "N new jobs"), `PushSetup` (app start), alerts-offer DataStore; `data/push/firebase` is the FCM adapter | UI types                               |
 | `di`                        | Hilt modules: `NetworkModule`, `DatabaseModule`, `RepositoryModule`, `AuthModule`, `AuthFirebaseModule`, `CoroutinesModule`, `TimeModule` | business logic             |
 | `navigation`                | `NavGraph.kt` (the only file that knows every feature), `TopLevelTab`, bottom bar | feature logic            |
 | `ui/<feature>`              | Screen, ViewModel, Route, Contract                                      | imports from `data/` or other features |
-| `ui/theme`, `ui/components`, `ui/health`, `ui/auth` | shared UI: `AppTheme`, `Spacing`, soft components, `toUiError`, health cards, `AuthViewModel`, Google's sheet | feature-specific state  |
+| `ui/theme`, `ui/components` (soft components, `JobFlowFloatingSheet`, `TrackerStatusLabels`), `ui/health`, `ui/auth` | shared UI: `AppTheme`, `Spacing`, soft components, `toUiError`, health cards, `AuthViewModel`, Google's sheet | feature-specific state  |
 
 Root files: `MainApplication` (Hilt entry, WorkManager's Hilt worker factory, schedules the feed sync) and `MainActivity` (applies the light `AppTheme`, hosts `AppNavigation`).
 There is no theme choice yet: the soft palette is light-only until a dark palette exists.
@@ -34,7 +34,7 @@ There is no theme choice yet: the soft palette is light-only until a dark palett
 
 | Feature       | Pattern              | Structure level                                    | Notes                                              |
 |---------------|----------------------|----------------------------------------------------|----------------------------------------------------|
-| `ui/home`     | stateless screen     | 0: no ViewModel                                    | placeholder "Next action" card |
+| `ui/tracker`  | MVVM-lite            | 0: ViewModel over `TrackerRepository`              | Tracker tab: status chips, sort sheet, rows from Room; a row opens the job detail, where the status sheet marks it |
 | `ui/settings` | MVVM-lite            | 0: ViewModel talks to the repositories directly    | health checked only on tap (debugging aid), Check   |
 | `ui/inputs`   | stateless screen     | placeholder                                        | CV, profile and portal editors arrive in Stories 2.5 and 3.3 |
 | `ui/welcome`  | stateless screen + state holder | shared `AuthViewModel`; `WelcomeState` keeps sheet, slide and animations | first screen when signed out; `navigation/` picks it from the session |

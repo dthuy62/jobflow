@@ -1,20 +1,36 @@
 package me.dthuy.jobflow.ui.jobdetail
 
 import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -29,18 +45,27 @@ import java.text.NumberFormat
 import java.time.Instant
 import me.dthuy.jobflow.R
 import me.dthuy.jobflow.core.common.ErrorAction
+import me.dthuy.jobflow.core.common.UiError
 import me.dthuy.jobflow.core.common.openWebPage
 import me.dthuy.jobflow.domain.model.Job
 import me.dthuy.jobflow.domain.model.JobRemotePolicy
 import me.dthuy.jobflow.domain.model.Salary
 import me.dthuy.jobflow.domain.model.SalaryPeriod
+import me.dthuy.jobflow.domain.model.TrackerStatus
 import me.dthuy.jobflow.ui.components.JobFlowButton
+import me.dthuy.jobflow.ui.components.JobFlowFloatingSheet
 import me.dthuy.jobflow.ui.components.JobFlowScaffold
 import me.dthuy.jobflow.ui.components.JobFlowSectionHeader
+import me.dthuy.jobflow.ui.components.JobFlowSheetOption
+import me.dthuy.jobflow.ui.components.JobFlowSnackbar
 import me.dthuy.jobflow.ui.components.JobFlowTonalButton
+import me.dthuy.jobflow.ui.components.TrackerStatusChoices
+import me.dthuy.jobflow.ui.components.TrackerStatusTag
+import me.dthuy.jobflow.ui.components.label
 import me.dthuy.jobflow.ui.components.text
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import me.dthuy.jobflow.ui.theme.Spacing
+import me.dthuy.jobflow.ui.theme.adaptiveContentWidth
 
 /**
  * One job: state from [JobDetailViewModel], leaving through callbacks. [onBack] is null when the detail sits beside
@@ -68,10 +93,16 @@ fun JobDetailScreen(
             }
         },
         onRetry = viewModel::onRetry,
+        onOpenStatus = viewModel::onOpenStatus,
+        onDismissStatus = viewModel::onDismissStatus,
+        onMark = viewModel::onMark,
+        onErrorShown = viewModel::onErrorShown,
         modifier = modifier,
     )
 }
 
+// One callback per action of the screen, as the other stateless screens have.
+@Suppress("LongParameterList")
 @Composable
 fun JobDetailContent(
     state: JobDetailUiState,
@@ -79,6 +110,10 @@ fun JobDetailContent(
     onBack: (() -> Unit)?,
     onOpenPosting: (url: String) -> Unit,
     onRetry: () -> Unit,
+    onOpenStatus: () -> Unit,
+    onDismissStatus: () -> Unit,
+    onMark: (TrackerStatus?) -> Unit,
+    onErrorShown: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val job = state.job
@@ -98,7 +133,7 @@ fun JobDetailContent(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
-                JobFlowButton(stringResource(R.string.job_detail_open_posting), onClick = { onOpenPosting(job.url) })
+                JobActions(state.status, onOpenStatus, onOpenPosting = { onOpenPosting(job.url) })
             }
             if (state.reasons.isNotEmpty()) {
                 JobFlowSectionHeader(stringResource(R.string.job_detail_why), Modifier.padding(top = Spacing.sm))
@@ -106,6 +141,15 @@ fun JobDetailContent(
             }
             JobFlowSectionHeader(stringResource(R.string.job_detail_description), Modifier.padding(top = Spacing.sm))
             Description(state.description, onRetry)
+        }
+        MarkErrorSnackbar(state.markError, onErrorShown, Modifier.align(Alignment.BottomCenter), contentPadding)
+        if (state.statusSheetOpen) {
+            JobFlowFloatingSheet(
+                onDismiss = onDismissStatus,
+                title = stringResource(R.string.job_detail_status_title),
+            ) {
+                StatusOptions(state.status, onMark, onDismissStatus)
+            }
         }
         if (onBack != null) {
             IconButton(
@@ -117,6 +161,72 @@ fun JobDetailContent(
             ) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.job_detail_back))
             }
+        }
+    }
+}
+
+/** The status tag, then the round status button beside "Open the posting". */
+@Composable
+private fun JobActions(status: TrackerStatus?, onOpenStatus: () -> Unit, onOpenPosting: () -> Unit) {
+    status?.let { TrackerStatusTag(it) }
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
+        StatusButton(status, onOpenStatus)
+        JobFlowButton(
+            stringResource(R.string.job_detail_open_posting),
+            onClick = onOpenPosting,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/** A mark that could not be saved, as a snackbar at the bottom; [onShown] clears it once it has been on screen. */
+@Composable
+private fun MarkErrorSnackbar(error: UiError?, onShown: () -> Unit, modifier: Modifier, contentPadding: PaddingValues) {
+    val snackbar = remember { SnackbarHostState() }
+    val message = error?.text()
+    LaunchedEffect(message) {
+        message ?: return@LaunchedEffect
+        snackbar.showSnackbar(message, withDismissAction = true, duration = SnackbarDuration.Long)
+        onShown()
+    }
+    SnackbarHost(
+        snackbar,
+        modifier
+            .adaptiveContentWidth()
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(horizontal = Spacing.md)
+            .padding(bottom = contentPadding.calculateBottomPadding()),
+    ) { JobFlowSnackbar(it, icon = Icons.Filled.Warning) }
+}
+
+/** The round button left of "Open the posting": a plus to mark, a check once marked, naming the status either way. */
+@Composable
+private fun StatusButton(status: TrackerStatus?, onClick: () -> Unit) {
+    val label = status?.label()?.let { stringResource(R.string.job_detail_status_change, stringResource(it)) }
+        ?: stringResource(R.string.job_detail_status_mark)
+    FilledTonalIconButton(onClick = onClick) {
+        Icon(if (status == null) Icons.Filled.Add else Icons.Filled.Check, contentDescription = label)
+    }
+}
+
+/** The four statuses as radio rows, the current one selected, and a way to remove the mark once there is one. */
+@Composable
+internal fun ColumnScope.StatusOptions(
+    current: TrackerStatus?,
+    onMark: (TrackerStatus?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    TrackerStatusChoices.forEach { status ->
+        JobFlowSheetOption(
+            text = stringResource(requireNotNull(status.label())),
+            selected = status == current,
+            // Marking the current status again would rewrite the mark and move the job to the top of the list.
+            onClick = { if (status == current) onDismiss() else onMark(status) },
+        )
+    }
+    if (current != null) {
+        TextButton(onClick = { onMark(null) }, modifier = Modifier.padding(horizontal = Spacing.md)) {
+            Text(stringResource(R.string.job_detail_status_remove), color = MaterialTheme.colorScheme.error)
         }
     }
 }
@@ -208,5 +318,17 @@ internal val sampleJobDetail = JobDetailUiState(
 @Preview
 @Composable
 private fun JobDetailContentPreview() {
-    JobFlowTheme { JobDetailContent(sampleJobDetail, PaddingValues(), onBack = {}, onOpenPosting = {}, onRetry = {}) }
+    JobFlowTheme {
+        JobDetailContent(
+            sampleJobDetail,
+            PaddingValues(),
+            onBack = {},
+            onOpenPosting = {},
+            onRetry = {},
+            onOpenStatus = {},
+            onDismissStatus = {},
+            onMark = {},
+            onErrorShown = {},
+        )
+    }
 }

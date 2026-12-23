@@ -239,10 +239,10 @@ New table `tracker_entries`, schema version 4:
 
   | Error | Action |
   | --- | --- |
-  | network, 5xx, storage | keep dirty, `Result.retry()` until the retry cap, as the other workers |
-  | 404 (job gone) | delete the local row, go on |
+  | network, 5xx, a proxy's 408 or 425, storage | keep dirty, `Result.retry()` until the retry cap, as the other workers |
+  | 404 | go on; delete the local row only once the pull succeeds (job gone). If the pull fails too, the server may not have the tracker API yet: keep dirty |
   | 401 / signed out | stop, keep dirty: the next run for the same user sends them (see Sign-out for a different user) |
-  | 400 | drop the row, report through `ErrorReporter`: retrying cannot fix it |
+  | other 4xx (with or without the API's error body) | drop the row, report through `ErrorReporter`, go on: retrying cannot fix it |
 
 - The worker carries no user id or token in its input. It reads the current
   session when it runs and only sends rows whose `ownerUserId` is that user.
@@ -256,7 +256,7 @@ runs only for the user signed in now.
 
 - `tracker_entries` is cleared with the rest of the database by the existing
   `UserDataStore` clean-up whenever the data owner changes (sign-out, an expired
-  session, a guest signing in, another user). Sign-out also cancels `tracker-sync`.
+  session, a guest signing in, another user). Sign-out cancels `tracker-sync`, then clears Room.
 - The one thing only Room holds is a mark not yet sent, normally for the seconds
   between the tap and the worker's run. If the owner changes in that window
   (offline, then sign-out or sign-in), the mark is lost. Accepted (owner's view,

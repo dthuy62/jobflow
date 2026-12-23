@@ -13,7 +13,7 @@ import me.dthuy.jobflow.domain.model.Salary
 import me.dthuy.jobflow.domain.model.SalaryPeriod
 
 /** A public job posting, shared by every user whose feed lists it. Enums stay wire values, so no value is lost. */
-@Entity(tableName = "job")
+@Entity(tableName = "jobs")
 data class JobEntity(
     @PrimaryKey val jobId: String,
     val title: String,
@@ -61,4 +61,16 @@ private fun SalaryEntity.toDomain(): Salary = Salary(
     max = max,
     currency = currency,
     period = period?.toWireEnum(SalaryPeriod::wireValue),
+)
+
+fun Job.toEntity(): JobEntity = JobEntity(
+    jobId = jobId,
+    title = title,
+    company = company,
+    location = location,
+    remotePolicy = remotePolicy.wireValue,
+    salary = salary?.let { SalaryEntity(it.min, it.max, it.currency, it.period?.wireValue) },
+    url = url,
+    firstSeenAt = firstSeenAt,
+    closed = closed,
 )

@@ -5,8 +5,12 @@ import me.dthuy.jobflow.data.remote.dto.FeedPageDto
 import me.dthuy.jobflow.data.remote.dto.HealthDto
 import me.dthuy.jobflow.data.remote.dto.JobDto
 import me.dthuy.jobflow.data.remote.dto.PreferencesDto
+import me.dthuy.jobflow.data.remote.dto.TrackerEntryDto
+import me.dthuy.jobflow.data.remote.dto.TrackerPageDto
+import me.dthuy.jobflow.data.remote.dto.TrackerUpdateRequest
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.PUT
 import retrofit2.http.Path
@@ -41,4 +45,18 @@ interface JobFlowApi {
     /** Where to push for the signed-in user: this install's FCM token. Answers 204. */
     @PUT("api/v1/me/devices/{installationId}")
     suspend fun putDevice(@Path("installationId") installationId: String, @Body request: DeviceUpdateRequest)
+
+    /** Answers 200 with the stored entry, or 204 with no body when the server already holds a newer mark. */
+    @PUT("api/v1/jobs/{jobId}/tracker")
+    suspend fun putTracker(
+        @Path("jobId") jobId: String,
+        @Body request: TrackerUpdateRequest,
+    ): Response<TrackerEntryDto>
+
+    /** Answers 204. [updatedAt] is when the user removed the mark, so an older removal never beats a newer mark. */
+    @DELETE("api/v1/jobs/{jobId}/tracker")
+    suspend fun deleteTracker(@Path("jobId") jobId: String, @Query("updatedAt") updatedAt: String)
+
+    @GET("api/v1/tracker")
+    suspend fun getTracker(@Query("cursor") cursor: String? = null, @Query("limit") limit: Int? = null): TrackerPageDto
 }

@@ -3,21 +3,21 @@ package me.dthuy.jobflow.navigation
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation3.runtime.NavKey
 import me.dthuy.jobflow.R
 import me.dthuy.jobflow.ui.feed.FeedRoute
-import me.dthuy.jobflow.ui.home.HomeRoute
 import me.dthuy.jobflow.ui.inputs.InputsRoute
 import me.dthuy.jobflow.ui.jobdetail.JobDetailRoute
 import me.dthuy.jobflow.ui.settings.SettingsRoute
+import me.dthuy.jobflow.ui.tracker.TrackerRoute
 
 enum class TopLevelTab(val route: NavKey, val icon: ImageVector, @param:StringRes val label: Int) {
     JOBS(FeedRoute, Icons.Default.Search, R.string.nav_jobs),
-    HOME(HomeRoute, Icons.Default.Home, R.string.nav_home),
+    TRACKER(TrackerRoute, Icons.Default.CheckCircle, R.string.nav_tracker),
     INPUTS(InputsRoute, Icons.Default.Add, R.string.nav_inputs),
     SETTINGS(SettingsRoute, Icons.Default.Settings, R.string.nav_settings),
     ;

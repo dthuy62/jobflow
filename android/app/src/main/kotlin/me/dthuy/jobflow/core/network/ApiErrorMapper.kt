@@ -14,6 +14,9 @@ import timber.log.Timber
 
 private const val HTTP_UNAUTHORIZED = 401
 private const val HTTP_TOO_MANY_REQUESTS = 429
+
+// Request Timeout and Too Early: a proxy's answer about this attempt, not about the request itself.
+private val HTTP_TRY_AGAIN = setOf(408, 425)
 private val CLIENT_ERRORS = 400..499
 
 /**
@@ -45,6 +48,7 @@ private fun HttpException.toHttpError(): DataSourceError {
         apiCode != ApiErrorCode.UNKNOWN -> DataSourceError.ApiRejected(apiCode)
         // A proxy or the platform in front of the API can limit too, without the API's body.
         status == HTTP_TOO_MANY_REQUESTS -> DataSourceError.ApiRejected(ApiErrorCode.RATE_LIMITED)
+        status in HTTP_TRY_AGAIN -> DataSourceError.ServerUnavailable
         status in CLIENT_ERRORS -> DataSourceError.ApiRejected(ApiErrorCode.UNKNOWN)
         else -> {
             Timber.w(this, "API failed with status %d", status)

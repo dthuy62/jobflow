@@ -3,10 +3,10 @@ package me.dthuy.jobflow.navigation
 import androidx.navigation3.runtime.NavKey
 import me.dthuy.jobflow.ui.feed.FeedRoute
 import me.dthuy.jobflow.ui.getstarted.EditPreferencesRoute
-import me.dthuy.jobflow.ui.home.HomeRoute
 import me.dthuy.jobflow.ui.inputs.InputsRoute
 import me.dthuy.jobflow.ui.jobdetail.JobDetailRoute
 import me.dthuy.jobflow.ui.settings.SettingsRoute
+import me.dthuy.jobflow.ui.tracker.TrackerRoute
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -18,7 +18,7 @@ class TopLevelTabsTest {
 
     @Test
     fun `other tabs sit on top of jobs`() {
-        assertEquals(listOf(FeedRoute, HomeRoute), topLevelStack(HomeRoute))
+        assertEquals(listOf(FeedRoute, TrackerRoute), topLevelStack(TrackerRoute))
         assertEquals(listOf(FeedRoute, InputsRoute), topLevelStack(InputsRoute))
         assertEquals(listOf(FeedRoute, SettingsRoute), topLevelStack(SettingsRoute))
     }
@@ -26,7 +26,7 @@ class TopLevelTabsTest {
     @Test
     fun `selected tab follows the top of the stack`() {
         assertEquals(TopLevelTab.SETTINGS, TopLevelTab.of(topLevelStack(SettingsRoute)))
-        assertEquals(TopLevelTab.HOME, TopLevelTab.of(topLevelStack(HomeRoute)))
+        assertEquals(TopLevelTab.TRACKER, TopLevelTab.of(topLevelStack(TrackerRoute)))
         assertEquals(TopLevelTab.JOBS, TopLevelTab.of(topLevelStack(FeedRoute)))
     }
 
@@ -44,6 +44,10 @@ class TopLevelTabsTest {
         assertEquals(false, TopLevelTab.isTabOnTop(stack))
         assertEquals(true, TopLevelTab.isTabOnTop(stack, detailBeside = true))
         assertEquals(TopLevelTab.JOBS, TopLevelTab.of(stack))
+        // The same for a job opened from the Tracker list, which stays the selected tab.
+        val fromTracker = topLevelStack(TrackerRoute) + JobDetailRoute("7")
+        assertEquals(true, TopLevelTab.isTabOnTop(fromTracker, detailBeside = true))
+        assertEquals(TopLevelTab.TRACKER, TopLevelTab.of(fromTracker))
         // Two panes change nothing for a full-screen task.
         assertEquals(
             false,
@@ -78,5 +82,40 @@ class TopLevelTabsTest {
         val chosen = mutableListOf(FeedRoute, JobDetailRoute("2"))
         chosen.fillDetailPane(twoPanes = false, firstJob = "1", opened = "1")
         assertEquals(listOf(FeedRoute, JobDetailRoute("2")), chosen)
+    }
+
+    @Test
+    fun `a job opened from Tracker stays on one pane even when the Jobs tab had opened it by itself`() {
+        val stack = mutableListOf<NavKey>(FeedRoute)
+        var opened = stack.fillDetailPane(twoPanes = true, firstJob = "A", opened = null)
+        stack.clear()
+        stack.addAll(topLevelStack(TrackerRoute))
+        opened = stack.fillDetailPane(twoPanes = true, firstJob = "A", opened = opened)
+        opened = stack.fillDetailPane(twoPanes = false, firstJob = "A", opened = opened)
+        stack.add(JobDetailRoute("A"))
+        stack.fillDetailPane(twoPanes = false, firstJob = "A", opened = opened)
+        assertEquals(listOf(FeedRoute, TrackerRoute, JobDetailRoute("A")), stack)
+    }
+
+    @Test
+    fun `a job chosen again after the one that opened by itself left stays on one pane`() {
+        val stack = mutableListOf<NavKey>(FeedRoute)
+        var opened = stack.fillDetailPane(twoPanes = true, firstJob = "A", opened = null)
+        stack.removeLastOrNull()
+        opened = stack.fillDetailPane(twoPanes = false, firstJob = "A", opened = opened)
+        stack.add(JobDetailRoute("A"))
+        stack.fillDetailPane(twoPanes = false, firstJob = "A", opened = opened)
+        assertEquals(listOf(FeedRoute, JobDetailRoute("A")), stack)
+    }
+
+    @Test
+    fun `the job that opened by itself, then tapped in the list, stays on one pane`() {
+        val stack = mutableListOf<NavKey>(FeedRoute)
+        var opened = stack.fillDetailPane(twoPanes = true, firstJob = "A", opened = null)
+        // An equal route replaces the top, so only openJob can tell the pane the user chose it.
+        opened = stack.openJob("A")
+        opened = stack.fillDetailPane(twoPanes = true, firstJob = "A", opened = opened)
+        stack.fillDetailPane(twoPanes = false, firstJob = "A", opened = opened)
+        assertEquals(listOf(FeedRoute, JobDetailRoute("A")), stack)
     }
 }

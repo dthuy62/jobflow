@@ -6,6 +6,7 @@ import java.time.Instant
 import me.dthuy.jobflow.core.common.ErrorCode
 import me.dthuy.jobflow.core.mvi.UiIntent
 import me.dthuy.jobflow.core.mvi.UiState
+import me.dthuy.jobflow.ui.components.JobPlace
 
 /**
  * What the Job tab shows, decided by [toUiState]. The screen only renders it: one case per screen state, so
@@ -78,18 +79,6 @@ data class FeedJob(
     val reason: String?,
     val score: JobScore,
 )
-
-/** Where a job is: the posting's location, or its work mode when it names no location. */
-@Immutable
-sealed interface JobPlace {
-    data class Named(val name: String) : JobPlace
-
-    data object Remote : JobPlace
-
-    data object Hybrid : JobPlace
-
-    data object OnSite : JobPlace
-}
 
 /** A job's AI score: from the evaluations API, not the feed. Having none is normal, not second class. */
 @Immutable

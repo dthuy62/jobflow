@@ -11,8 +11,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import me.dthuy.jobflow.core.network.ApiJson
 import me.dthuy.jobflow.data.local.dao.FeedDao
-import me.dthuy.jobflow.data.local.entity.FeedItemEntity
-import me.dthuy.jobflow.data.local.entity.FeedItemWithJob
+import me.dthuy.jobflow.data.local.entity.FeedMatchEntity
+import me.dthuy.jobflow.data.local.entity.FeedMatchWithJob
 import me.dthuy.jobflow.data.local.entity.FeedOverviewEntity
 import me.dthuy.jobflow.data.local.entity.JobEntity
 import me.dthuy.jobflow.data.local.entity.toDomain
@@ -95,7 +95,7 @@ class FeedDaoTest {
         dao.replaceFeed("user_a", listOf(entry("user_a", "job_1", 0, "Old")))
         database.useWriterConnection { connection ->
             connection.usePrepared(
-                "CREATE TRIGGER fail_bad BEFORE INSERT ON feed_item WHEN NEW.jobId = 'job_bad' " +
+                "CREATE TRIGGER fail_bad BEFORE INSERT ON feed_matches WHEN NEW.jobId = 'job_bad' " +
                     "BEGIN SELECT RAISE(ABORT, 'full'); END",
             ) { it.step() }
         }
@@ -136,6 +136,38 @@ class FeedDaoTest {
         assertEquals(3, dao.observeOverview("user_a").first()?.newCount)
     }
 
+    @Test
+    fun `observeFeed hides a job marked skipped locally`() = runTest {
+        dao.replaceFeed("user_a", listOf(entry("user_a", "job_1", 0), entry("user_a", "job_2", 1)))
+
+        database.trackerDao().mark("user_a", null, "job_1", "skipped", Instant.ofEpochMilli(5))
+
+        assertEquals(listOf("job_2"), dao.observeFeed("user_a").first().map { it.item.jobId })
+    }
+
+    @Test
+    fun `observeFeed shows the local status over the server's`() = runTest {
+        dao.replaceFeed(
+            "user_a",
+            listOf(entry("user_a", "job_1", 0, status = "applied"), entry("user_a", "job_2", 1, status = "applied")),
+        )
+
+        database.trackerDao().mark("user_a", null, "job_1", "interview", Instant.ofEpochMilli(5))
+        database.trackerDao().mark("user_a", null, "job_2", null, Instant.ofEpochMilli(5))
+
+        assertEquals(listOf("interview", null), dao.observeFeed("user_a").first().map { it.item.trackerStatus })
+    }
+
+    @Test
+    fun `deleteUnusedJobs keeps jobs a tracker row references`() = runTest {
+        dao.replaceFeed("user_a", listOf(entry("user_a", "job_1", 0)))
+        database.trackerDao().mark("user_a", null, "job_1", "applied", Instant.ofEpochMilli(5))
+
+        dao.replaceFeed("user_a", emptyList())
+
+        assertEquals(listOf("job_1"), jobIds())
+    }
+
     private fun overview(user: String, newCount: Int) = FeedOverviewEntity(
         ownerUserId = user,
         newCount = newCount,
@@ -145,30 +177,31 @@ class FeedDaoTest {
     )
 
     private suspend fun jobIds(): List<String> = database.useReaderConnection { connection ->
-        connection.usePrepared("SELECT jobId FROM job ORDER BY jobId") { statement ->
+        connection.usePrepared("SELECT jobId FROM jobs ORDER BY jobId") { statement ->
             buildList { while (statement.step()) add(statement.getText(0)) }
         }
     }
 
-    private fun entry(user: String, jobId: String, position: Int, title: String = "Nurse") = FeedItemWithJob(
-        item = FeedItemEntity(
-            ownerUserId = user,
-            jobId = jobId,
-            position = position,
-            reasons = listOf("Matches your role"),
-            trackerStatus = null,
-            matchedAt = Instant.ofEpochMilli(1),
-        ),
-        job = JobEntity(
-            jobId = jobId,
-            title = title,
-            company = "Example",
-            location = null,
-            remotePolicy = "onsite",
-            salary = null,
-            url = "https://jobs.example.com/$jobId",
-            firstSeenAt = Instant.ofEpochMilli(1),
-            closed = false,
-        ),
-    )
+    private fun entry(user: String, jobId: String, position: Int, title: String = "Nurse", status: String? = null) =
+        FeedMatchWithJob(
+            item = FeedMatchEntity(
+                ownerUserId = user,
+                jobId = jobId,
+                position = position,
+                reasons = listOf("Matches your role"),
+                trackerStatus = status,
+                matchedAt = Instant.ofEpochMilli(1),
+            ),
+            job = JobEntity(
+                jobId = jobId,
+                title = title,
+                company = "Example",
+                location = null,
+                remotePolicy = "onsite",
+                salary = null,
+                url = "https://jobs.example.com/$jobId",
+                firstSeenAt = Instant.ofEpochMilli(1),
+                closed = false,
+            ),
+        )
 }

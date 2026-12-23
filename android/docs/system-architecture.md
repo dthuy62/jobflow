@@ -171,7 +171,7 @@ listed in the [codebase summary](codebase-summary.md#lifetimes).
 
 ## Navigation
 
-Navigation 3 with four top-level tabs (`navigation/TopLevelTab.kt`): Jobs, Home, Inputs and Settings. Selecting a tab
+Navigation 3 with four top-level tabs (`navigation/TopLevelTab.kt`): Jobs, Tracker, Inputs and Settings. Selecting a tab
 replaces the back stack with `topLevelStack(tab)`, which always keeps `FeedRoute` at the bottom, so back from any tab
 returns to Jobs and `FeedViewModel` is never cleared while the app runs. Each feature exposes `XRoute : NavKey` and
 `XScreen`; `navigation/NavGraph.kt` is the only place that knows every feature and passes navigation to screens as

@@ -27,6 +27,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,8 +57,6 @@ import me.dthuy.jobflow.ui.feed.FeedScreen
 import me.dthuy.jobflow.ui.getstarted.EditPreferencesRoute
 import me.dthuy.jobflow.ui.getstarted.EditPreferencesScreen
 import me.dthuy.jobflow.ui.getstarted.OnboardingGate
-import me.dthuy.jobflow.ui.home.HomeContent
-import me.dthuy.jobflow.ui.home.HomeRoute
 import me.dthuy.jobflow.ui.inputs.InputsRoute
 import me.dthuy.jobflow.ui.inputs.InputsScreen
 import me.dthuy.jobflow.ui.jobdetail.JobDetailPlaceholder
@@ -65,6 +64,8 @@ import me.dthuy.jobflow.ui.jobdetail.JobDetailRoute
 import me.dthuy.jobflow.ui.jobdetail.JobDetailScreen
 import me.dthuy.jobflow.ui.settings.SettingsRoute
 import me.dthuy.jobflow.ui.settings.SettingsScreen
+import me.dthuy.jobflow.ui.tracker.TrackerRoute
+import me.dthuy.jobflow.ui.tracker.TrackerScreen
 import me.dthuy.jobflow.ui.welcome.WelcomeScreen
 
 private enum class Root { LOADING, WELCOME, MAIN }
@@ -111,7 +112,7 @@ private fun MainTabs(openJobs: Int) {
     val backStack = rememberNavBackStack(FeedRoute)
     val directive = jobsPaneDirective()
     var firstJob by rememberSaveable { mutableStateOf<String?>(null) }
-    FillDetailPane(backStack, directive.showsTwoPanes, firstJob)
+    val openJob = rememberDetailPane(backStack, directive.showsTwoPanes, firstJob)
     val selectTab: (TopLevelTab) -> Unit = { tab ->
         backStack.clear()
         backStack.addAll(topLevelStack(tab.route))
@@ -129,7 +130,7 @@ private fun MainTabs(openJobs: Int) {
             backStack = backStack,
             modifier = layer,
             onBack = { backStack.removeLastOrNull() },
-            // Places the Jobs list and a job's detail: one pane, or side by side when the window has room.
+            // Places a list (Jobs or Tracker) and a job's detail: one pane, or side by side when the window has room.
             sceneStrategies = listOf(rememberListDetailSceneStrategy(directive = directive)),
             // Order matters: saved-state holder first, then the ViewModel store. Without the second one,
             // hiltViewModel() inside an entry would be scoped to the Activity and never cleared on pop.
@@ -145,7 +146,7 @@ private fun MainTabs(openJobs: Int) {
                 ) {
                     FeedScreen(
                         contentPadding = innerPadding,
-                        onOpenJob = backStack::openJob,
+                        onOpenJob = openJob,
                         onFirstJob = { firstJob = it },
                         onEditPreferences = { backStack.add(EditPreferencesRoute) },
                     )
@@ -153,8 +154,11 @@ private fun MainTabs(openJobs: Int) {
                 entry<JobDetailRoute>(metadata = ListDetailSceneStrategy.detailPane()) { route ->
                     JobDetailPane(route.jobId, innerPadding, onBack = { backStack.removeLastOrNull() })
                 }
-                entry<HomeRoute> {
-                    HomeContent(contentPadding = innerPadding, onOpenInputs = { selectTab(TopLevelTab.INPUTS) })
+                // Opens a job beside its list on wide windows, as the Jobs tab does; nothing opens by itself here.
+                entry<TrackerRoute>(
+                    metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { JobDetailPlaceholder() }),
+                ) {
+                    TrackerScreen(contentPadding = innerPadding, onOpenJob = openJob)
                 }
                 entry<InputsRoute> { InputsScreen(contentPadding = innerPadding) }
                 entry<SettingsRoute> {
@@ -229,7 +233,7 @@ internal fun TabShell(
 
 private val RAIL_MIN_WIDTH = 600.dp
 
-/** A job's detail, alone or beside the Jobs list. */
+/** A job's detail, alone or beside the list it was opened from. */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 private fun JobDetailPane(jobId: String, innerPadding: PaddingValues, onBack: () -> Unit) {
@@ -242,25 +246,32 @@ private fun JobDetailPane(jobId: String, innerPadding: PaddingValues, onBack: ()
     )
 }
 
-/** Beside the list, another job replaces the one shown instead of stacking on it. */
-private fun MutableList<NavKey>.openJob(jobId: String) {
+/**
+ * Beside the list, another job replaces the one shown instead of stacking on it. Answers the auto-open marker of
+ * [fillDetailPane], always null: the user chose this job, even when it is equal to the one that opened by itself.
+ */
+internal fun MutableList<NavKey>.openJob(jobId: String): String? {
     if (lastOrNull() is JobDetailRoute) removeLastOrNull()
     add(JobDetailRoute(jobId))
+    return null
 }
 
 /**
  * With two panes the feed's first job opens by itself whenever the list has nothing beside it, so half the window is
  * never empty. When the window drops to one pane, that job leaves again: a job nobody chose must not cover the list.
+ * Answers how a list opens a job.
  */
 @Composable
-private fun FillDetailPane(backStack: MutableList<NavKey>, twoPanes: Boolean, firstJob: String?) {
+private fun rememberDetailPane(backStack: MutableList<NavKey>, twoPanes: Boolean, firstJob: String?): (String) -> Unit {
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(twoPanes, firstJob, backStack.lastOrNull()) {
         opened = backStack.fillDetailPane(twoPanes, firstJob, opened)
     }
+    // Opening a job is the user's choice: it clears the marker even when the route equals the auto-opened one.
+    return remember(backStack) { { jobId: String -> opened = backStack.openJob(jobId) } }
 }
 
-/** One step of [FillDetailPane]: [opened] is the job it opened by itself; the answer is that job after this step. */
+/** One step of [rememberDetailPane]: [opened] is the job it opened by itself; the answer is that job afterwards. */
 internal fun MutableList<NavKey>.fillDetailPane(twoPanes: Boolean, firstJob: String?, opened: String?): String? {
     val top = lastOrNull()
     return when {
@@ -272,7 +283,8 @@ internal fun MutableList<NavKey>.fillDetailPane(twoPanes: Boolean, firstJob: Str
             removeLastOrNull()
             null
         }
-        else -> opened
+        // Once anything else is on top the opened job is gone: the same job opened again later was chosen.
+        else -> opened?.takeIf { top == JobDetailRoute(it) }
     }
 }
 
