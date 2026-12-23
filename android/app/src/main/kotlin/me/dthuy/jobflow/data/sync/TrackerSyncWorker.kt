@@ -121,7 +121,10 @@ class TrackerSyncWorker @AssistedInject constructor(
 
     /** The server's entry after a PUT 200, or null when the row is gone: a sent removal, or a PUT 204. */
     private suspend fun send(owner: String, row: TrackerEntryEntity): Either<DataSourceError, TrackerEntryWithJob?> =
-        Either.catch(onError = ApiErrorMapper::map) {
+        // Any 404, a proxy's page included: whether the job is gone is settled by the pull.
+        Either.catch(
+            onError = { if (it is HttpException && it.code() == HTTP_NOT_FOUND) NOT_FOUND else ApiErrorMapper.map(it) },
+        ) {
             val updatedAt = row.updatedAt.toString()
             if (row.status == null) {
                 api.deleteTracker(row.jobId, updatedAt)
@@ -183,6 +186,7 @@ class TrackerSyncWorker @AssistedInject constructor(
         const val UNIQUE_WORK_NAME = "tracker-sync"
         private const val TAG = "TrackerSync"
         private const val MAX_RETRIES = 3
+        private const val HTTP_NOT_FOUND = 404
         private val BACKOFF_DELAY: Duration = Duration.ofSeconds(30)
         private val NOT_FOUND = DataSourceError.ApiRejected(ApiErrorCode.NOT_FOUND)
 

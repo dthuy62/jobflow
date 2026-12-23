@@ -111,7 +111,8 @@ private fun TrackerHome(
 ) {
     val overview = remember(state.jobs) { state.jobs.toOverview() }
     val seeAll = stringResource(R.string.tracker_see_all)
-    // The pinned summary ends before the button, however wide the language or the font scale makes it.
+    // The pinned summary ends before the button. At a large font it sits below the button instead, and keeps its width.
+    val largeFont = LocalDensity.current.fontScale >= STACKED_FONT_SCALE
     val seeAllStyle = MaterialTheme.typography.labelLarge
     val seeAllWidth = with(LocalDensity.current) {
         rememberTextMeasurer().measure(seeAll, seeAllStyle).size.width.toDp()
@@ -123,7 +124,7 @@ private fun TrackerHome(
             contentPadding = contentPadding,
             subtitle = overview.summary(),
             itemSpacing = 0.dp,
-            barInset = seeAllWidth + Spacing.sm,
+            barInset = if (largeFont) 0.dp else seeAllWidth + Spacing.sm,
         ) {
             if (overview.cards.isNotEmpty()) {
                 item(key = TrackerItem.Cards, contentType = TrackerItem.Cards) {

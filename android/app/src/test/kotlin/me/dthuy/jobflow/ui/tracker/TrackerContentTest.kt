@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -20,10 +21,12 @@ import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -70,6 +73,9 @@ class TrackerContentTest {
     }
 
     private fun text(id: Int) = context.getString(id)
+
+    /** The list inside the page's list. */
+    private fun cardRow() = compose.onNode(hasScrollToNodeAction() and hasAnyAncestor(hasScrollToNodeAction()))
 
     // Rows carry the same words in their status tags; only chips are selectable.
     private fun chip(label: Int) = compose.onNode(hasText(text(label)) and isSelectable())
@@ -147,6 +153,57 @@ class TrackerContentTest {
     }
 
     @Test
+    fun `a job marked interview from its detail is in view on the way back to a swiped row`() {
+        var state by mutableStateOf(sampleTracker)
+        var detailOpen by mutableStateOf(false)
+        compose.setContent {
+            val saved = rememberSaveableStateHolder()
+            JobFlowTheme {
+                if (!detailOpen) {
+                    saved.SaveableStateProvider("tracker") { TrackerContent(state, PaddingValues(), {}, {}) }
+                }
+            }
+        }
+        cardRow().performScrollToIndex(1)
+        val moved = sampleTracker.jobs.first { it.id == "northwind" }.copy(status = TrackerStatus.INTERVIEW)
+
+        // On a phone the detail covers the tab: the mark changes while the row is gone, and its position is restored.
+        detailOpen = true
+        compose.waitForIdle()
+        state = state.copy(jobs = (listOf(moved) + sampleTracker.jobs.filter { it.id != moved.id }).toImmutableList())
+        detailOpen = false
+
+        val left = compose.onNodeWithText(moved.title).getUnclippedBoundsInRoot().left
+        assertTrue("starts at $left", left >= 0.dp)
+    }
+
+    @Test
+    fun `a swiped row does not jump back when its first job leaves`() {
+        val job = sampleTracker.jobs.first()
+        val jobs = List(7) { job.copy(id = "i$it", title = "Job $it") }
+        var state by mutableStateOf(sampleTracker.copy(jobs = jobs.toImmutableList()))
+        compose.setContent { JobFlowTheme { TrackerContent(state, PaddingValues(), {}, {}) } }
+        cardRow().performScrollToIndex(3)
+
+        state = state.copy(jobs = jobs.drop(1).toImmutableList())
+
+        compose.onNodeWithText("Job 4").assertIsDisplayed()
+    }
+
+    @Test
+    fun `coming back to a swiped row that did not change keeps its place`() {
+        val screen = StateRestorationTester(compose)
+        screen.setContent { JobFlowTheme { TrackerContent(sampleTracker, PaddingValues(), {}, {}) } }
+        cardRow().performScrollToIndex(1)
+        val before = compose.onNodeWithText("Mobile Engineer, Kotlin").getUnclippedBoundsInRoot().left
+
+        screen.emulateSavedInstanceStateRestore()
+
+        val after = compose.onNodeWithText("Mobile Engineer, Kotlin").getUnclippedBoundsInRoot().left
+        assertEquals(before.value, after.value, 1f)
+    }
+
+    @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE) // Real text widths.
     fun `the pinned summary stops before see all`() {
         val job = sampleTracker.jobs.first()
@@ -179,9 +236,7 @@ class TrackerContentTest {
     fun `swiping the cards brings the last one in`() {
         show(sampleTracker)
         val last = "Principal Android Engineer, Payments"
-        // The card row is the list inside the page's list.
-        val row = compose.onNode(hasScrollToNodeAction() and hasAnyAncestor(hasScrollToNodeAction()))
-        repeat(3) { row.performTouchInput { swipeLeft() } }
+        repeat(3) { cardRow().performTouchInput { swipeLeft() } }
 
         compose.onNodeWithText(last).assertIsDisplayed().performClick()
 

@@ -23,7 +23,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
@@ -88,6 +93,15 @@ internal fun JobCards(
     val start = sides.calculateStartPadding(direction)
     val end = sides.calculateEndPadding(direction)
     val state = rememberLazyListState()
+    // A job that moves to the front is the news: go back to it. Saved like the scroll position, so a job marked from
+    // its detail counts too, though the row was gone at the time.
+    val first = jobs.first().id
+    var shownFirst by rememberSaveable { mutableStateOf(first) }
+    LaunchedEffect(first) {
+        // Not when the first job only left: nothing new is at the front, and the user would lose their place.
+        if (first != shownFirst && jobs.any { it.id == shownFirst }) state.scrollToItem(0)
+        shownFirst = first
+    }
     // The system's "remove animations" setting: the cards then only scroll.
     val animated = remember { ValueAnimator.areAnimatorsEnabled() }
     LazyRow(
