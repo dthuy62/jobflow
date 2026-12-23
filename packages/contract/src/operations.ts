@@ -176,7 +176,7 @@ export const operations: readonly Operation[] = [
     path: "/api/v1/auth/refresh",
     operationId: "refreshSession",
     summary:
-      "Get a new access token. The refresh token is not rotated: the answer gives the same one back, and it works until logout, merge or account deletion. Safe to retry. Public.",
+      "Get a new access token. The refresh token is not rotated: the answer gives the same one back, and it works until logout, merge or account deletion, or until a guest has gone 90 days without a refresh. Safe to retry. Public.",
     public: true,
     phase: 1,
     request: { kind: "json", schema: RefreshRequestSchema, example: "requests/auth-refresh" },

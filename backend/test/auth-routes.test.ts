@@ -11,6 +11,7 @@ import { ACCESS_TOKEN_AUDIENCE, ACCESS_TOKEN_ISSUER } from "../src/adapters/jwt-
 import { GUEST_MERGE_STEPS, type GuestMergeStep } from "../src/adapters/pg-user-repository.js";
 import { createPgUserRepository } from "../src/adapters/pg-user-repository.js";
 import { hashRefreshToken } from "../src/core/auth-service.js";
+import { removeIdleGuests } from "../src/core/guests.js";
 import { InvalidTokenError, type UserId } from "../src/core/identity.js";
 import { migrateUp } from "../src/db/migrate.js";
 import { createPool } from "../src/db/pool.js";
@@ -606,6 +607,183 @@ describe("the auth routes, with real PostgreSQL and the app role", () => {
     expect(response.body).not.toContain("aud");
     expect(logLines()).toContainEqual(expect.objectContaining({ msg: "token refused", reason: "ERR_JWT_CLAIM_VALIDATION_FAILED aud" }));
     expect(JSON.stringify(logLines())).not.toContain("secret-other-project");
+  });
+
+  describe("the clean-up of idle guests", () => {
+    const users = () => createPgUserRepository(pool);
+    const idleFor = (userId: string, days: number) =>
+      pool.query("update sessions set last_used_at = now() - make_interval(days => $2) where user_id = $1", [userId, days]);
+    // Two rows a statement, so every test goes through several. Other tests' guests are fresh, so only idle ones go.
+    const cleanUp = (signal = new AbortController().signal) => removeIdleGuests(users(), signal, 2);
+    const none = { closed: 0, removed: 0, finished: true };
+    // Other tests leave closed guests behind.
+    beforeAll(() => cleanUp());
+
+    /** Rows in every table that points at a user, by table. */
+    const rowsOf = async (userId: string) => {
+      const { rows } = await pool.query<{ name: string }>(
+        "select table_name as name from information_schema.columns where table_schema = 'public' and column_name = 'user_id' order by 1"
+      );
+      const counts: Record<string, number> = {};
+      for (const { name } of rows) counts[name] = (await pool.query(`select count(*)::int as n from ${name} where user_id = $1`, [userId])).rows[0].n;
+      return counts;
+    };
+    const jobs = async (count: number): Promise<string[]> => {
+      const { rows } = await pool.query(
+        `with c as (insert into companies (source, slug, name) values ('test', gen_random_uuid()::text, 'Idle Co') returning id)
+         insert into jobs (company_id, external_id, source, title, company, remote_policy, url, description_text)
+         select c.id, i::text, 'test', 'Job', 'Idle Co', 'remote', 'https://jobs.example.com/idle/' || i, 'text' from c, generate_series(1, $1) i returning id`,
+        [count]
+      );
+      return rows.map(({ id }) => id);
+    };
+    /** A guest with a row or more in every user table. */
+    const guestWithData = async () => {
+      const guest = await newGuest();
+      const { userId } = guest.account;
+      const jobIds = await jobs(5);
+      await seedDevice(userId, "phone");
+      await pool.query("insert into preferences (user_id, data) values ($1, '{}')", [userId]);
+      await pool.query("insert into feed_state (user_id) values ($1)", [userId]);
+      await pool.query("insert into feed_matches (user_id, job_id, score, reasons) select $1, unnest($2::uuid[]), 50, '[]'", [userId, jobIds]);
+      await pool.query("insert into tracker_entries (user_id, job_id, status, updated_at) select $1, unnest($2::uuid[]), 'applied', now()", [userId, jobIds]);
+      expect(Object.values(await rowsOf(userId))).not.toContain(0);
+      return guest;
+    };
+
+    it("removes a guest idle for over 90 days with every row of its data, and keeps one idle for 90", async () => {
+      const gone = await guestWithData();
+      const kept = await guestWithData();
+      const before = await rowsOf(kept.account.userId);
+      await idleFor(gone.account.userId, 92);
+      await idleFor(kept.account.userId, 90);
+
+      expect(await cleanUp()).toEqual({ closed: 1, removed: 1, finished: true });
+
+      expect(await userRow(gone.account.userId)).toBeUndefined();
+      expect(new Set(Object.values(await rowsOf(gone.account.userId)))).toEqual(new Set([0]));
+      expect((await refresh(gone.tokens.refreshToken)).statusCode).toBe(401);
+      expect(await rowsOf(kept.account.userId)).toEqual(before);
+      expect((await refresh(kept.tokens.refreshToken)).statusCode).toBe(200);
+    });
+
+    it("counts a refresh as activity, whatever the guest's age", async () => {
+      const { tokens, account } = await newGuest();
+      await pool.query("update users set created_at = now() - interval '1 year' where id = $1", [account.userId]);
+      await idleFor(account.userId, 92);
+      await refreshed(tokens.refreshToken);
+      expect(await cleanUp()).toEqual(none);
+      expect(await userRow(account.userId)).toBeDefined();
+    });
+
+    it("writes the activity at most once a day", async () => {
+      const { tokens } = await newGuest();
+      const version = async () => (await pool.query("select xmin::text as v from sessions where refresh_token_hash = $1", [hashRefreshToken(tokens.refreshToken)])).rows[0].v;
+      const before = await version();
+      await refreshed(tokens.refreshToken);
+      expect(await version()).toBe(before);
+      await pool.query("update sessions set last_used_at = now() - interval '25 hours' where refresh_token_hash = $1", [hashRefreshToken(tokens.refreshToken)]);
+      const stale = await version();
+      await refreshed(tokens.refreshToken);
+      expect(await version()).not.toBe(stale);
+    });
+
+    it("never removes a member, nor a merged guest whose pointer answers a retry", async () => {
+      const guest = await newGuest();
+      const member = await signIn("idle-member", guest.tokens.refreshToken);
+      await idleFor(guest.account.userId, 400);
+      await idleFor(member.account.userId, 400);
+      const closedMember = await signIn("closed-idle-member");
+      await pool.query("update users set deleted_at = now() where id = $1", [closedMember.account.userId]);
+      expect(await cleanUp()).toEqual(none);
+      expect(await userRow(closedMember.account.userId)).toBeDefined();
+      expect((await refresh(member.tokens.refreshToken)).statusCode).toBe(200);
+      expect((await signIn("idle-member", guest.tokens.refreshToken)).guestMerged).toBe(true);
+    });
+
+    it("a run stopped half-way has closed the guest, and the next run finishes it", async () => {
+      const { tokens, account } = await guestWithData();
+      await idleFor(account.userId, 92);
+      expect(await cleanUp(AbortSignal.abort())).toEqual({ closed: 1, removed: 0, finished: false });
+      await users().purgeClosedGuests(2);
+      expect((await refresh(tokens.refreshToken)).statusCode).toBe(401);
+      expect((await me(tokens)).statusCode).toBe(401);
+      expect((await signIn("after-closing", tokens.refreshToken)).guestMerged).toBe(false);
+      expect(await cleanUp()).toEqual({ closed: 0, removed: 1, finished: true });
+      expect(await userRow(account.userId)).toBeUndefined();
+    });
+
+    it("closes a backlog in steps too, each no larger than asked", async () => {
+      const guests = await Promise.all([1, 2, 3, 4, 5].map(() => newGuest()));
+      for (const { account } of guests) await idleFor(account.userId, 92);
+      expect(await users().closeIdleGuests(90, 2)).toBe(2);
+      expect(await cleanUp()).toEqual({ closed: 3, removed: 5, finished: true });
+    });
+
+    it("deletes a guest's marks a few at a time, never all at once with the guest", async () => {
+      const { account } = await guestWithData();
+      await idleFor(account.userId, 92);
+      await users().closeIdleGuests(90, 2);
+      const left: number[] = [];
+      for (let finished = false; !finished; ) {
+        left.push((await rowsOf(account.userId)).tracker_entries!);
+        ({ finished } = await users().purgeClosedGuests(2));
+      }
+      expect([...new Set(left)]).toEqual([5, 3, 1]);
+    });
+
+    it("goes on past the first group of guests", async () => {
+      await pool.query(
+        `with u as (insert into users select from generate_series(1, 41) returning id)
+         insert into sessions (user_id, refresh_token_hash, last_used_at) select id, sha256(id::text::bytea), now() - interval '92 days' from u`
+      );
+      expect(await cleanUp()).toEqual({ closed: 41, removed: 41, finished: true });
+    });
+
+    it("leaves a guest that is coming back or signing in at that moment", async () => {
+      const { account } = await newGuest();
+      await idleFor(account.userId, 92);
+      const other = await pool.connect();
+      try {
+        for (const lock of ["update sessions set last_used_at = last_used_at where user_id = $1", "select 1 from users where id = $1 for update"]) {
+          await other.query("begin");
+          await other.query(lock, [account.userId]);
+          expect(await cleanUp()).toEqual(none);
+          await other.query("rollback");
+        }
+      } finally {
+        other.release();
+      }
+      expect((await cleanUp()).removed).toBe(1);
+    });
+
+    it("waits for matching that is writing for the guest, instead of deadlocking with it", async () => {
+      const guests = [await guestWithData(), await guestWithData()].map(({ account }) => account.userId).sort();
+      const [first, last] = guests as [string, string];
+      for (const userId of guests) await idleFor(userId, 92);
+      // Stored in the reverse of the id order, so deleting in storage order would lock the wrong guest first.
+      await pool.query("delete from preferences where user_id = any($1)", [guests]);
+      for (const userId of [last, first]) await pool.query("insert into preferences (user_id, data) values ($1, '{}')", [userId]);
+      const [jobId] = await jobs(1);
+      const matching = await pool.connect();
+      try {
+        // As the match store does: the preferences first, in id order, then the matches.
+        const lockPreferences = (userId: string) => matching.query("select 1 from preferences where user_id = $1 for share", [userId]);
+        await matching.query("begin");
+        await lockPreferences(first);
+        const running = cleanUp();
+        await expect
+          .poll(async () => (await pool.query("select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'")).rows[0].n)
+          .toBe(1);
+        expect((await rowsOf(first)).feed_matches).toBe(5);
+        await lockPreferences(last);
+        await matching.query("insert into feed_matches (user_id, job_id, score, reasons) values ($1, $2, 50, '[]')", [first, jobId]);
+        await matching.query("commit");
+        expect((await running).removed).toBe(2);
+      } finally {
+        matching.release();
+      }
+    });
   });
 
   it("deleting a user takes its sessions, tokens and devices along, and a guest merged into it survives with no pointer", async () => {

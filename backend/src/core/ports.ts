@@ -21,8 +21,11 @@ export interface SessionRepository {
   /** Creates a guest, its session and its first refresh token, all or nothing. */
   startGuest(tokenHash: Buffer): Promise<{ readonly account: Account; readonly sessionId: SessionId }>;
   start(userId: UserId, tokenHash: Buffer): Promise<SessionId>;
-  /** The live session holding this refresh token: not revoked, and its user neither deleted nor merged. */
-  findByRefreshToken(tokenHash: Buffer): Promise<{ readonly userId: UserId; readonly sessionId: SessionId } | undefined>;
+  /**
+   * The live session holding this refresh token: not revoked, and its user neither deleted nor merged. Records the
+   * session as used, to the day.
+   */
+  useRefreshToken(tokenHash: Buffer): Promise<{ readonly userId: UserId; readonly sessionId: SessionId } | undefined>;
   /** Idempotent. */
   revoke(sessionId: SessionId, reason: "logout"): Promise<void>;
   /** The account, when the session is live and its user is neither deleted nor merged. One query. */
@@ -38,6 +41,17 @@ export interface UserRepository {
    * also on a retry. False, with nothing changed, for any other token.
    */
   mergeGuest(guestTokenHash: Buffer, memberId: UserId): Promise<boolean>;
+  /**
+   * Closes at most `limit` guests whose session was not used for `idleDays`: their tokens stop working at once. Returns
+   * how many: fewer than `limit` means there are no more.
+   * Never a member, nor a guest whose merge or refresh got there first.
+   */
+  closeIdleGuests(idleDays: number, limit: number): Promise<number>;
+  /**
+   * One step of deleting closed guests for good, at most `maxRows` rows per statement. `removed` counts the guests that
+   * are gone completely. Call again until `finished`.
+   */
+  purgeClosedGuests(maxRows: number): Promise<{ readonly removed: number; readonly finished: boolean }>;
 }
 
 export interface DeviceRepository {

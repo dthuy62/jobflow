@@ -74,7 +74,7 @@ export function createAuthService({ identities, accessTokens, sessions, users, d
 
     // Not rotated: the same refresh token comes back until the session ends.
     async refresh(refreshToken) {
-      const session = await sessions.findByRefreshToken(hashRefreshToken(refreshToken));
+      const session = await sessions.useRefreshToken(hashRefreshToken(refreshToken));
       if (!session) throw new InvalidTokenError();
       return tokensFor(session, session.sessionId, refreshToken);
     },
