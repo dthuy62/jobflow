@@ -66,6 +66,14 @@ class ApiErrorMapperTest {
     }
 
     @Test
+    fun `a 404 from in front of the API still means not found`() {
+        assertEquals(
+            DataSourceError.ApiRejected(ApiErrorCode.NOT_FOUND),
+            ApiErrorMapper.map(httpError(404, "<html>Not Found</html>")),
+        )
+    }
+
+    @Test
     fun `a 408 or 425 from in front of the API can pass later, like a 5xx`() {
         assertEquals(DataSourceError.ServerUnavailable, ApiErrorMapper.map(httpError(408, "")))
         assertEquals(DataSourceError.ServerUnavailable, ApiErrorMapper.map(httpError(425, "<html>Too Early</html>")))

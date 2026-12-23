@@ -158,6 +158,16 @@ class TrackerSyncWorkerTest {
     }
 
     @Test
+    fun `a proxy's 404 page costs no mark`() = runTest {
+        dao.mark(owner, job("job_1").toEntity(), "job_1", "skipped", at(5))
+        val page = "<html>Not Found</html>"
+        val api = TrackerApi(put = { _, _ -> errorResponse(404, page) }, list = { throw httpError(404, page) })
+
+        assertEquals(ListenableWorker.Result.failure(), run(api))
+        assertEquals(listOf("job_1"), dao.dirty(owner).map { it.jobId })
+    }
+
+    @Test
     fun `a mark changed after its 404 is kept`() = runTest {
         dao.mark(owner, job("job_1").toEntity(), "job_1", "applied", at(5))
         val api = TrackerApi(
