@@ -38,10 +38,16 @@ export function createPgSessionRepository(pool: Pick<Pool, "query">): SessionRep
       return firstRow(rows, "session insert").id as SessionId;
     },
 
-    async findByRefreshToken(tokenHash) {
+    async useRefreshToken(tokenHash) {
       const { rows } = await pool.query<{ id: string; user_id: string }>(
-        `SELECT s.id, s.user_id FROM sessions s JOIN users u ON u.id = s.user_id
-         WHERE s.refresh_token_hash = $1 AND s.revoked_at IS NULL AND u.deleted_at IS NULL`,
+        // Records the use at most once a day: the guest clean-up counts days, and most refreshes then write nothing.
+        `WITH live AS (
+           SELECT s.id, s.user_id FROM sessions s JOIN users u ON u.id = s.user_id
+           WHERE s.refresh_token_hash = $1 AND s.revoked_at IS NULL AND u.deleted_at IS NULL
+         ), used AS (
+           UPDATE sessions s SET last_used_at = now() FROM live WHERE s.id = live.id AND s.last_used_at < now() - interval '1 day'
+         )
+         SELECT id, user_id FROM live`,
         [tokenHash]
       );
       const [row] = rows;

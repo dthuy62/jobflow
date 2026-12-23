@@ -608,6 +608,84 @@ describe("the auth routes, with real PostgreSQL and the app role", () => {
     expect(JSON.stringify(logLines())).not.toContain("secret-other-project");
   });
 
+  describe("the clean-up of idle guests", () => {
+    const users = () => createPgUserRepository(pool);
+    const idleFor = (userId: string, days: number) =>
+      pool.query("update sessions set last_used_at = now() - make_interval(days => $2) where user_id = $1", [userId, days]);
+    // Other tests' guests are all fresh, so only the ones a test made idle can go.
+    const cleanUp = (limit = 100) => users().removeIdleGuests(90, limit);
+
+    it("removes a guest idle for over 90 days with its data, and keeps one idle for less", async () => {
+      const gone = await newGuest();
+      const kept = await newGuest();
+      await seedDevice(gone.account.userId, "phone");
+      await idleFor(gone.account.userId, 91);
+      await idleFor(kept.account.userId, 89);
+
+      expect(await cleanUp()).toBe(1);
+
+      expect(await userRow(gone.account.userId)).toBeUndefined();
+      expect(await devicesOf(gone.account.userId)).toEqual([]);
+      expect((await refresh(gone.tokens.refreshToken)).statusCode).toBe(401);
+      expect((await refresh(kept.tokens.refreshToken)).statusCode).toBe(200);
+    });
+
+    it("counts a refresh as activity, whatever the guest's age", async () => {
+      const { tokens, account } = await newGuest();
+      await pool.query("update users set created_at = now() - interval '1 year' where id = $1", [account.userId]);
+      await idleFor(account.userId, 91);
+      await refreshed(tokens.refreshToken);
+      expect(await cleanUp()).toBe(0);
+      expect(await userRow(account.userId)).toBeDefined();
+    });
+
+    it("writes the activity at most once a day", async () => {
+      const { tokens } = await newGuest();
+      const version = async () => (await pool.query("select xmin::text as v from sessions where refresh_token_hash = $1", [hashRefreshToken(tokens.refreshToken)])).rows[0].v;
+      const before = await version();
+      await refreshed(tokens.refreshToken);
+      expect(await version()).toBe(before);
+    });
+
+    it("never removes a member, nor a merged guest whose pointer answers a retry", async () => {
+      const guest = await newGuest();
+      const member = await signIn("idle-member", guest.tokens.refreshToken);
+      await idleFor(guest.account.userId, 400);
+      await idleFor(member.account.userId, 400);
+      expect(await cleanUp()).toBe(0);
+      expect((await refresh(member.tokens.refreshToken)).statusCode).toBe(200);
+      expect((await signIn("idle-member", guest.tokens.refreshToken)).guestMerged).toBe(true);
+    });
+
+    it("removes at most the batch, longest idle first", async () => {
+      const [older, newer] = [await newGuest(), await newGuest()];
+      await idleFor(older.account.userId, 200);
+      await idleFor(newer.account.userId, 100);
+      expect(await cleanUp(1)).toBe(1);
+      expect(await userRow(older.account.userId)).toBeUndefined();
+      expect(await userRow(newer.account.userId)).toBeDefined();
+      expect(await cleanUp(1)).toBe(1);
+      expect(await cleanUp(1)).toBe(0);
+    });
+
+    it("leaves a guest that is coming back or signing in at that moment", async () => {
+      const { account } = await newGuest();
+      await idleFor(account.userId, 91);
+      const other = await pool.connect();
+      try {
+        for (const lock of ["update sessions set last_used_at = last_used_at where user_id = $1", "select 1 from users where id = $1 for update"]) {
+          await other.query("begin");
+          await other.query(lock, [account.userId]);
+          expect(await cleanUp()).toBe(0);
+          await other.query("rollback");
+        }
+      } finally {
+        other.release();
+      }
+      expect(await cleanUp()).toBe(1);
+    });
+  });
+
   it("deleting a user takes its sessions, tokens and devices along, and a guest merged into it survives with no pointer", async () => {
     const guest = await newGuest();
     const member = await signIn("member-leaving", guest.tokens.refreshToken);

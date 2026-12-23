@@ -232,7 +232,7 @@ never contain CV text, prompts or AI output.
   app starts one guest per install: reinstalling is the only way to get another.
   This is a product rule, not abuse protection. A guest has no sign-out, because
   that would lose their data; they leave by deleting it. The backend removes
-  guests by last activity.
+  guests after 90 days without activity (owner, 2026-12-23).
 - **Tokens.**
   - Access token: a JWT signed with HS256, with `kid` in the header and only
     `iss`, `aud`, `sub` (`users.id`), `sid` (the session), `iat` and `exp`. It

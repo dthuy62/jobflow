@@ -4,12 +4,13 @@ import { createPgBossQueue } from "./adapters/pg-boss-queue.js";
 import { createPgDeviceRepository } from "./adapters/pg-device-repository.js";
 import { createPgJobIndex } from "./adapters/pg-job-index.js";
 import { createPgMatchStore } from "./adapters/pg-match-store.js";
+import { createPgUserRepository } from "./adapters/pg-user-repository.js";
 import { createJobSources } from "./adapters/sources/index.js";
 import { DEV_ONLY_COMPANIES, SEED_COMPANIES } from "./adapters/sources/seed-companies.js";
 import { loadWorkerConfig } from "./config.js";
 import { matchDueJobs, scanCompany } from "./core/feed.js";
 import type { UserId } from "./core/identity.js";
-import { matchDueJobsJob, matchPending, matchUserJob, matchUserKey, notifyNewMatches as notifyNewMatchesJob, pushSend, scanAll, scanCompanyJob, systemHeartbeat } from "./core/jobs.js";
+import { GUEST_IDLE_DAYS, matchDueJobsJob, matchPending, matchUserJob, matchUserKey, notifyNewMatches as notifyNewMatchesJob, pushSend, removeIdleGuestsJob, scanAll, scanCompanyJob, systemHeartbeat } from "./core/jobs.js";
 import { matchUserAndTell, notifyNewMatches, sendPush } from "./core/push.js";
 import { createPool } from "./db/pool.js";
 import { createWorkerLogger, describeFailure, describeJobFailure } from "./logging.js";
@@ -25,6 +26,10 @@ const NOTIFY_CRON = "45 23,7 * * *";
 const MATCH_PENDING_CRON = "* * * * *";
 const MATCH_DUE_JOBS_CRON = "* * * * *";
 const MATCH_PENDING_BATCH = 1000;
+/** 03:00 in Vietnam, when the fewest people are using the app. */
+const REMOVE_IDLE_GUESTS_CRON = "0 20 * * *";
+/** Small, because each guest can take hundreds of matches along within the statement timeout. */
+const REMOVE_IDLE_GUESTS_BATCH = 100;
 
 async function main(): Promise<void> {
   const config = loadWorkerConfig(process.env);
@@ -36,6 +41,7 @@ async function main(): Promise<void> {
   const devOnly = config.env !== "production";
   const sources = createJobSources({ devOnly });
   const devices = createPgDeviceRepository(pool);
+  const users = createPgUserRepository(pool);
   const sender = config.fcmServiceAccountFile ? createFcmPushSender({ serviceAccount: readServiceAccount(config.fcmServiceAccountFile) }) : createLogPushSender(logger);
 
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
@@ -96,11 +102,21 @@ async function main(): Promise<void> {
       logger.info({ job: notifyNewMatchesJob.name, alerts }, "new-match alerts queued");
     });
     await queue.register(pushSend, ({ userId, message }) => sendPush({ devices, sender }, userId as UserId, message));
+    await queue.register(removeIdleGuestsJob, async (_payload, signal) => {
+      let removed = 0;
+      let batch: number;
+      do {
+        batch = await users.removeIdleGuests(GUEST_IDLE_DAYS, REMOVE_IDLE_GUESTS_BATCH);
+        removed += batch;
+      } while (batch === REMOVE_IDLE_GUESTS_BATCH && !signal.aborted);
+      logger.info({ job: removeIdleGuestsJob.name, removed }, "idle guests removed");
+    });
     await queue.schedule(systemHeartbeat, HEARTBEAT_CRON, {});
     await queue.schedule(scanAll, SCAN_CRON, {});
     await queue.schedule(notifyNewMatchesJob, NOTIFY_CRON, {});
     await queue.schedule(matchPending, MATCH_PENDING_CRON, {});
     await queue.schedule(matchDueJobsJob, MATCH_DUE_JOBS_CRON, {});
+    await queue.schedule(removeIdleGuestsJob, REMOVE_IDLE_GUESTS_CRON, {});
   } catch (error) {
     await queue.stop();
     await pool.end();

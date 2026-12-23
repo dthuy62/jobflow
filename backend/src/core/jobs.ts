@@ -97,5 +97,10 @@ export const pushSend: JobDefinition<{ userId: string; message: PushMessage }> =
   schema: z.strictObject({ userId: Uuid, message: PushMessagePayload })
 };
 
+/** Once a day: deletes guests nobody has used for `GUEST_IDLE_DAYS`. */
+export const removeIdleGuestsJob: JobDefinition<Record<string, never>> = { name: "users.remove-idle-guests", schema: z.strictObject({}) };
+/** Long enough for a break in a job search (owner, 2026-12-23). */
+export const GUEST_IDLE_DAYS = 90;
+
 /** Every job the system runs. The migrate step creates their queues; nothing creates a queue at run time. */
-export const ALL_JOBS: readonly JobDefinition<never>[] = [systemHeartbeat, scanAll, scanCompanyJob, matchDueJobsJob, matchPending, matchUserJob, notifyNewMatches, pushSend] as JobDefinition<never>[];
+export const ALL_JOBS: readonly JobDefinition<never>[] = [systemHeartbeat, scanAll, scanCompanyJob, matchDueJobsJob, matchPending, matchUserJob, notifyNewMatches, pushSend, removeIdleGuestsJob] as JobDefinition<never>[];

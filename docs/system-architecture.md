@@ -66,8 +66,13 @@ token, whose session must still be live, locks the guest row, runs
 revokes the guest's sessions. `merged_into` gives a retry the same answer and stops a guest
 merging twice. A member's token never merges: only a user with no provider subject is a guest.
 
-Known limits: nothing removes abandoned sessions yet (an unused guest, a lost sign-in answer);
-that waits for the guest clean-up job. Until App Check lands, a copied refresh token works until
+Idle guests: a refresh records the session as used (`sessions.last_used_at`, to the day). Every night at
+03:00 Vietnam time the worker's `users.remove-idle-guests` deletes the guests not used for 90 days
+(owner, 2026-12-23), with all their data, for good. Members and merged guests are never removed. The app
+allows one guest per install, so a removed guest who comes back has to sign in, or reinstall.
+
+Known limits: nothing removes a member's abandoned session (a lost sign-in answer) or a merged
+guest's empty row. Until App Check lands, a copied refresh token works until
 its session ends. A guest cannot end its own session, because logout would lose its data; until
 `DELETE /me` ships, a stolen guest refresh token stays usable. Rate limits are in memory per
 instance.

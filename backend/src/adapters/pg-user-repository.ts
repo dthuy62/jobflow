@@ -81,6 +81,22 @@ export function createPgUserRepository(pool: Pick<Pool, "query" | "connect">, gu
         await client.query("UPDATE users SET deleted_at = now(), merged_into = $2 WHERE id = $1", [guest.id, memberId]);
         await client.query("UPDATE sessions SET revoked_at = now(), revoked_reason = 'merged' WHERE user_id = $1 AND revoked_at IS NULL", [guest.id]);
         return true;
-      })
+      }),
+
+    async removeIdleGuests(idleDays, limit) {
+      // A guest has one session. Locking it re-checks last_used_at, so a guest that came back since is kept. Every
+      // table with user data cascades from users. A merged guest stays: its merged_into answers a sign-in's retry.
+      const { rowCount } = await pool.query(
+        `WITH idle AS (
+           SELECT u.id FROM users u JOIN sessions s ON s.user_id = u.id
+           WHERE u.auth_subject IS NULL AND u.deleted_at IS NULL AND s.last_used_at < now() - make_interval(days => $1)
+           ORDER BY s.last_used_at LIMIT $2
+           FOR UPDATE OF u, s SKIP LOCKED
+         )
+         DELETE FROM users USING idle WHERE users.id = idle.id`,
+        [idleDays, limit]
+      );
+      return rowCount ?? 0;
+    }
   };
 }
