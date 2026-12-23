@@ -138,6 +138,38 @@ class TrackerSyncWorkerTest {
     }
 
     @Test
+    fun `a server without the tracker API costs no mark`() = runTest {
+        dao.mark(owner, job("job_1").toEntity(), "job_1", "skipped", at(5))
+        dao.mark(owner, job("job_2").toEntity(), "job_2", null, at(6))
+        val notFound = contractFixture("errors/not-found.json")
+        // An older server answers 404 to every tracker route, the list included.
+        val api = TrackerApi(
+            put = { _, _ -> errorResponse(404, notFound) },
+            delete = { throw httpError(404, notFound) },
+            list = { throw httpError(404, notFound) },
+        )
+
+        assertEquals(ListenableWorker.Result.failure(), run(api))
+        assertEquals(listOf("job_1", "job_2"), dao.dirty(owner).map { it.jobId })
+
+        // Once the server has it, the next run sends them.
+        assertEquals(ListenableWorker.Result.success(), run(TrackerApi()))
+        assertEquals(listOf(TrackerEntryEntity(owner, "job_1", "skipped", at(5), dirty = false)), rows())
+    }
+
+    @Test
+    fun `a mark changed after its 404 is kept`() = runTest {
+        dao.mark(owner, job("job_1").toEntity(), "job_1", "applied", at(5))
+        val api = TrackerApi(
+            put = { _, _ -> errorResponse(404, contractFixture("errors/not-found.json")) },
+            list = { dao.mark(owner, null, "job_1", "interview", at(9)) },
+        )
+
+        assertEquals(ListenableWorker.Result.success(), run(api))
+        assertEquals(listOf(TrackerEntryEntity(owner, "job_1", "interview", at(9), dirty = true)), rows())
+    }
+
+    @Test
     fun `400 drops the row and reports it`() = runTest {
         dao.mark(owner, job("job_1").toEntity(), "job_1", "applied", at(5))
         val api = TrackerApi(put = { _, _ -> errorResponse(400, contractFixture("errors/validation-error.json")) })
@@ -328,9 +360,11 @@ class TrackerSyncWorkerTest {
     private suspend fun marked(): List<Pair<String, String?>> =
         dao.observeMarked(owner, null, false).first().map { it.entry.jobId to it.entry.status }
 
-    /** A small server: it lists what it accepted, unless [pages] are given. */
+    /** A small server: it lists what it accepted, unless [pages] are given. [delete] and [list] run first. */
     private class TrackerApi(
         private val pages: Map<String?, TrackerPageDto>? = null,
+        private val delete: suspend () -> Unit = {},
+        private val list: suspend () -> Unit = {},
         private val put: suspend (String, TrackerUpdateRequest) -> Response<TrackerEntryDto> = { jobId, request ->
             Response.success(entry(jobId, request.status, Instant.parse(request.updatedAt)))
         },
@@ -348,11 +382,13 @@ class TrackerSyncWorkerTest {
 
         override suspend fun deleteTracker(jobId: String, updatedAt: String) {
             calls += "DELETE $jobId $updatedAt"
+            delete()
             stored.remove(jobId)
         }
 
         override suspend fun getTracker(cursor: String?, limit: Int?): TrackerPageDto {
             calls += "GET $cursor"
+            list()
             return pages?.getValue(cursor) ?: TrackerPageDto(stored.values.toList(), nextCursor = null)
         }
     }

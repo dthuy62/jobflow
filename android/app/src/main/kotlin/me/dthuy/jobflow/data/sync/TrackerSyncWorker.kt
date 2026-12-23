@@ -59,7 +59,10 @@ class TrackerSyncWorker @AssistedInject constructor(
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val owner = currentOwner() ?: return Result.failure()
-        return push(owner).flatMap { pull(owner) }.fold(
+        // A 404 means the job is gone, or that this server has no tracker API yet. Only a list that then loads tells
+        // them apart, so these rows are dropped after the pull and stay dirty if it fails.
+        val notFound = mutableListOf<TrackerEntryEntity>()
+        return push(owner, notFound).flatMap { pull(owner) }.flatMap { drop(notFound) }.fold(
             onLeft = { error ->
                 Timber.tag(TAG).i("Tracker sync failed (attempt %d): %s", runAttemptCount, error)
                 when {
@@ -76,20 +79,31 @@ class TrackerSyncWorker @AssistedInject constructor(
         )
     }
 
-    private suspend fun push(owner: String): Either<DataSourceError, Unit> = local {
-        dao.dirty(owner)
-    }.flatMap { rows ->
-        // Stops at the first row that ends the run; the rest stay dirty.
-        rows.fold(Unit.right() as Either<DataSourceError, Unit>) { done, row -> done.flatMap { push(owner, row) } }
-    }
+    /** Sends every dirty row; those the server answers 404 to are added to [notFound], still dirty. */
+    private suspend fun push(owner: String, notFound: MutableList<TrackerEntryEntity>): Either<DataSourceError, Unit> =
+        local {
+            dao.dirty(owner)
+        }.flatMap { rows ->
+            // Stops at the first row that ends the run; the rest stay dirty.
+            rows.fold(Unit.right() as Either<DataSourceError, Unit>) { done, row ->
+                done.flatMap { push(owner, row, notFound) }
+            }
+        }
 
-    private suspend fun push(owner: String, row: TrackerEntryEntity): Either<DataSourceError, Unit> {
+    private suspend fun push(
+        owner: String,
+        row: TrackerEntryEntity,
+        notFound: MutableList<TrackerEntryEntity>,
+    ): Either<DataSourceError, Unit> {
         // The token belongs to whoever is signed in now: never send another owner's row with it.
         if (currentOwner() != owner) return DataSourceError.SessionExpired.left()
         return send(owner, row).fold(
             onLeft = { error ->
                 when (error) {
-                    NOT_FOUND -> dropIfUnchanged(row)
+                    NOT_FOUND -> {
+                        notFound += row
+                        Unit.right()
+                    }
                     // Any other 4xx (a 401 is SessionExpired), with or without the API's body: retrying cannot fix
                     // the request, so the row goes and the later rows are still sent.
                     is DataSourceError.ApiRejected if !error.isPassing() -> {
@@ -136,6 +150,13 @@ class TrackerSyncWorker @AssistedInject constructor(
         } while (cursor != null)
         // After a sign-out or switch the list is another user's: the new user's own run reads theirs.
         return local { if (currentOwner() == owner) dao.replaceFromServer(owner, entries) }
+    }
+
+    private suspend fun drop(gone: List<TrackerEntryEntity>): Either<DataSourceError, Unit> {
+        if (gone.isNotEmpty()) Timber.tag(TAG).i("Dropping %d marks: the server no longer has the jobs", gone.size)
+        return gone.fold(Unit.right() as Either<DataSourceError, Unit>) { done, row ->
+            done.flatMap { dropIfUnchanged(row) }
+        }
     }
 
     private suspend fun dropIfUnchanged(row: TrackerEntryEntity): Either<DataSourceError, Unit> =
