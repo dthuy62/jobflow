@@ -693,7 +693,10 @@ describe("the auth routes, with real PostgreSQL and the app role", () => {
       const member = await signIn("idle-member", guest.tokens.refreshToken);
       await idleFor(guest.account.userId, 400);
       await idleFor(member.account.userId, 400);
+      const closedMember = await signIn("closed-idle-member");
+      await pool.query("update users set deleted_at = now() where id = $1", [closedMember.account.userId]);
       expect(await cleanUp()).toEqual(none);
+      expect(await userRow(closedMember.account.userId)).toBeDefined();
       expect((await refresh(member.tokens.refreshToken)).statusCode).toBe(200);
       expect((await signIn("idle-member", guest.tokens.refreshToken)).guestMerged).toBe(true);
     });
@@ -708,6 +711,33 @@ describe("the auth routes, with real PostgreSQL and the app role", () => {
       expect((await signIn("after-closing", tokens.refreshToken)).guestMerged).toBe(false);
       expect(await cleanUp()).toEqual({ closed: 0, removed: 1, finished: true });
       expect(await userRow(account.userId)).toBeUndefined();
+    });
+
+    it("closes a backlog in steps too, each no larger than asked", async () => {
+      const guests = await Promise.all([1, 2, 3, 4, 5].map(() => newGuest()));
+      for (const { account } of guests) await idleFor(account.userId, 92);
+      expect(await users().closeIdleGuests(90, 2)).toBe(2);
+      expect(await cleanUp()).toEqual({ closed: 3, removed: 5, finished: true });
+    });
+
+    it("deletes a guest's marks a few at a time, never all at once with the guest", async () => {
+      const { account } = await guestWithData();
+      await idleFor(account.userId, 92);
+      await users().closeIdleGuests(90, 2);
+      const left: number[] = [];
+      for (let finished = false; !finished; ) {
+        left.push((await rowsOf(account.userId)).tracker_entries!);
+        ({ finished } = await users().purgeClosedGuests(2));
+      }
+      expect([...new Set(left)]).toEqual([5, 3, 1]);
+    });
+
+    it("goes on past the first group of guests", async () => {
+      await pool.query(
+        `with u as (insert into users select from generate_series(1, 41) returning id)
+         insert into sessions (user_id, refresh_token_hash, last_used_at) select id, sha256(id::text::bytea), now() - interval '92 days' from u`
+      );
+      expect(await cleanUp()).toEqual({ closed: 41, removed: 41, finished: true });
     });
 
     it("leaves a guest that is coming back or signing in at that moment", async () => {
@@ -728,21 +758,28 @@ describe("the auth routes, with real PostgreSQL and the app role", () => {
     });
 
     it("waits for matching that is writing for the guest, instead of deadlocking with it", async () => {
-      const { account } = await guestWithData();
-      await idleFor(account.userId, 92);
+      const guests = [await guestWithData(), await guestWithData()].map(({ account }) => account.userId).sort();
+      const [first, last] = guests as [string, string];
+      for (const userId of guests) await idleFor(userId, 92);
+      // Stored in the reverse of the id order, so deleting in storage order would lock the wrong guest first.
+      await pool.query("delete from preferences where user_id = any($1)", [guests]);
+      for (const userId of [last, first]) await pool.query("insert into preferences (user_id, data) values ($1, '{}')", [userId]);
       const [jobId] = await jobs(1);
       const matching = await pool.connect();
       try {
-        // As the match store does: the preferences first, then the matches.
+        // As the match store does: the preferences first, in id order, then the matches.
+        const lockPreferences = (userId: string) => matching.query("select 1 from preferences where user_id = $1 for share", [userId]);
         await matching.query("begin");
-        await matching.query("select 1 from preferences where user_id = $1 for share", [account.userId]);
+        await lockPreferences(first);
         const running = cleanUp();
         await expect
           .poll(async () => (await pool.query("select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'")).rows[0].n)
           .toBe(1);
-        await matching.query("insert into feed_matches (user_id, job_id, score, reasons) values ($1, $2, 50, '[]')", [account.userId, jobId]);
+        expect((await rowsOf(first)).feed_matches).toBe(5);
+        await lockPreferences(last);
+        await matching.query("insert into feed_matches (user_id, job_id, score, reasons) values ($1, $2, 50, '[]')", [first, jobId]);
         await matching.query("commit");
-        expect((await running).removed).toBe(1);
+        expect((await running).removed).toBe(2);
       } finally {
         matching.release();
       }

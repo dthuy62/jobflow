@@ -42,10 +42,11 @@ export interface UserRepository {
    */
   mergeGuest(guestTokenHash: Buffer, memberId: UserId): Promise<boolean>;
   /**
-   * Closes every guest whose session was not used for `idleDays`: its tokens stop working at once. Returns how many.
+   * Closes at most `limit` guests whose session was not used for `idleDays`: their tokens stop working at once. Returns
+   * how many: fewer than `limit` means there are no more.
    * Never a member, nor a guest whose merge or refresh got there first.
    */
-  closeIdleGuests(idleDays: number): Promise<number>;
+  closeIdleGuests(idleDays: number, limit: number): Promise<number>;
   /**
    * One step of deleting closed guests for good, at most `maxRows` rows per statement. `removed` counts the guests that
    * are gone completely. Call again until `finished`.

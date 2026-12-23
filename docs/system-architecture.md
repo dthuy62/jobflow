@@ -67,10 +67,9 @@ revokes the guest's sessions. `merged_into` gives a retry the same answer and st
 merging twice. A member's token never merges: only a user with no provider subject is a guest.
 
 Idle guests: a refresh records the session as used (`sessions.last_used_at`, to the day). The app also
-refreshes when a push makes it sync, so a guest counts as active while the app is installed and
-reachable. Every night at 03:00 Vietnam time the worker's `users.remove-idle-guests` removes the guests
+refreshes when a push makes it sync, so a guest who still gets pushes counts as active without opening it. Every night at 03:00 Vietnam time the worker's `users.remove-idle-guests` removes the guests
 idle for 90 days (owner, 2026-12-23) in two phases. First it closes them (`deleted_at`), so their tokens
-stop working at once. Then it deletes their data for good, at most 5,000 rows a statement, each committed
+stop working at once. Then it deletes their data for good. Both go at most 5,000 rows a statement, each committed
 on its own: one guest's size cannot time a run out, and a run cut short is finished by the next. Members
 and merged guests are never removed. The app allows one guest per install, so a removed guest who comes
 back has to sign in, or reinstall.
