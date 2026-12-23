@@ -116,10 +116,12 @@ export function createPgUserRepository(pool: Pick<Pool, "query" | "connect">, gu
            SELECT p.user_id FROM (${NEXT_CLOSED_GUESTS}) guest JOIN preferences p ON p.user_id = guest.id ORDER BY p.user_id FOR UPDATE OF p
          ))`
       );
+      // LATERAL and the primary key's order make each guest an index read. A plain join may scan the whole table instead.
       for (const table of PURGED_FIRST) {
         const { rowCount } = await pool.query(
           `DELETE FROM ${table} WHERE ctid = ANY (ARRAY(
-             SELECT t.ctid FROM (${NEXT_CLOSED_GUESTS}) guest JOIN ${table} t ON t.user_id = guest.id LIMIT $1
+             SELECT t.ctid FROM (${NEXT_CLOSED_GUESTS}) guest
+             CROSS JOIN LATERAL (SELECT ctid FROM ${table} WHERE user_id = guest.id ORDER BY job_id LIMIT $1) t LIMIT $1
            ))`,
           [maxRows]
         );
