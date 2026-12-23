@@ -13,7 +13,6 @@ import retrofit2.HttpException
 import timber.log.Timber
 
 private const val HTTP_UNAUTHORIZED = 401
-private const val HTTP_NOT_FOUND = 404
 private const val HTTP_TOO_MANY_REQUESTS = 429
 
 // Request Timeout and Too Early: a proxy's answer about this attempt, not about the request itself.
@@ -47,8 +46,7 @@ private fun HttpException.toHttpError(): DataSourceError {
     return when {
         status == HTTP_UNAUTHORIZED -> DataSourceError.SessionExpired
         apiCode != ApiErrorCode.UNKNOWN -> DataSourceError.ApiRejected(apiCode)
-        // A proxy or the platform in front of the API can answer these too, without the API's body.
-        status == HTTP_NOT_FOUND -> DataSourceError.ApiRejected(ApiErrorCode.NOT_FOUND)
+        // A proxy or the platform in front of the API can limit too, without the API's body.
         status == HTTP_TOO_MANY_REQUESTS -> DataSourceError.ApiRejected(ApiErrorCode.RATE_LIMITED)
         status in HTTP_TRY_AGAIN -> DataSourceError.ServerUnavailable
         status in CLIENT_ERRORS -> DataSourceError.ApiRejected(ApiErrorCode.UNKNOWN)

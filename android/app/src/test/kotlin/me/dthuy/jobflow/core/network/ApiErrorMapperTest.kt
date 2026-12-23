@@ -66,9 +66,9 @@ class ApiErrorMapperTest {
     }
 
     @Test
-    fun `a 404 from in front of the API still means not found`() {
+    fun `a 404 from in front of the API is not the item being gone, so screens keep Retry`() {
         assertEquals(
-            DataSourceError.ApiRejected(ApiErrorCode.NOT_FOUND),
+            DataSourceError.ApiRejected(ApiErrorCode.UNKNOWN),
             ApiErrorMapper.map(httpError(404, "<html>Not Found</html>")),
         )
     }

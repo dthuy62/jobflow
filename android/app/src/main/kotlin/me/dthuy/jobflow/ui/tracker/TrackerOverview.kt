@@ -98,10 +98,9 @@ internal fun JobCards(
     val first = jobs.first().id
     var shownFirst by rememberSaveable { mutableStateOf(first) }
     LaunchedEffect(first) {
-        if (first != shownFirst) {
-            shownFirst = first
-            state.scrollToItem(0)
-        }
+        // Not when the first job only left: nothing new is at the front, and the user would lose their place.
+        if (first != shownFirst && jobs.any { it.id == shownFirst }) state.scrollToItem(0)
+        shownFirst = first
     }
     // The system's "remove animations" setting: the cards then only scroll.
     val animated = remember { ValueAnimator.areAnimatorsEnabled() }

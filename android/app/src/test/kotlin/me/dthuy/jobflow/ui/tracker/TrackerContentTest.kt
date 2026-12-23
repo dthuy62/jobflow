@@ -178,6 +178,19 @@ class TrackerContentTest {
     }
 
     @Test
+    fun `a swiped row does not jump back when its first job leaves`() {
+        val job = sampleTracker.jobs.first()
+        val jobs = List(7) { job.copy(id = "i$it", title = "Job $it") }
+        var state by mutableStateOf(sampleTracker.copy(jobs = jobs.toImmutableList()))
+        compose.setContent { JobFlowTheme { TrackerContent(state, PaddingValues(), {}, {}) } }
+        cardRow().performScrollToIndex(3)
+
+        state = state.copy(jobs = jobs.drop(1).toImmutableList())
+
+        compose.onNodeWithText("Job 4").assertIsDisplayed()
+    }
+
+    @Test
     fun `coming back to a swiped row that did not change keeps its place`() {
         val screen = StateRestorationTester(compose)
         screen.setContent { JobFlowTheme { TrackerContent(sampleTracker, PaddingValues(), {}, {}) } }
