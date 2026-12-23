@@ -4,9 +4,17 @@ import android.content.Context
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -19,16 +27,24 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import me.dthuy.jobflow.R
 import me.dthuy.jobflow.domain.model.TrackerStatus
+import me.dthuy.jobflow.ui.components.LocalPageHeight
+import me.dthuy.jobflow.ui.components.PageHeight
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 
 /** What the Tracker tab shows, and that taps reach the right callback or intent (ADR 18). */
 @RunWith(RobolectricTestRunner::class)
@@ -104,6 +120,59 @@ class TrackerContentTest {
         compose.runOnIdle { back.onBackPressed() }
 
         assertEquals(listOf<TrackerIntent>(TrackerIntent.CloseAll), intents)
+    }
+
+    @Test
+    fun `the system back is left alone on the overview`() {
+        lateinit var back: OnBackPressedDispatcher
+        compose.setContent {
+            back = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
+            JobFlowTheme { TrackerContent(sampleTracker, PaddingValues(), { intents += it }, {}) }
+        }
+
+        compose.runOnIdle { assertFalse(back.hasEnabledCallbacks()) }
+    }
+
+    @Test
+    fun `a job that becomes the first card is in view`() {
+        var state by mutableStateOf(sampleTracker)
+        compose.setContent { JobFlowTheme { TrackerContent(state, PaddingValues(), {}, {}) } }
+        val moved = sampleTracker.jobs.first { it.id == "northwind" }.copy(status = TrackerStatus.INTERVIEW)
+
+        state = state.copy(jobs = (listOf(moved) + sampleTracker.jobs.filter { it.id != moved.id }).toImmutableList())
+
+        // Not assertIsDisplayed: it passes for the sliver of a card scrolled off at the start.
+        val left = compose.onNodeWithText(moved.title).getUnclippedBoundsInRoot().left
+        assertTrue("starts at $left", left >= 0.dp)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // Real text widths.
+    fun `the pinned summary stops before see all`() {
+        val job = sampleTracker.jobs.first()
+        val jobs =
+            List(12) { job.copy(id = "i$it") } + List(14) { job.copy(id = "a$it", status = TrackerStatus.APPLIED) }
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalPageHeight provides PageHeight.Short,
+                LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.3f),
+            ) {
+                JobFlowTheme {
+                    TrackerContent(
+                        sampleTracker.copy(jobs = jobs.toImmutableList()),
+                        PaddingValues(),
+                        {},
+                        {},
+                        Modifier.width(360.dp),
+                    )
+                }
+            }
+        }
+
+        val summary = compose.onNodeWithText("12 interviews", substring = true).getUnclippedBoundsInRoot()
+        val seeAll = compose.onNodeWithText(text(R.string.tracker_see_all), useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        assertTrue("$summary runs into $seeAll", summary.right <= seeAll.left)
     }
 
     @Test

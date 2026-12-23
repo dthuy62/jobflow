@@ -10,7 +10,7 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.dthuy.jobflow.core.common.fold
 import me.dthuy.jobflow.core.mvi.MviViewModel
@@ -30,32 +30,45 @@ class TrackerViewModel @Inject constructor(
     private val repository: TrackerRepository,
     private val savedState: SavedStateHandle,
     private val clock: Clock,
-) : MviViewModel<TrackerUiState, TrackerIntent>(TrackerUiState()) {
+) : MviViewModel<TrackerUiState, TrackerIntent>(
+    // The restored view from the first frame, not the overview until Room answers.
+    TrackerUiState(
+        showAll = savedState[SHOW_ALL] ?: false,
+        filter = savedState[FILTER],
+        sort = savedState[SORT] ?: TrackerSort.NEWEST_FIRST,
+    ),
+) {
     init {
         val showAll = savedState.getStateFlow(SHOW_ALL, false)
         val filter = savedState.getStateFlow<TrackerStatus?>(FILTER, null)
         val sort = savedState.getStateFlow(SORT, TrackerSort.NEWEST_FIRST)
         viewModelScope.launch {
             combine(showAll, filter, sort, ::Triple)
-                .onEach { (all, status, order) -> setState { copy(showAll = all, filter = status, sort = order) } }
-                .flatMapLatest { (all, status, order) ->
+                .flatMapLatest { choice ->
+                    val (all, status, order) = choice
                     // The overview has no filter or sort control, so the list's choices do not reach it.
-                    if (all) {
+                    val marks = if (all) {
                         repository.observeTracked(status, order)
                     } else {
                         repository.observeTracked(null, TrackerSort.NEWEST_FIRST)
                     }
+                    marks.map { choice to it }
                 }
-                .collect { result ->
+                .collect { (choice, result) ->
+                    // Shown together with its jobs: the overview over the old filter's jobs would claim "No marks yet".
+                    val (all, status, order) = choice
+                    val chosen: TrackerUiState.() -> TrackerUiState = {
+                        copy(showAll = all, filter = status, sort = order, loading = false)
+                    }
                     result.fold(
                         onLeft = { error ->
-                            setState { copy(loading = false, error = error.toUiError(), jobs = persistentListOf()) }
+                            setState { chosen().copy(error = error.toUiError(), jobs = persistentListOf()) }
                         },
                         onRight = { marks ->
                             val jobs = marks.map { it.toUi() }.toImmutableList()
                             // shortcut: "2 hours ago" is dated when the list changes, not ticked each minute as the
                             // feed is; add a tick if it reads stale.
-                            setState { copy(loading = false, error = null, jobs = jobs, now = clock.instant()) }
+                            setState { chosen().copy(error = null, jobs = jobs, now = clock.instant()) }
                         },
                     )
                 }

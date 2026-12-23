@@ -39,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -109,6 +110,12 @@ private fun TrackerHome(
     modifier: Modifier = Modifier,
 ) {
     val overview = remember(state.jobs) { state.jobs.toOverview() }
+    val seeAll = stringResource(R.string.tracker_see_all)
+    // The pinned summary ends before the button, however wide the language or the font scale makes it.
+    val seeAllStyle = MaterialTheme.typography.labelLarge
+    val seeAllWidth = with(LocalDensity.current) {
+        rememberTextMeasurer().measure(seeAll, seeAllStyle).size.width.toDp()
+    }
     BoxWithConstraints(modifier) {
         val sides = pageSides(maxWidth, contentPadding, LocalLayoutDirection.current)
         JobFlowLazyScaffold(
@@ -116,6 +123,7 @@ private fun TrackerHome(
             contentPadding = contentPadding,
             subtitle = overview.summary(),
             itemSpacing = 0.dp,
+            barInset = seeAllWidth + Spacing.sm,
         ) {
             if (overview.cards.isNotEmpty()) {
                 item(key = TrackerItem.Cards, contentType = TrackerItem.Cards) {
@@ -141,7 +149,7 @@ private fun TrackerHome(
                 onClick = { onIntent(TrackerIntent.ShowAll) },
                 modifier = barButton(Alignment.TopEnd, contentPadding),
             ) {
-                Text(stringResource(R.string.tracker_see_all), color = MaterialTheme.colorScheme.onSurface)
+                Text(seeAll, color = MaterialTheme.colorScheme.onSurface, style = seeAllStyle)
             }
         }
     }

@@ -272,8 +272,9 @@ Replaces the placeholder Home tab (`TopLevelTab.HOME`, `HomeContent`).
 - The title, with "2 phỏng vấn, 3 chờ trả lời" under it, and "Xem tất cả" at the top right.
 - A sideways row of small cards (256 wide) for the jobs still open: interviews first, then
   applied, newest first in each, at most 8. A gradient frame holds the status and when it was
-  set; a white panel holds the title, company and place, and salary. Text never sits small on
-  the gradient, and the gradient carries no meaning. No open jobs, no row.
+  set; a white panel holds the title, company and place, and salary ("Từ" or "Đến" when only
+  one end is known, on the job detail too). The gradient carries no meaning. A card leaving at
+  the start tilts and shrinks a little, unless animations are off. No open jobs, no row.
 - "Đã đóng": rejected and skipped jobs as plain rows.
 
 A full-screen card was rejected as too big, and pastel count tiles as ugly. "Xem tất cả" opens

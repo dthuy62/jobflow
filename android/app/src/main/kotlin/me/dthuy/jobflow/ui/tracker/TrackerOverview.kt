@@ -97,7 +97,8 @@ internal fun JobCards(
         horizontalArrangement = Arrangement.spacedBy(CARD_GAP),
         flingBehavior = rememberSnapFlingBehavior(state, SnapPosition.Start),
     ) {
-        itemsIndexed(jobs, key = { _, job -> job.id }) { index, job ->
+        // No key: with one the row follows the card that was first, and a job that moves ahead of it lands off-screen.
+        itemsIndexed(jobs) { index, job ->
             JobCard(
                 job = job,
                 now = now,

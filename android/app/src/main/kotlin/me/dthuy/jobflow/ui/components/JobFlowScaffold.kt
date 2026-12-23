@@ -120,6 +120,8 @@ fun JobFlowLazyScaffold(
     state: LazyListState = rememberLazyListState(),
     itemSpacing: Dp = Spacing.ms,
     refresh: PullRefresh? = null,
+    // As on JobFlowScaffold.
+    barInset: Dp = 0.dp,
     content: LazyListScope.() -> Unit,
 ) {
     val isRefreshing = refresh?.running == true
@@ -167,7 +169,7 @@ fun JobFlowLazyScaffold(
             }
             content()
         }
-        PinnedBar(title, subtitle.takeIf { pinned }, pinned, statusBar, barHeight, progress)
+        PinnedBar(title, subtitle.takeIf { pinned }, pinned, statusBar, barHeight, progress, barInset)
         if (onRefresh != null) {
             PullToRefreshDefaults.LoadingIndicator(
                 state = pull,
