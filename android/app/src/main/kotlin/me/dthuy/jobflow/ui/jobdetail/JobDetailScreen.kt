@@ -41,7 +41,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import java.text.NumberFormat
 import java.time.Instant
 import me.dthuy.jobflow.R
 import me.dthuy.jobflow.core.common.ErrorAction
@@ -278,22 +277,6 @@ private fun Job.place(): String? {
         JobRemotePolicy.UNKNOWN -> null
     }
     return listOfNotNull(location, mode).joinToString(" · ").ifEmpty { null }
-}
-
-/** "20,000,000 – 28,000,000 VND per month"; whatever part the posting leaves out is left out. */
-@Composable
-private fun Salary.text(): String? {
-    val numbers = NumberFormat.getIntegerInstance()
-    val amount = listOfNotNull(min, max).distinct().joinToString(" – ") { numbers.format(it) }.ifEmpty { return null }
-    val per = when (period) {
-        SalaryPeriod.HOUR -> R.string.job_detail_per_hour
-        SalaryPeriod.DAY -> R.string.job_detail_per_day
-        SalaryPeriod.WEEK -> R.string.job_detail_per_week
-        SalaryPeriod.MONTH -> R.string.job_detail_per_month
-        SalaryPeriod.YEAR -> R.string.job_detail_per_year
-        SalaryPeriod.UNKNOWN, null -> null
-    }
-    return listOfNotNull(amount, currency, per?.let { stringResource(it) }).joinToString(" ")
 }
 
 internal val sampleJobDetail = JobDetailUiState(

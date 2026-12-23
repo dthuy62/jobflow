@@ -267,8 +267,22 @@ runs only for the user signed in now.
 
 Replaces the placeholder Home tab (`TopLevelTab.HOME`, `HomeContent`).
 
+**Overview first** (owner, 2026-12-23, after mockups). The tab opens on:
+
+- The title, with "2 phỏng vấn, 3 chờ trả lời" under it, and "Xem tất cả" at the top right.
+- A sideways row of small cards (256 wide) for the jobs still open: interviews first, then
+  applied, newest first in each, at most 8. A gradient frame holds the status and when it was
+  set; a white panel holds the title, company and place, and salary ("Từ" or "Đến" when only
+  one end is known, on the job detail too). The gradient carries no meaning. A card leaving at
+  the start tilts and shrinks a little, unless animations are off. No open jobs, no row.
+- "Đã đóng": rejected and skipped jobs as plain rows.
+
+A full-screen card was rejected as too big, and pastel count tiles as ugly. "Xem tất cả" opens
+the full list below, with back at the top left; closing it drops the filter and keeps the sort.
+
 ```
-Theo dõi                                   ⇅
+←                                          ⇅
+Tất cả job
 [Tất cả] [Đã nộp] [Phỏng vấn] [Bị loại] [Bỏ qua]
 
  ▢ Senior Android Engineer        Phỏng vấn
@@ -277,7 +291,7 @@ Theo dõi                                   ⇅
    Northwind · Hà Nội             hôm qua
 ```
 
-- Big title like the other tabs, a sort icon button at the top right.
+- Big title, a back button at the top left, a sort icon button at the top right.
 - Chips: "Tất cả" plus the four statuses, built on the existing `JobFlowChip`. One
   selected at a time.
 - Rows: job title, company and place, a status tag, and when the mark last changed
@@ -285,7 +299,7 @@ Theo dõi                                   ⇅
   detail; on wide windows it opens beside the list as the Jobs tab does.
 - Empty states: no marks at all ("mark jobs from their detail"), and none for the
   chosen status.
-- The selected filter and sort survive rotation and process death
+- The open list, its filter and sort survive rotation and process death
   (`SavedStateHandle`), and reset on a new launch.
 
 ### Floating bottom sheet

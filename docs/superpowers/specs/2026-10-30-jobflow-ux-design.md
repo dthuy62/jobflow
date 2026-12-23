@@ -293,8 +293,9 @@ Tap "Chấm" or "Chấm bằng AI" and carry on. Nothing blocks.
 
 ### Theo dõi
 
-See canvas **F · App · Theo dõi**. Big title, filter chips, rows with a status tag
-and when it last changed. Status is set from the detail screen's round button. Skipped
+Opens on a sideways row of cards for open jobs, then the closed ones; "Xem tất cả" leads to
+the full list of canvas **F · App · Theo dõi**: filter chips, rows with a status tag and when
+it last changed (owner, 2026-12-23; details in `2026-12-21-tracker-design.md`). Status is set from the detail screen's round button. Skipped
 jobs leave the feed. The contract's states are `applied`, `interview`, `rejected`,
 `skipped`.
 

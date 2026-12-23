@@ -48,9 +48,19 @@ class ScreenshotTest {
     fun tracker() = snap("tracker") { TrackerContent(sampleTracker, PaddingValues(), {}, {}) }
 
     @Test
+    fun tracker_all() = snap("tracker_all") {
+        TrackerContent(sampleTracker.copy(showAll = true), PaddingValues(), {}, {})
+    }
+
+    @Test
+    fun tracker_closed_only() = snap("tracker_closed_only") {
+        TrackerContent(sampleTracker.copy(jobs = sampleTracker.jobs.subList(2, 4)), PaddingValues(), {}, {})
+    }
+
+    @Test
     fun tracker_filtered() = snap("tracker_filtered") {
         TrackerContent(
-            sampleTracker.copy(filter = TrackerStatus.APPLIED, jobs = sampleTracker.jobs.subList(1, 2)),
+            sampleTracker.copy(showAll = true, filter = TrackerStatus.APPLIED, jobs = sampleTracker.jobs.subList(1, 2)),
             PaddingValues(),
             {},
             {},
@@ -66,6 +76,7 @@ class ScreenshotTest {
     fun tracker_empty_filter() = snap("tracker_empty_filter") {
         TrackerContent(
             sampleTracker.copy(
+                showAll = true,
                 filter = TrackerStatus.REJECTED,
                 jobs = persistentListOf(),
             ),

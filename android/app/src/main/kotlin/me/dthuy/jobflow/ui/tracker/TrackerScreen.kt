@@ -1,33 +1,45 @@
 package me.dthuy.jobflow.ui.tracker
 
 import android.text.format.DateUtils
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -38,6 +50,8 @@ import java.time.Duration
 import java.time.Instant
 import kotlinx.collections.immutable.persistentListOf
 import me.dthuy.jobflow.R
+import me.dthuy.jobflow.domain.model.Salary
+import me.dthuy.jobflow.domain.model.SalaryPeriod
 import me.dthuy.jobflow.domain.model.TrackerSort
 import me.dthuy.jobflow.domain.model.TrackerStatus
 import me.dthuy.jobflow.ui.components.JobFlowChip
@@ -54,6 +68,7 @@ import me.dthuy.jobflow.ui.components.TrackerStatusTag
 import me.dthuy.jobflow.ui.components.companyAndPlace
 import me.dthuy.jobflow.ui.components.errorText
 import me.dthuy.jobflow.ui.components.label
+import me.dthuy.jobflow.ui.components.pageSides
 import me.dthuy.jobflow.ui.theme.JobFlowTheme
 import me.dthuy.jobflow.ui.theme.JobFlowTone
 import me.dthuy.jobflow.ui.theme.Spacing
@@ -77,58 +92,149 @@ fun TrackerContent(
     onOpenJob: (jobId: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier) {
+    if (state.showAll) {
+        BackHandler { onIntent(TrackerIntent.CloseAll) }
+        TrackerList(state, contentPadding, onIntent, onOpenJob, modifier)
+    } else {
+        TrackerHome(state, contentPadding, onIntent, onOpenJob, modifier)
+    }
+}
+
+/** The overview: cards for the open jobs, then the closed ones. "See all" leads to the filters and the sort. */
+@Composable
+private fun TrackerHome(
+    state: TrackerUiState,
+    contentPadding: PaddingValues,
+    onIntent: (TrackerIntent) -> Unit,
+    onOpenJob: (jobId: String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val overview = remember(state.jobs) { state.jobs.toOverview() }
+    val seeAll = stringResource(R.string.tracker_see_all)
+    // The pinned summary ends before the button, however wide the language or the font scale makes it.
+    val seeAllStyle = MaterialTheme.typography.labelLarge
+    val seeAllWidth = with(LocalDensity.current) {
+        rememberTextMeasurer().measure(seeAll, seeAllStyle).size.width.toDp()
+    }
+    BoxWithConstraints(modifier) {
+        val sides = pageSides(maxWidth, contentPadding, LocalLayoutDirection.current)
         JobFlowLazyScaffold(
             title = stringResource(R.string.tracker_title),
+            contentPadding = contentPadding,
+            subtitle = overview.summary(),
+            itemSpacing = 0.dp,
+            barInset = seeAllWidth + Spacing.sm,
+        ) {
+            if (overview.cards.isNotEmpty()) {
+                item(key = TrackerItem.Cards, contentType = TrackerItem.Cards) {
+                    JobCards(overview.cards, state.now, sides, onOpenJob)
+                }
+            }
+            if (overview.closed.isNotEmpty()) {
+                item(key = TrackerItem.Closed, contentType = TrackerItem.Closed) {
+                    Text(
+                        text = stringResource(R.string.tracker_closed),
+                        modifier = Modifier.padding(top = Spacing.ml, bottom = Spacing.xs).semantics { heading() },
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+                items(overview.closed, key = { "job:${it.id}" }, contentType = { TrackerItem.Job }) { job ->
+                    ClosedRow(job, onClick = { onOpenJob(job.id) })
+                }
+            }
+            if (state.jobs.isEmpty()) noJobs(state)
+        }
+        if (state.jobs.isNotEmpty()) {
+            TextButton(
+                onClick = { onIntent(TrackerIntent.ShowAll) },
+                modifier = barButton(Alignment.TopEnd, contentPadding),
+            ) {
+                Text(seeAll, color = MaterialTheme.colorScheme.onSurface, style = seeAllStyle)
+            }
+        }
+    }
+}
+
+/** Every marked job in one list, with the status chips and the sort. */
+@Composable
+private fun TrackerList(
+    state: TrackerUiState,
+    contentPadding: PaddingValues,
+    onIntent: (TrackerIntent) -> Unit,
+    onOpenJob: (jobId: String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier) {
+        JobFlowLazyScaffold(
+            title = stringResource(R.string.tracker_all_title),
             contentPadding = contentPadding,
             itemSpacing = 0.dp,
         ) {
             item(key = TrackerItem.Chips, contentType = TrackerItem.Chips) {
                 FilterChips(state.filter, onSelect = { onIntent(TrackerIntent.SelectFilter(it)) })
             }
-            val error = state.error
-            when {
-                state.jobs.isNotEmpty() -> itemsIndexed(
-                    state.jobs,
-                    key = { _, job -> "job:${job.id}" },
-                    contentType = { _, _ -> TrackerItem.Job },
-                ) { index, job ->
-                    TrackedRow(
-                        job = job,
-                        now = state.now,
-                        position = JobFlowListPosition.of(index, state.jobs.size),
-                        onClick = { onOpenJob(job.id) },
-                    )
-                }
-                state.loading -> Unit
-                error != null -> item(key = TrackerItem.Message, contentType = TrackerItem.Message) {
-                    TrackerMessage(stringResource(R.string.tracker_error_title), errorText(error.message, error.code))
-                }
-                state.filter == null -> item(key = TrackerItem.Message, contentType = TrackerItem.Message) {
-                    TrackerMessage(
-                        stringResource(R.string.tracker_empty_title),
-                        stringResource(R.string.tracker_empty_body),
-                    )
-                }
-                else -> item(key = TrackerItem.Message, contentType = TrackerItem.Message) {
-                    TrackerMessage(
-                        stringResource(R.string.tracker_empty_filter_title),
-                        stringResource(R.string.tracker_empty_filter_body),
-                    )
-                }
+            itemsIndexed(
+                state.jobs,
+                key = { _, job -> "job:${job.id}" },
+                contentType = { _, _ -> TrackerItem.Job },
+            ) { index, job ->
+                TrackedRow(
+                    job = job,
+                    now = state.now,
+                    position = JobFlowListPosition.of(index, state.jobs.size),
+                    onClick = { onOpenJob(job.id) },
+                )
             }
+            if (state.jobs.isEmpty()) noJobs(state)
+        }
+        IconButton(
+            onClick = { onIntent(TrackerIntent.CloseAll) },
+            modifier = barButton(Alignment.TopStart, contentPadding),
+        ) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.job_detail_back))
         }
         IconButton(
             onClick = { onIntent(TrackerIntent.OpenSort) },
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .statusBarsPadding()
-                .padding(end = contentPadding.calculateEndPadding(LocalLayoutDirection.current) + Spacing.xs),
+            modifier = barButton(Alignment.TopEnd, contentPadding),
         ) {
             Icon(painterResource(R.drawable.ic_sort), contentDescription = stringResource(R.string.tracker_sort))
         }
     }
     if (state.sortSheetOpen) SortSheet(state.sort, onIntent)
+}
+
+/** Why there is nothing to list; nothing at all until Room first answers. */
+private fun LazyListScope.noJobs(state: TrackerUiState) {
+    if (state.loading) return
+    item(key = TrackerItem.Message, contentType = TrackerItem.Message) {
+        val error = state.error
+        when {
+            error != null ->
+                TrackerMessage(stringResource(R.string.tracker_error_title), errorText(error.message, error.code))
+            state.filter == null ->
+                TrackerMessage(
+                    stringResource(R.string.tracker_empty_title),
+                    stringResource(R.string.tracker_empty_body),
+                )
+            else -> TrackerMessage(
+                stringResource(R.string.tracker_empty_filter_title),
+                stringResource(R.string.tracker_empty_filter_body),
+            )
+        }
+    }
+}
+
+/** Places a button in a corner of the pinned bar, over the page. */
+@Composable
+private fun BoxScope.barButton(corner: Alignment, contentPadding: PaddingValues): Modifier {
+    val direction = LocalLayoutDirection.current
+    return Modifier
+        .align(corner)
+        .statusBarsPadding()
+        .padding(
+            start = contentPadding.calculateStartPadding(direction) + Spacing.xs,
+            end = contentPadding.calculateEndPadding(direction) + Spacing.xs,
+        )
 }
 
 /** The two sorts, the current one checked; a tap applies and closes. */
@@ -148,7 +254,7 @@ private fun SortSheet(current: TrackerSort, onIntent: (TrackerIntent) -> Unit) {
     }
 }
 
-private enum class TrackerItem { Chips, Job, Message }
+private enum class TrackerItem { Cards, Closed, Chips, Job, Message }
 
 /** "All" and the four statuses; one is selected, shown by fill and told to screen readers. */
 @Composable
@@ -211,7 +317,7 @@ private fun TrackedRow(job: TrackedJobUi, now: Instant, position: JobFlowListPos
 
 // Under a minute, or a clock ahead of the device's, reads "just now" rather than "in 0 minutes".
 @Composable
-private fun ago(at: Instant, now: Instant): String = if (Duration.between(at, now) < Duration.ofMinutes(1)) {
+internal fun ago(at: Instant, now: Instant): String = if (Duration.between(at, now) < Duration.ofMinutes(1)) {
     stringResource(R.string.feed_just_now)
 } else {
     DateUtils.getRelativeTimeSpanString(at.toEpochMilli(), now.toEpochMilli(), DateUtils.MINUTE_IN_MILLIS).toString()
@@ -245,12 +351,12 @@ private fun TrackerSort.label(): Int = when (this) {
 
 // The hairline starts under the title, past the row's 16 padding, the 40 logo and the 12 gap.
 private val DIVIDER_INSET = 68.dp
-private const val STACKED_FONT_SCALE = 1.5f
+internal const val STACKED_FONT_SCALE = 1.5f
 private val MESSAGE_ORB = 72.dp
 
 internal val sampleNow: Instant = Instant.parse("2026-12-21T10:00:00Z")
 
-/** Every status, a remote job without a place, a long title. */
+/** Every status, each kind of salary and none, a remote job, a job without a place, long titles. */
 internal val sampleTracker = TrackerUiState(
     loading = false,
     now = sampleNow,
@@ -260,6 +366,7 @@ internal val sampleTracker = TrackerUiState(
             "Senior Android Engineer",
             "Lumen Labs",
             JobPlace.Named("Ho Chi Minh City"),
+            Salary(2_500.0, 3_500.0, "USD", SalaryPeriod.MONTH),
             TrackerStatus.INTERVIEW,
             sampleNow.minusSeconds(2 * HOUR),
         ),
@@ -268,6 +375,7 @@ internal val sampleTracker = TrackerUiState(
             "Mobile Engineer, Kotlin",
             "Northwind",
             JobPlace.Named("Hanoi"),
+            Salary(40_000_000.0, 55_000_000.0, "VND", SalaryPeriod.MONTH),
             TrackerStatus.APPLIED,
             sampleNow.minusSeconds(26 * HOUR),
         ),
@@ -276,6 +384,7 @@ internal val sampleTracker = TrackerUiState(
             "Android Developer",
             "Orchid Pay",
             JobPlace.Remote,
+            null,
             TrackerStatus.REJECTED,
             sampleNow.minusSeconds(3 * 24 * HOUR),
         ),
@@ -284,8 +393,18 @@ internal val sampleTracker = TrackerUiState(
             "Lead Android Engineer, Payments and Platform",
             "Kestrel Studio",
             null,
+            null,
             TrackerStatus.SKIPPED,
             sampleNow.minusSeconds(9 * 24 * HOUR),
+        ),
+        TrackedJobUi(
+            "maple",
+            "Principal Android Engineer, Payments",
+            "Maple Bank",
+            JobPlace.Named("Da Nang"),
+            null,
+            TrackerStatus.APPLIED,
+            sampleNow.minusSeconds(10 * 24 * HOUR),
         ),
     ),
 )

@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import me.dthuy.jobflow.R
 import me.dthuy.jobflow.ui.theme.MaxContentWidth
@@ -119,6 +120,8 @@ fun JobFlowLazyScaffold(
     state: LazyListState = rememberLazyListState(),
     itemSpacing: Dp = Spacing.ms,
     refresh: PullRefresh? = null,
+    // As on JobFlowScaffold.
+    barInset: Dp = 0.dp,
     content: LazyListScope.() -> Unit,
 ) {
     val isRefreshing = refresh?.running == true
@@ -145,17 +148,16 @@ fun JobFlowLazyScaffold(
             .fillMaxSize()
             .pullToRefresh(isRefreshing, pull, enabled = onRefresh != null, onRefresh = { onRefresh?.invoke() }),
     ) {
-        // The same insets as JobFlowScaffold: the capped content width centred, then the scaffold's and page padding.
-        val centring = ((maxWidth - MaxContentWidth) / 2).coerceAtLeast(0.dp)
+        val sides = pageSides(maxWidth, contentPadding, layoutDirection)
         LazyColumn(
             state = state,
             modifier = Modifier
                 .fillMaxSize()
                 .refreshAction(refreshLabel, onRefresh),
             contentPadding = PaddingValues(
-                start = centring + contentPadding.calculateStartPadding(layoutDirection) + Spacing.md,
+                start = sides.calculateStartPadding(layoutDirection),
                 top = statusBar + barHeight,
-                end = centring + contentPadding.calculateEndPadding(layoutDirection) + Spacing.md,
+                end = sides.calculateEndPadding(layoutDirection),
                 bottom = contentPadding.calculateBottomPadding() + Spacing.md,
             ),
             verticalArrangement = Arrangement.spacedBy(itemSpacing),
@@ -167,7 +169,7 @@ fun JobFlowLazyScaffold(
             }
             content()
         }
-        PinnedBar(title, subtitle.takeIf { pinned }, pinned, statusBar, barHeight, progress)
+        PinnedBar(title, subtitle.takeIf { pinned }, pinned, statusBar, barHeight, progress, barInset)
         if (onRefresh != null) {
             PullToRefreshDefaults.LoadingIndicator(
                 state = pull,
@@ -178,6 +180,18 @@ fun JobFlowLazyScaffold(
             )
         }
     }
+}
+
+/**
+ * The space beside a list page's content, the same as JobFlowScaffold's: the capped content width centred in [width],
+ * then the scaffold's and the page's padding. A row that runs to the window's edge needs it to undo it.
+ */
+fun pageSides(width: Dp, contentPadding: PaddingValues, direction: LayoutDirection): PaddingValues {
+    val centring = ((width - MaxContentWidth) / 2).coerceAtLeast(0.dp)
+    return PaddingValues(
+        start = centring + contentPadding.calculateStartPadding(direction) + Spacing.md,
+        end = centring + contentPadding.calculateEndPadding(direction) + Spacing.md,
+    )
 }
 
 /** Pull to refresh is a gesture a screen reader cannot make: the same refresh as an action on the list. */

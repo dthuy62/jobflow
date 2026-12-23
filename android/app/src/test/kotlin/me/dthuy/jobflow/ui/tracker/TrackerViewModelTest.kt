@@ -9,6 +9,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import me.dthuy.jobflow.R
@@ -61,6 +62,7 @@ class TrackerViewModelTest {
     @Test
     fun `selecting a chip filters`() = runTest(dispatcher) {
         val vm = viewModel()
+        vm.onIntent(TrackerIntent.ShowAll)
         vm.onIntent(TrackerIntent.SelectFilter(TrackerStatus.APPLIED))
         advanceUntilIdle()
 
@@ -71,6 +73,7 @@ class TrackerViewModelTest {
     @Test
     fun `choosing a sort closes the sheet and reorders`() = runTest(dispatcher) {
         val vm = viewModel()
+        vm.onIntent(TrackerIntent.ShowAll)
         vm.onIntent(TrackerIntent.OpenSort)
         advanceUntilIdle()
         assertTrue(vm.state.value.sortSheetOpen)
@@ -98,6 +101,7 @@ class TrackerViewModelTest {
     fun `filter and sort survive a SavedStateHandle restore`() = runTest(dispatcher) {
         val saved = SavedStateHandle()
         val first = viewModel(saved)
+        first.onIntent(TrackerIntent.ShowAll)
         first.onIntent(TrackerIntent.SelectFilter(TrackerStatus.APPLIED))
         first.onIntent(TrackerIntent.SelectSort(TrackerSort.OLDEST_FIRST))
         advanceUntilIdle()
@@ -106,9 +110,43 @@ class TrackerViewModelTest {
         val restored = viewModel(SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) }))
         advanceUntilIdle()
 
+        assertTrue(restored.state.value.showAll)
         assertEquals(TrackerStatus.APPLIED, restored.state.value.filter)
         assertEquals(TrackerSort.OLDEST_FIRST, restored.state.value.sort)
         assertEquals(listOf("old", "mid"), restored.state.value.jobs.map { it.id })
+    }
+
+    @Test
+    fun `closing the full list drops its filter and shows every job, newest first`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onIntent(TrackerIntent.ShowAll)
+        vm.onIntent(TrackerIntent.SelectFilter(TrackerStatus.APPLIED))
+        vm.onIntent(TrackerIntent.SelectSort(TrackerSort.OLDEST_FIRST))
+        vm.onIntent(TrackerIntent.CloseAll)
+        advanceUntilIdle()
+
+        assertFalse(vm.state.value.showAll)
+        assertEquals(null, vm.state.value.filter)
+        assertEquals(TrackerSort.OLDEST_FIRST, vm.state.value.sort)
+        assertEquals(listOf("new", "mid", "old"), vm.state.value.jobs.map { it.id })
+    }
+
+    @Test
+    fun `the overview never shows over the closed list's jobs`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onIntent(TrackerIntent.ShowAll)
+        vm.onIntent(TrackerIntent.SelectFilter(TrackerStatus.REJECTED))
+        advanceUntilIdle()
+        repository.answerAfterMillis = 20
+        vm.onIntent(TrackerIntent.CloseAll)
+        runCurrent()
+
+        // Room has not answered: an overview now would say "No marks yet" to a user with three.
+        assertTrue(vm.state.value.showAll)
+
+        advanceUntilIdle()
+        assertFalse(vm.state.value.showAll)
+        assertEquals(3, vm.state.value.jobs.size)
     }
 
     @Test
