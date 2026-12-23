@@ -51,7 +51,7 @@ Tokens:
   without signing anyone out.
 - **Refresh token:** 32 random bytes, one per session, stored only as its SHA-256 in
   `sessions.refresh_token_hash`. It is not rotated and has no fixed expiry: it ends on logout,
-  merge or account deletion. An unknown token, or one of a revoked session or a deleted or merged
+  merge or account deletion, or when an idle guest is removed. An unknown token, or one of a revoked session or a deleted or merged
   user, gets 401. Rotation with reuse detection was dropped (owner, 2026-11-06): a client bug it
   would read as reuse ends a guest's session and loses its data. A copied token is App Check's
   job: on every route, in its own change before launch.
@@ -66,10 +66,14 @@ token, whose session must still be live, locks the guest row, runs
 revokes the guest's sessions. `merged_into` gives a retry the same answer and stops a guest
 merging twice. A member's token never merges: only a user with no provider subject is a guest.
 
-Idle guests: a refresh records the session as used (`sessions.last_used_at`, to the day). Every night at
-03:00 Vietnam time the worker's `users.remove-idle-guests` deletes the guests not used for 90 days
-(owner, 2026-12-23), with all their data, for good. Members and merged guests are never removed. The app
-allows one guest per install, so a removed guest who comes back has to sign in, or reinstall.
+Idle guests: a refresh records the session as used (`sessions.last_used_at`, to the day). The app also
+refreshes when a push makes it sync, so a guest counts as active while the app is installed and
+reachable. Every night at 03:00 Vietnam time the worker's `users.remove-idle-guests` removes the guests
+idle for 90 days (owner, 2026-12-23) in two phases. First it closes them (`deleted_at`), so their tokens
+stop working at once. Then it deletes their data for good, at most 5,000 rows a statement, each committed
+on its own: one guest's size cannot time a run out, and a run cut short is finished by the next. Members
+and merged guests are never removed. The app allows one guest per install, so a removed guest who comes
+back has to sign in, or reinstall.
 
 Known limits: nothing removes a member's abandoned session (a lost sign-in answer) or a merged
 guest's empty row. Until App Check lands, a copied refresh token works until

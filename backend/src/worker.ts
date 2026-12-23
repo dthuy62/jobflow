@@ -9,8 +9,9 @@ import { createJobSources } from "./adapters/sources/index.js";
 import { DEV_ONLY_COMPANIES, SEED_COMPANIES } from "./adapters/sources/seed-companies.js";
 import { loadWorkerConfig } from "./config.js";
 import { matchDueJobs, scanCompany } from "./core/feed.js";
+import { removeIdleGuests } from "./core/guests.js";
 import type { UserId } from "./core/identity.js";
-import { GUEST_IDLE_DAYS, matchDueJobsJob, matchPending, matchUserJob, matchUserKey, notifyNewMatches as notifyNewMatchesJob, pushSend, removeIdleGuestsJob, scanAll, scanCompanyJob, systemHeartbeat } from "./core/jobs.js";
+import { matchDueJobsJob, matchPending, matchUserJob, matchUserKey, notifyNewMatches as notifyNewMatchesJob, pushSend, removeIdleGuestsJob, scanAll, scanCompanyJob, systemHeartbeat } from "./core/jobs.js";
 import { matchUserAndTell, notifyNewMatches, sendPush } from "./core/push.js";
 import { createPool } from "./db/pool.js";
 import { createWorkerLogger, describeFailure, describeJobFailure } from "./logging.js";
@@ -28,8 +29,6 @@ const MATCH_DUE_JOBS_CRON = "* * * * *";
 const MATCH_PENDING_BATCH = 1000;
 /** 03:00 in Vietnam, when the fewest people are using the app. */
 const REMOVE_IDLE_GUESTS_CRON = "0 20 * * *";
-/** Small, because each guest can take hundreds of matches along within the statement timeout. */
-const REMOVE_IDLE_GUESTS_BATCH = 100;
 
 async function main(): Promise<void> {
   const config = loadWorkerConfig(process.env);
@@ -103,13 +102,8 @@ async function main(): Promise<void> {
     });
     await queue.register(pushSend, ({ userId, message }) => sendPush({ devices, sender }, userId as UserId, message));
     await queue.register(removeIdleGuestsJob, async (_payload, signal) => {
-      let removed = 0;
-      let batch: number;
-      do {
-        batch = await users.removeIdleGuests(GUEST_IDLE_DAYS, REMOVE_IDLE_GUESTS_BATCH);
-        removed += batch;
-      } while (batch === REMOVE_IDLE_GUESTS_BATCH && !signal.aborted);
-      logger.info({ job: removeIdleGuestsJob.name, removed }, "idle guests removed");
+      const result = await removeIdleGuests(users, signal);
+      logger.info({ job: removeIdleGuestsJob.name, ...result }, "idle guests removed");
     });
     await queue.schedule(systemHeartbeat, HEARTBEAT_CRON, {});
     await queue.schedule(scanAll, SCAN_CRON, {});

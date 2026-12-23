@@ -74,8 +74,8 @@ checked. So scan and evaluator workers normalize each value and validate against
   the session.
 - Sessions: `POST /auth/guest` or `POST /auth/sso` returns `tokens`. Send `accessToken` as the
   Bearer. It expires `expiresIn` seconds after the answer arrived; refresh shortly before. The
-  `refreshToken` is not rotated: it stays the same until logout, merge or account deletion, so a
-  refresh is safe to retry and to run twice.
+  `refreshToken` is not rotated: it stays the same until logout, merge or account deletion, or
+  until a guest has gone 90 days without a refresh, so a refresh is safe to retry and to run twice.
 - `POST /auth/guest` makes a new guest on each call, so call it once per install and keep the
   pair. A guest has no sign-out: `POST /auth/logout` answers it with 403.
 - `POST /auth/sso` with `guestRefreshToken` moves that guest's data and ends the guest's

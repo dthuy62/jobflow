@@ -42,10 +42,15 @@ export interface UserRepository {
    */
   mergeGuest(guestTokenHash: Buffer, memberId: UserId): Promise<boolean>;
   /**
-   * Deletes for good up to `limit` guests whose session was last used over `idleDays` ago, with all their data, the
-   * longest idle first. Returns how many. Never a member, nor a guest that is merging or refreshing right now.
+   * Closes every guest whose session was not used for `idleDays`: its tokens stop working at once. Returns how many.
+   * Never a member, nor a guest whose merge or refresh got there first.
    */
-  removeIdleGuests(idleDays: number, limit: number): Promise<number>;
+  closeIdleGuests(idleDays: number): Promise<number>;
+  /**
+   * One step of deleting closed guests for good, at most `maxRows` rows per statement. `removed` counts the guests that
+   * are gone completely. Call again until `finished`.
+   */
+  purgeClosedGuests(maxRows: number): Promise<{ readonly removed: number; readonly finished: boolean }>;
 }
 
 export interface DeviceRepository {

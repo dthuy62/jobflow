@@ -5,7 +5,7 @@ import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { bossRoleOptions, createPgBossQueue, installJobs, type PgBossQueue } from "../src/adapters/pg-boss-queue.js";
-import { ALL_JOBS, JOB_EXPIRE_SECONDS, systemHeartbeat, type JobDefinition } from "../src/core/jobs.js";
+import { ALL_JOBS, JOB_EXPIRE_SECONDS, removeIdleGuestsJob, systemHeartbeat, type JobDefinition } from "../src/core/jobs.js";
 import { migrateUp } from "../src/db/migrate.js";
 import { createWorkerLogger } from "../src/logging.js";
 import { withTestDatabase, type TestDatabase } from "./support/database.js";
@@ -435,7 +435,14 @@ describe("the worker process", () => {
       // The worker registered a heartbeat handler, so a job sent now reaches it.
       const client = await createPgBossQueue(database.appUrl, { logger: { info: () => undefined, warn: () => undefined, error: () => undefined }, role: "client" });
       await client.enqueue(systemHeartbeat, {});
+      await client.enqueue(removeIdleGuestsJob, {});
       await client.stop();
+      await vi.waitFor(() => expect(worker.output()).toContain('"msg":"idle guests removed"'), { timeout: 20_000, interval: 200 });
+      const owner = new pg.Client({ connectionString: database.ownerUrl });
+      await owner.connect();
+      const { rows } = await owner.query("select cron from pgboss.schedule where name = $1", [removeIdleGuestsJob.name]);
+      await owner.end();
+      expect(rows).toEqual([{ cron: "0 20 * * *" }]);
       await vi.waitFor(() => expect(worker.output()).toContain('"msg":"heartbeat"'), { timeout: 20_000, interval: 200 });
       worker.child.kill("SIGTERM");
       expect(await worker.exited).toBe(0);

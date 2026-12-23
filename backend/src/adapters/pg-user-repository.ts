@@ -34,6 +34,17 @@ export const GUEST_MERGE_STEPS: readonly GuestMergeStep[] = [
   mergeGuestTracker
 ];
 
+/**
+ * Tables emptied before the users row goes; the rest are a few rows per user and cascade with it. Add a table here when a
+ * user can have many rows in it. Preferences go first: matching locks them before it writes, so from then on it leaves
+ * the guest alone, and the two cannot wait for each other.
+ */
+const PURGED_FIRST = ["preferences", "feed_matches", "tracker_entries"] as const;
+/** Guests purged together. Finished before the next ones start, so no step reads again past all the rows deleted so far. */
+const PURGED_TOGETHER = 20;
+/** The next guests closed by the clean-up. A merged guest keeps its row: its merged_into answers a sign-in's retry. */
+const NEXT_CLOSED_GUESTS = `SELECT id FROM users WHERE auth_subject IS NULL AND deleted_at IS NOT NULL AND merged_into IS NULL ORDER BY id LIMIT ${PURGED_TOGETHER}`;
+
 export function createPgUserRepository(pool: Pick<Pool, "query" | "connect">, guestMergeSteps = GUEST_MERGE_STEPS): UserRepository {
   return {
     async findOrCreateMember(subject) {
@@ -83,20 +94,33 @@ export function createPgUserRepository(pool: Pick<Pool, "query" | "connect">, gu
         return true;
       }),
 
-    async removeIdleGuests(idleDays, limit) {
-      // A guest has one session. Locking it re-checks last_used_at, so a guest that came back since is kept. Every
-      // table with user data cascades from users. A merged guest stays: its merged_into answers a sign-in's retry.
+    async closeIdleGuests(idleDays) {
+      // A guest has one session. Locking it re-checks last_used_at, so a guest that came back since is kept. One day more
+      // than asked, because last_used_at can be a day behind the last use.
       const { rowCount } = await pool.query(
         `WITH idle AS (
            SELECT u.id FROM users u JOIN sessions s ON s.user_id = u.id
-           WHERE u.auth_subject IS NULL AND u.deleted_at IS NULL AND s.last_used_at < now() - make_interval(days => $1)
-           ORDER BY s.last_used_at LIMIT $2
+           WHERE u.auth_subject IS NULL AND u.deleted_at IS NULL AND s.last_used_at < now() - make_interval(days => $1::int + 1)
            FOR UPDATE OF u, s SKIP LOCKED
          )
-         DELETE FROM users USING idle WHERE users.id = idle.id`,
-        [idleDays, limit]
+         UPDATE users SET deleted_at = now() FROM idle WHERE users.id = idle.id`,
+        [idleDays]
       );
       return rowCount ?? 0;
+    },
+
+    async purgeClosedGuests(maxRows) {
+      for (const table of PURGED_FIRST) {
+        const { rowCount } = await pool.query(
+          `DELETE FROM ${table} WHERE ctid = ANY (ARRAY(
+             SELECT t.ctid FROM (${NEXT_CLOSED_GUESTS}) guest JOIN ${table} t ON t.user_id = guest.id LIMIT $1
+           ))`,
+          [maxRows]
+        );
+        if (rowCount === maxRows) return { removed: 0, finished: false };
+      }
+      const { rowCount } = await pool.query(`DELETE FROM users WHERE id = ANY (ARRAY(${NEXT_CLOSED_GUESTS}))`);
+      return { removed: rowCount ?? 0, finished: rowCount !== PURGED_TOGETHER };
     }
   };
 }

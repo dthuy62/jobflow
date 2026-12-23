@@ -232,7 +232,8 @@ never contain CV text, prompts or AI output.
   app starts one guest per install: reinstalling is the only way to get another.
   This is a product rule, not abuse protection. A guest has no sign-out, because
   that would lose their data; they leave by deleting it. The backend removes
-  guests after 90 days without activity (owner, 2026-12-23).
+  guests after 90 days in which the app neither opened nor synced (owner,
+  2026-12-23).
 - **Tokens.**
   - Access token: a JWT signed with HS256, with `kid` in the header and only
     `iss`, `aud`, `sub` (`users.id`), `sid` (the session), `iat` and `exp`. It
@@ -240,7 +241,7 @@ never contain CV text, prompts or AI output.
     only HS256 and checks `iss`, `aud` and `exp`.
   - Refresh token: 32 random bytes, opaque, one per session. The backend stores
     only its SHA-256. It is not rotated and has no fixed expiry: it ends on
-    logout, merge or account deletion. (Owner, 2026-11-06: rotation with reuse
+    logout, merge or account deletion, or when an idle guest is removed. (Owner, 2026-11-06: rotation with reuse
     detection was dropped. A client bug it would read as reuse ends the session,
     and for a guest that loses the data; App Check on every route covers a
     copied token instead.)
