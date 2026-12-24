@@ -35,34 +35,67 @@ function readBody(request, limit) {
   });
 }
 
+const ENV = { PATH: "/usr/bin:/bin" };
+/** How long the guard gets to end a file's processes. It needs milliseconds. */
+const GUARD_MS = 1000;
 /**
- * Ends every process of `user`. The signal comes from a process of that same user, because this server has no right
- * to signal one: it keeps only the two capabilities that let it start a child as someone else.
+ * A file's user is `firstUser` plus a number below this, so ids are reused after this many files. That is safe: by
+ * then every process of the earlier file was seen to end, or the server stopped. The ids stay under 65536, which is
+ * all that a host with a user namespace maps into a container.
  */
-function endAllOf(user) {
-  return new Promise((resolve) => {
-    try {
-      spawn("/bin/sh", ["-c", "kill -9 -1"], { stdio: "ignore", uid: user, gid: user })
-        .on("error", () => resolve(false))
-        // An exit status means it ran to its end. A signal means a process of that user killed it first.
-        .on("close", (code) => resolve(code !== null));
-    } catch {
-      resolve(false);
-    }
+const USERS = 40_000;
+
+/**
+ * The guard: a process of the file's user that waits, and ends every process of that user when its input closes.
+ * The signal has to come from that user, because this server has no right to signal one: it keeps only the two
+ * capabilities that let it start a child as someone else. The guard is started before the parser, while nothing else
+ * runs as that user. Started afterwards, a parser taken over by its file could stop it half way through starting,
+ * and Node waits for a start to finish: the whole server would hang.
+ * `end()` answers whether the guard ran to its end. A parser can still kill or stop a running guard, so "no" means
+ * something of that user may be left.
+ */
+function startGuard(user) {
+  let guard;
+  try {
+    guard = spawn("/bin/sh", ["-c", "read line; kill -9 -1"], { stdio: ["pipe", "ignore", "ignore"], env: ENV, uid: user, gid: user });
+  } catch {
+    return undefined;
+  }
+  guard.stdin?.on("error", () => undefined);
+  const ended = new Promise((resolve) => {
+    guard.on("error", () => resolve(false));
+    // An exit status means it ran to its end. A signal means a process of that user killed it first.
+    guard.on("close", (code) => resolve(code !== null));
   });
+  // No process id: it did not start.
+  if (guard.pid === undefined) return undefined;
+  return {
+    async end() {
+      guard.stdin?.end();
+      let timer;
+      const late = new Promise((resolve) => {
+        timer = setTimeout(() => resolve(false), GUARD_MS);
+      });
+      const done = await Promise.race([ended, late]);
+      clearTimeout(timer);
+      return done;
+    }
+  };
 }
 
 /**
  * One child per file, and this server never parses a file itself. With `user`, the child runs as that user, which
- * owns nothing: it cannot touch this process, the socket or another file's child, and all it started ends with it.
+ * owns nothing: it cannot touch this process, the socket or another file's child, and the guard ends all it started.
  * So an exploited parser sees one file, its own. stderr is dropped: it can quote the file.
  */
 async function run(command, pdf, { maxTextBytes, timeoutMs, user }) {
+  const guard = user === undefined ? undefined : startGuard(user);
+  if (user !== undefined && !guard) return { outcome: "not-started" };
   let child;
   let timer;
   const result = await new Promise((resolve) => {
     try {
-      child = spawn(command[0], command.slice(1), { stdio: ["pipe", "pipe", "ignore"], env: { PATH: "/usr/bin:/bin" }, ...(user === undefined ? {} : { uid: user, gid: user }) });
+      child = spawn(command[0], command.slice(1), { stdio: ["pipe", "pipe", "ignore"], env: ENV, ...(user === undefined ? {} : { uid: user, gid: user }) });
     } catch {
       return resolve({ outcome: "not-started" });
     }
@@ -84,8 +117,8 @@ async function run(command, pdf, { maxTextBytes, timeoutMs, user }) {
   clearTimeout(timer);
   child?.stdout?.destroy();
   // Whatever the outcome: a child that is still running, and anything it left behind, ends here.
-  if (user === undefined) child?.kill("SIGKILL");
-  else if (!(await endAllOf(user))) return { ...result, leftover: true };
+  if (!guard) child?.kill("SIGKILL");
+  else if (!(await guard.end())) return { ...result, leftover: true };
   return result;
 }
 
@@ -93,16 +126,17 @@ async function run(command, pdf, { maxTextBytes, timeoutMs, user }) {
  * `POST /extract` with the file as the body. 200 with the text; 422 when no text could be read (the child failed, ran
  * too long or wrote too much); 503 when `atOnce` files are already being read or the child could not start.
  * `firstUser` is a user id: each file's child runs as the next one from it, and without it as this process's user,
- * which is for tests outside the container. `log` gets outcomes and sizes only.
+ * which is for tests outside the container. `log` gets outcomes and sizes only. `onLeftover` is called after the
+ * answer when a file's processes could not be ended: only stopping the container ends them, which is the caller's to do.
  */
-export function createExtractor({ firstUser, log = () => undefined, ...options } = {}) {
+export function createExtractor({ firstUser, log = () => undefined, onLeftover = () => undefined, ...options } = {}) {
   const { command, maxFileBytes, maxTextBytes, timeoutMs, atOnce } = { ...DEFAULTS, ...options };
   let reading = 0;
   let files = 0;
 
   async function extract(request) {
     const body = await readBody(request, maxFileBytes);
-    const user = firstUser === undefined ? undefined : firstUser + files++;
+    const user = firstUser === undefined ? undefined : firstUser + (files++ % USERS);
     return { fileBytes: body.length, ...(await run(command, body, { maxTextBytes, timeoutMs, user })) };
   }
 
@@ -120,9 +154,11 @@ export function createExtractor({ firstUser, log = () => undefined, ...options }
     extract(request)
       .then(
         ({ outcome, fileBytes, text, leftover }) => {
-          // `leftover`: a process of that file's user could not be ended. It can use time and memory, and nothing else.
+          // `leftover`: a process of that file's user could not be ended. It sees no other file, but it uses the
+          // container's time, memory and process limit until the container stops.
           log({ outcome, fileBytes, textBytes: text?.length ?? 0, ms: Date.now() - started, ...(leftover ? { leftover } : {}) });
           answer(outcome === "ok" ? 200 : outcome === "not-started" ? 503 : 422, text);
+          if (leftover) onLeftover();
         },
         (error) => {
           log({ outcome: "refused", reason: error.message });

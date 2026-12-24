@@ -1,11 +1,13 @@
 // Run in the image with Compose's limits, so the real pdftotext, users and file system are what is tested:
-//   docker run --rm --init --network none --read-only --tmpfs /tmp --cap-drop ALL --cap-add SETUID --cap-add SETGID \
-//     --security-opt no-new-privileges:true -e IN_CONTAINER=1 \
-//     -v "$PWD/backend/extractor:/src:ro" jobflow-extractor:dev node --test /src/server.test.mjs
+//   docker run --rm --init --network none --ipc none --read-only --tmpfs /tmp --cap-drop ALL --cap-add SETUID --cap-add SETGID \
+//     --security-opt no-new-privileges:true --pids-limit 64 --ulimit msgqueue=0 -e IN_CONTAINER=1 \
+//     -v "$PWD/backend/extractor:/src:ro" jobflow-extractor:dev node --test --test-force-exit /src/server.test.mjs
+// `--test-force-exit`: two tests leave a parser running that nothing in the container can end, as they mean to.
 // Outside it, `node --test backend/extractor/server.test.mjs` runs everything that needs no pdftotext.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { chmod, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { chmod, mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 import { request } from "node:http";
 import { connect } from "node:net";
 import os from "node:os";
@@ -19,7 +21,7 @@ const hasPdftotext = spawnSync("pdftotext", ["-v"]).error === undefined;
 if (inContainer) assert.ok(hasPdftotext, "The image must hold pdftotext.");
 
 /** In the container every test runs as the service does: each file's child as a user of its own, from this one up. */
-const FIRST_USER = inContainer ? 200_000 : undefined;
+const FIRST_USER = inContainer ? 20_000 : undefined;
 /** A stand-in for pdftotext: Node running `script`, with the file on its stdin. */
 const fake = (script) => [process.execPath, "-e", script];
 const ECHO = fake("process.stdin.pipe(process.stdout)");
@@ -219,6 +221,66 @@ describe("in the container", { skip: inContainer ? false : "only meaningful insi
     assert.equal(await until(async () => (await stillRunning()) === 0), true);
     assert.deepEqual([...leaving.logged, ...slow.logged].map(({ leftover }) => leftover), [undefined, undefined]);
   });
+
+  it("has nowhere to leave anything for the next file: no shared memory, no message queue", async () => {
+    const { socket } = await start({ command: sh("touch /dev/shm/kept /dev/mqueue/kept /tmp/kept /run/extractor/kept 2> /dev/null; ls -A /dev/shm /dev/mqueue 2> /dev/null | grep -c kept; true") });
+    assert.equal((await post(socket, Buffer.from("x"))).text.trim(), "0");
+  });
+
+  it("ends a parser that started as many processes as the container may hold, and reads the next file", async () => {
+    const spawner = 'setInterval(() => { try { require("child_process").spawn("/bin/sleep", ["1000"], { stdio: "ignore" }).on("error", () => undefined); } catch {} }, 2)';
+    const bomb = await start({ command: [process.execPath, "-e", spawner], timeoutMs: 1000 });
+    assert.equal((await post(bomb.socket, Buffer.from("x"))).status, 422);
+    assert.equal(bomb.logged[0].leftover, undefined);
+    assert.equal((await post(bomb.socket, textPdf(SAMPLE_LINES))).status, 422, "the fake is not pdftotext; what counts is that it started");
+    assert.notEqual(bomb.logged[1].outcome, "not-started");
+  });
+
+  describe("started as the service is", () => {
+    const main = new URL("./main.mjs", import.meta.url).pathname;
+    /** What a client running as `user` gets when it connects to `socket`. */
+    const connectAs = (user, socket) =>
+      spawnSync(process.execPath, ["-e", 'require("net").connect(process.argv[1]).on("connect", () => { console.log("connected"); process.exit(); }).on("error", (error) => { console.log(error.code); process.exit(); })', socket], { uid: user, gid: user }).stdout.toString().trim();
+
+    it("lets the API's group connect to its socket, and no parser", async () => {
+      await chmod(dir, 0o755);
+      const socket = path.join(dir, "main.sock");
+      const service = spawn(process.execPath, [main], { env: { EXTRACTOR_SOCKET: socket }, stdio: ["ignore", "pipe", "inherit"] });
+      try {
+        const [line] = await once(service.stdout, "data");
+        assert.match(line.toString(), /"msg":"listening"/);
+        const { mode, uid, gid } = await stat(socket);
+        assert.deepEqual([(mode & 0o777).toString(8), uid, gid], ["660", 0, 1000]);
+        assert.equal(connectAs(1000, socket), "connected");
+        assert.equal(connectAs(FIRST_USER + 7, socket), "EACCES");
+        assert.equal((await post(socket, textPdf(SAMPLE_LINES))).status, 200);
+      } finally {
+        service.kill("SIGKILL");
+      }
+    });
+
+    it("does not start as anyone but root", () => {
+      const service = spawnSync(process.execPath, [main], { env: { EXTRACTOR_SOCKET: path.join(dir, "refused.sock") }, uid: 1000, gid: 1000 });
+      assert.equal(service.status, 1);
+      assert.match(service.stdout.toString(), /not started/);
+    });
+  });
+
+  // Last among the tests that start a parser: what these leave running stays until the container stops, which is the point.
+  for (const [index, [how, signal, outcome]] of [["stops", "STOP", "timeout"], ["kills", "KILL", "crashed"]].entries()) {
+    it(`answers, says so and goes on when a parser ${how} the guard that should end it`, async () => {
+      let leftovers = 0;
+      // A user of its own: what it leaves running would stop anything started later as the same user.
+      const hostile = await start({ firstUser: FIRST_USER + 1000 + index, command: sh(`(while :; do kill -${signal} -1; done) > /dev/null 2>&1 & sleep 30`), timeoutMs: 200, onLeftover: () => (leftovers += 1) });
+      const started = Date.now();
+      assert.equal((await post(hostile.socket, Buffer.from("x"))).status, 422);
+      assert.ok(Date.now() - started < 5000, "the server must not wait on a process the parser can stop");
+      assert.deepEqual([hostile.logged[0].outcome, hostile.logged[0].leftover, leftovers], [outcome, true, 1]);
+      // The server itself is unharmed: the next file, as another user, is read as usual.
+      const next = await start();
+      assert.equal((await post(next.socket, textPdf(SAMPLE_LINES))).status, 200);
+    });
+  }
 
   it("cannot reach the network", async () => {
     const outcome = await new Promise((resolve) => {

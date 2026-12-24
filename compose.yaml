@@ -64,10 +64,13 @@ services:
     build:
       context: backend/extractor
     network_mode: none
-    # Nowhere to write: the file reaches the parser on stdin.
+    # Nowhere to write: the file reaches the parser on stdin, and with no IPC namespace of its own there is no /dev/shm.
     read_only: true
+    ipc: none
     # Reaps what a killed parser leaves, so dead processes do not use up pids_limit.
     init: true
+    # The server stops when it cannot end a parser's processes. A new container has none.
+    restart: unless-stopped
     # Root with these two only, to start each file's parser as a user of its own. That user has no capability at all.
     cap_drop:
       - ALL
@@ -82,6 +85,8 @@ services:
     cpus: 1
     ulimits:
       nofile: 256
+      # No message queue: with /dev/shm gone it was the last place a parser could leave something for the next one.
+      msgqueue: 0
     volumes:
       - extractor-socket:/run/extractor
 
