@@ -87,6 +87,11 @@ services:
       nofile: 256
       # No message queue: with /dev/shm gone it was the last place a parser could leave something for the next one.
       msgqueue: 0
+    # No System V shared memory, queue or semaphore either: they live in the kernel and outlive the parser that made them.
+    sysctls:
+      kernel.shmmni: 0
+      kernel.msgmni: 0
+      kernel.sem: "0 0 0 0"
     volumes:
       - extractor-socket:/run/extractor
 

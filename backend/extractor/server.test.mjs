@@ -1,6 +1,7 @@
 // Run in the image with Compose's limits, so the real pdftotext, users and file system are what is tested:
-//   docker run --rm --init --network none --ipc none --read-only --tmpfs /tmp --cap-drop ALL --cap-add SETUID --cap-add SETGID \
-//     --security-opt no-new-privileges:true --pids-limit 64 --ulimit msgqueue=0 -e IN_CONTAINER=1 \
+//   docker run --rm --init --network none --ipc none --read-only --tmpfs /tmp:mode=0711 --cap-drop ALL --cap-add SETUID --cap-add SETGID \
+//     --security-opt no-new-privileges:true --pids-limit 64 --ulimit msgqueue=0 \
+//     --sysctl kernel.shmmni=0 --sysctl kernel.msgmni=0 --sysctl "kernel.sem=0 0 0 0" -e IN_CONTAINER=1 \
 //     -v "$PWD/backend/extractor:/src:ro" jobflow-extractor:dev node --test --test-force-exit /src/server.test.mjs
 // `--test-force-exit`: two tests leave a parser running that nothing in the container can end, as they mean to.
 // Outside it, `node --test backend/extractor/server.test.mjs` runs everything that needs no pdftotext.
@@ -223,8 +224,11 @@ describe("in the container", { skip: inContainer ? false : "only meaningful insi
   });
 
   it("has nowhere to leave anything for the next file: no shared memory, no message queue", async () => {
-    const { socket } = await start({ command: sh("touch /dev/shm/kept /dev/mqueue/kept /tmp/kept /run/extractor/kept 2> /dev/null; ls -A /dev/shm /dev/mqueue 2> /dev/null | grep -c kept; true") });
+    const { socket } = await start({ command: sh("touch /dev/shm/kept /dev/mqueue/kept /tmp/kept /run/extractor/kept 2> /dev/null; ls -A /dev/shm /dev/mqueue /tmp /run/extractor 2> /dev/null | grep -c kept; true") });
     assert.equal((await post(socket, Buffer.from("x"))).text.trim(), "0");
+    // System V shared memory, queues and semaphores live in the kernel, not in a file.
+    const sysv = await start({ command: sh("ipcmk -M 4096; ipcmk -Q; ipcmk -S 1; ipcs | grep -c '^0x'; true") });
+    assert.equal((await post(sysv.socket, Buffer.from("x"))).text.trim().split("\n").at(-1), "0");
   });
 
   it("ends a parser that started as many processes as the container may hold, and reads the next file", async () => {
@@ -267,6 +271,18 @@ describe("in the container", { skip: inContainer ? false : "only meaningful insi
   });
 
   // Last among the tests that start a parser: what these leave running stays until the container stops, which is the point.
+  it("does not take the guard's word for it: a process still running after a guard that ended well is a leftover", async () => {
+    let leftovers = 0;
+    // A guard that ends as if all went well and killed nothing, as one whose memory the parser rewrote would.
+    const lied = await start({ firstUser: FIRST_USER + 2000, guard: sh("read line"), command: sh("sleep 1000 > /dev/null 2>&1 & echo done"), onLeftover: () => (leftovers += 1) });
+    assert.equal((await post(lied.socket, Buffer.from("x"))).status, 200);
+    assert.deepEqual([lied.logged[0].leftover, leftovers], [true, 1]);
+    // And a guard that was killed after its work was done is not one: nothing of that user is left.
+    const honest = await start({ firstUser: FIRST_USER + 2001, guard: sh("read line; kill -9 -1; kill -9 $$"), command: sh("sleep 1000 > /dev/null 2>&1 & echo done") });
+    assert.equal((await post(honest.socket, Buffer.from("x"))).status, 200);
+    assert.equal(honest.logged[0].leftover, undefined);
+  });
+
   for (const [index, [how, signal, outcome]] of [["stops", "STOP", "timeout"], ["kills", "KILL", "crashed"]].entries()) {
     it(`answers, says so and goes on when a parser ${how} the guard that should end it`, async () => {
       let leftovers = 0;

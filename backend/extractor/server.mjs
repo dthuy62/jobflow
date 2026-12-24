@@ -1,6 +1,7 @@
 // Reads the text of a PDF. It runs in a container with no network and no secrets, because a PDF parser is the part
 // of the product most likely to be exploited by a file. Plain JavaScript with no npm packages, on purpose: the image
 // holds Node, poppler and these two files, and nothing to install or audit.
+import { readdirSync, readFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 
@@ -13,7 +14,9 @@ export const DEFAULTS = {
   maxTextBytes: 2_000_000,
   // A CV's text takes well under a second. More time would only let a file built to be slow hold a place for longer.
   timeoutMs: 3_000,
-  atOnce: 2
+  atOnce: 2,
+  // Run as the file's user: waits for its input to close, then ends every process of that user.
+  guard: ["/bin/sh", "-c", "read line; kill -9 -1"]
 };
 
 /** The request's bytes, or a rejection when they pass the limit or the client leaves. */
@@ -36,7 +39,7 @@ function readBody(request, limit) {
 }
 
 const ENV = { PATH: "/usr/bin:/bin" };
-/** How long the guard gets to end a file's processes. It needs milliseconds. */
+/** How long a file's processes get to end once the guard is told to end them. It takes milliseconds. */
 const GUARD_MS = 1000;
 /**
  * A file's user is `firstUser` plus a number below this, so ids are reused after this many files. That is safe: by
@@ -51,36 +54,48 @@ const USERS = 40_000;
  * capabilities that let it start a child as someone else. The guard is started before the parser, while nothing else
  * runs as that user. Started afterwards, a parser taken over by its file could stop it half way through starting,
  * and Node waits for a start to finish: the whole server would hang.
- * `end()` answers whether the guard ran to its end. A parser can still kill or stop a running guard, so "no" means
- * something of that user may be left.
+ * `end()` answers whether every process of that user is gone. That is read from /proc and not from how the guard
+ * ended: the guard runs as the parser's user, so a parser can kill it, stop it, or rewrite its memory so that it
+ * ends as if all went well.
  */
-function startGuard(user) {
+function startGuard(command, user) {
   let guard;
   try {
-    guard = spawn("/bin/sh", ["-c", "read line; kill -9 -1"], { stdio: ["pipe", "ignore", "ignore"], env: ENV, uid: user, gid: user });
+    guard = spawn(command[0], command.slice(1), { stdio: ["pipe", "ignore", "ignore"], env: ENV, uid: user, gid: user });
   } catch {
     return undefined;
   }
   guard.stdin?.on("error", () => undefined);
-  const ended = new Promise((resolve) => {
-    guard.on("error", () => resolve(false));
-    // An exit status means it ran to its end. A signal means a process of that user killed it first.
-    guard.on("close", (code) => resolve(code !== null));
-  });
+  guard.on("error", () => undefined);
   // No process id: it did not start.
   if (guard.pid === undefined) return undefined;
   return {
     async end() {
       guard.stdin?.end();
-      let timer;
-      const late = new Promise((resolve) => {
-        timer = setTimeout(() => resolve(false), GUARD_MS);
-      });
-      const done = await Promise.race([ended, late]);
-      clearTimeout(timer);
-      return done;
+      // A killed process takes a moment to go, so look again for a while before calling it a leftover.
+      for (let waited = 0; runsAs(user); waited += 20) {
+        if (waited >= GUARD_MS) return false;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      return true;
     }
   };
+}
+
+/** Whether a process of `user` is running. One that has ended and waits for its parent to notice does not count. */
+function runsAs(user) {
+  const ofUser = new RegExp("^Uid:.*\\b" + user + "\\b", "m");
+  for (const pid of readdirSync("/proc")) {
+    if (!/^[0-9]+$/.test(pid)) continue;
+    let status;
+    try {
+      status = readFileSync("/proc/" + pid + "/status", "utf8");
+    } catch {
+      continue; // It ended between the two reads.
+    }
+    if (ofUser.test(status) && !/^State:[ \t]+[ZX]/m.test(status)) return true;
+  }
+  return false;
 }
 
 /**
@@ -88,8 +103,8 @@ function startGuard(user) {
  * owns nothing: it cannot touch this process, the socket or another file's child, and the guard ends all it started.
  * So an exploited parser sees one file, its own. stderr is dropped: it can quote the file.
  */
-async function run(command, pdf, { maxTextBytes, timeoutMs, user }) {
-  const guard = user === undefined ? undefined : startGuard(user);
+async function run(command, pdf, { maxTextBytes, timeoutMs, user, guard: guardCommand }) {
+  const guard = user === undefined ? undefined : startGuard(guardCommand, user);
   if (user !== undefined && !guard) return { outcome: "not-started" };
   let child;
   let timer;
@@ -130,14 +145,14 @@ async function run(command, pdf, { maxTextBytes, timeoutMs, user }) {
  * answer when a file's processes could not be ended: only stopping the container ends them, which is the caller's to do.
  */
 export function createExtractor({ firstUser, log = () => undefined, onLeftover = () => undefined, ...options } = {}) {
-  const { command, maxFileBytes, maxTextBytes, timeoutMs, atOnce } = { ...DEFAULTS, ...options };
+  const { command, guard, maxFileBytes, maxTextBytes, timeoutMs, atOnce } = { ...DEFAULTS, ...options };
   let reading = 0;
   let files = 0;
 
   async function extract(request) {
     const body = await readBody(request, maxFileBytes);
     const user = firstUser === undefined ? undefined : firstUser + (files++ % USERS);
-    return { fileBytes: body.length, ...(await run(command, body, { maxTextBytes, timeoutMs, user })) };
+    return { fileBytes: body.length, ...(await run(command, body, { maxTextBytes, timeoutMs, user, guard })) };
   }
 
   return createServer((request, response) => {
