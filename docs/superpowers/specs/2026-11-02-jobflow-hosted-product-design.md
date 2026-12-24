@@ -311,7 +311,7 @@ shown. "Release" means before the first public release.
 | Input | Every route validates with a schema, and has size limits and timeouts. Errors never expose stack traces or internal details | 1 |
 | Resource limits | Rate limits per user and per IP, on top of the AI quota | 1 |
 | Secrets | Never in code, images or logs; injected at runtime. Secret scanning runs in CI | 1 |
-| Supply chain | Lockfile with `npm ci`; dependency and image scans in CI; a pinned base image; the container does not run as root. Every new dependency is reviewed | 1 |
+| Supply chain | Lockfile with `npm ci`; dependency and image scans in CI; a pinned base image; the container does not run as root (one exception waits for the owner: the CV extractor's server, see `2026-12-24-cv-import-design.md`, "Needs the owner", 3). Every new dependency is reviewed | 1 |
 | CV parsing | The extractor handles files from strangers, so it runs in a separate process or container with no secrets, no network, and memory and time limits | 2 |
 | Stored files | Buckets are private; the app never gets a public file URL | 2 |
 | User-supplied URLs | Any URL from a user (careers pages, later shared job links) goes through the SSRF-guarded fetch and a per-user cap | 2, then each new path |

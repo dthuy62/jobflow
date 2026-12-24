@@ -53,11 +53,25 @@ who gets the database.
    (its data table lists the original file in object storage) and the contract
    (`importId`). See "Approaches considered". Built this way: the owner was told
    and asked for the backend to be built (2026-12-24). The Security baseline
-   row "Stored files" then has nothing to apply to; no row is weakened.
+   row "Stored files" then has nothing to apply to; this weakens no row.
 2. **No background upload or save** (owner, 2026-12-24: a CV is small, so it is not
    worth it). This changes one line of the hosted design, which lists "CV upload"
    among the actions WorkManager retries. The app still never loses an edit: see
    Android, "Saving".
+
+3. **The extractor's server runs as root, with the capabilities SETUID and SETGID
+   and no other. Not yet decided: the owner is asked in the backend's PR.** The
+   baseline's "Supply chain" row says "the container does not run as root", so
+   this is an exception to it, for this one container. What it buys: each file's
+   parser runs as a user of its own (see "Users"), which only a process with
+   those two rights can arrange. The alternative keeps the row as written: one
+   user that is not root for the server and every parser. Review reproduced what
+   that allows (2026-12-25): a parser taken over by one file leaves a process
+   behind that replaces the socket and receives every later user's PDF until
+   the container restarts. Both need a PDF that can run code in `pdftotext`
+   first. Built with the exception, since it is the safer of the two for users'
+   files; if the owner says no, the per-file users go and that risk is recorded
+   as accepted.
 
 ### Builder's
 
@@ -101,8 +115,9 @@ Changes in `packages/contract` (then `npm run gen`, and the Android DTOs):
 - `CvImportDto`: `{ markdown }`. `importId` goes.
 - `CvUpdateRequest`: `{ markdown }`. `importId` goes, and `PUT /me/cv` loses 409.
 - `POST /me/cv/import`: the body is the file itself, not a multipart form. Nothing
-  is stored. 429 is only the general rate limit. New: 503 when the extractor is
-  busy or down (retryable).
+  is stored. 429 is the general rate limit and the import's own limits (see
+  `POST /me/cv/import`), one code and shape for all. New: 503 when the extractor
+  is busy or down (retryable).
 - PDF only: DOCX leaves the import's summary and its 415 text.
 - Unchanged: the 5 MiB cap, 413, 415, 422 `CV_UNREADABLE`, `GET /me/cv` with 404,
   the optional Play Integrity header (required from phase 3).
@@ -122,17 +137,23 @@ API ──unix socket──► extractor (no network, no secrets, read-only)
   own Dockerfile (Debian slim with `poppler-utils`, security updates applied at
   build as the backend image does).
 - **Container limits** (Compose): `network_mode: none`, `read_only` with nowhere
-  to write, `cap_drop: ALL` but for SETUID and SETGID, `no-new-privileges`, memory
-  256 MB, `pids_limit`, one CPU, open-file and process limits, the default seccomp
-  profile, no environment secrets, no Docker socket. Its only volume holds the
-  socket, shared with `api`.
-- **Users:** the server is root with those two capabilities only, and uses them
-  for one thing: each file's parser runs as a user of its own, a new id for every
-  file, with no capability. That user owns nothing. It cannot signal the server,
-  remove or replace the socket (root owns its directory), or reach another
-  file's parser. Review showed why this is needed (2026-12-25): with one user for
-  everything, a parser taken over by a file could leave a process behind that
-  replaced the socket and received every later user's file.
+  to write (`ipc: none` takes `/dev/shm` away, and a message-queue limit of 0 the
+  last place left), `cap_drop: ALL` but for SETUID and SETGID,
+  `no-new-privileges`, memory 256 MB, `pids_limit`, one CPU, an open-file limit,
+  the default seccomp profile, no environment secrets, no Docker socket,
+  `restart: unless-stopped`. Its only volume holds the socket, shared with `api`.
+- **Users:** the server is root with those two capabilities only, and does not
+  start with any other set, so a host that forgot to drop the rest gets no root
+  server with all of them. It uses them for one thing: each file's parser runs
+  as a user of its own with no capability, a different id for each of 40,000
+  files in a row (ids 20,000 to 59,999, inside what a host with a user namespace
+  maps). That user owns nothing. It cannot signal the server, remove or replace
+  the socket (root owns its directory), connect to the socket (only the API's
+  group may, so a parser cannot send the server a file of its own), or reach
+  another file's parser. Review showed why this is needed (2026-12-25): with one
+  user for everything, a parser taken over by a file could leave a process
+  behind that replaced the socket and received every later user's file. Root is
+  an exception to a Security baseline row: see "Needs the owner", 3.
 - **Why a socket:** with no network the container cannot be reached, or reach
   anything, by IP. A host that cannot share a volume would use a private network
   with no route out; that is weaker and needs the owner.
@@ -140,10 +161,15 @@ API ──unix socket──► extractor (no network, no secrets, read-only)
   the bytes on stdin, so no file is ever on disk. It reads at most 2 MB of output
   and waits at most 3 s (a CV takes well under one). Then, whatever happened,
   every process of that file's user is killed, by a process of that same user,
-  since the server has no right to signal one. The server itself never parses
-  the file. So a parser taken over by a file sees that one file and ends with it.
-  If the kill fails, the log line says `leftover`: such a process can use time
-  and memory until the container restarts, and nothing else.
+  since the server has no right to signal one. That process, the guard, is
+  started before the parser and waits: started afterwards, a parser taken over
+  by its file could stop it half way and hang the server (review, 2026-12-25).
+  The server itself never parses the file. So a parser taken over by a file sees
+  that one file and ends with it.
+  A hostile parser can still kill or stop its guard. The server gives the guard
+  1 s, answers, logs `leftover` and stops; Compose starts a new container, which
+  has no processes. Imports answer 503 for the second or so that takes. So the
+  most one hostile file costs is its own request and a short pause for others.
 - **Load:** two files at a time. More get 503 at once; the API does not queue. A
   child that cannot start is 503 too: that is not the file's fault.
 
@@ -165,7 +191,8 @@ fake and the extractor's own tests run in its container.
    the 200,000 limit gets 413.
 5. Answer `{ markdown }`. Nothing is written anywhere.
 
-Limits: the general rate limits; one import at a time from a user and 10 a minute
+Limits: the general rate limits; one import at a time from a user (until the
+extractor is done with the file, also when the client has hung up) and 10 a minute
 from an address, with 429 for more (by address because a guest account is free and
 an address is not); the extractor's two files at a time, which bounds the total
 cost however many guests there are; and at most 8 users' files held by the API at

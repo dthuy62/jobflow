@@ -25,7 +25,8 @@ Starting the API also builds and starts `extractor`, the container that reads th
 uploaded CV. It has no network, no secrets and a read-only file system, and the API reaches it
 only through a Unix socket in the `extractor-socket` volume. If `POST /api/v1/me/cv/import`
 answers 503, look at `docker compose logs extractor`; it logs one line per file, with the
-outcome and sizes and never the text. Stored CVs are encrypted with a key wrapped by `CV_KEY`,
+outcome and sizes and never the text. A line with `leftover` means a file's parser could not be
+ended: the extractor then stops and Compose starts it again, by design. Stored CVs are encrypted with a key wrapped by `CV_KEY`,
 a development-only value in Compose. Changing it makes every CV saved before unreadable (503),
 until its user saves again.
 
@@ -67,7 +68,7 @@ The extractor's tests run inside its image with Compose's limits, so they use th
 
 ```bash
 docker build -t jobflow-extractor:dev backend/extractor
-docker run --rm --init --network none --read-only --tmpfs /tmp --cap-drop ALL --cap-add SETUID --cap-add SETGID --security-opt no-new-privileges:true -e IN_CONTAINER=1 -v "$PWD/backend/extractor:/src:ro" jobflow-extractor:dev node --test /src/server.test.mjs
+docker run --rm --init --network none --ipc none --read-only --tmpfs /tmp --cap-drop ALL --cap-add SETUID --cap-add SETGID --security-opt no-new-privileges:true --pids-limit 64 --ulimit msgqueue=0 -e IN_CONTAINER=1 -v "$PWD/backend/extractor:/src:ro" jobflow-extractor:dev node --test --test-force-exit /src/server.test.mjs
 ```
 
 Each test file creates its own database. Compose and `backend/.env.example` trust ID tokens from
@@ -126,9 +127,12 @@ docker compose down
   Until a cloud key service is added behind `KeyManager`, a production API stores and reads no CV
   (503).
 - Run the extractor image (`backend/extractor`) with the limits in `compose.yaml`: no network, a
-  read-only file system, no capability but SETUID and SETGID, `no-new-privileges`, an init
-  process, and memory and process limits. It starts as root and runs each file's parser as a user
-  of its own; it refuses to start as anyone else. Share only the socket's volume with the API, and set `EXTRACTOR_SOCKET` on the API to
+  read-only file system, no IPC namespace of its own (`ipc: none`), no capability but SETUID and
+  SETGID, `no-new-privileges`, an init process, a message-queue limit of 0, memory and process
+  limits, and a restart policy (it stops itself when it cannot end a file's parser). It starts as
+  root and runs each file's parser as a user of its own, ids 20,000 to 59,999, which the host
+  must map; it refuses to start as anyone else or with any other capability. Its socket is for
+  group 1000, the API image's user. Share only the socket's volume with the API, and set `EXTRACTOR_SOCKET` on the API to
   the socket's path. Without it a CV import answers 503. A host that cannot share a volume needs
   the owner: any network for this container weakens the Security baseline.
 - Set `FIREBASE_PROJECT_ID` to the real project. Production refuses a `demo-` project.
