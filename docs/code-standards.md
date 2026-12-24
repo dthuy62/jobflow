@@ -40,6 +40,9 @@
 - HTTP handlers answer fast; scans and AI calls are queue jobs. Add a job to `ALL_JOBS` in
   `backend/src/core/jobs.ts`, so the migrate step creates its queue.
 - Job payloads hold ids, not CV text: they sit in the database unencrypted.
+- A CV reaches the database only sealed by `sealCv` in `backend/src/core/cv.ts`. No other table, log line or
+  error holds its text. An error from something that read an uploaded file is logged by type and code only.
+- An uploaded file is parsed only in the extractor container, never in the API or a worker.
 - A failed job logs its error's type, code and stack frames, never its text. In a request, an
   unexpected error's text is logged, so code that handles CVs or postings must not put them in
   an error's message.

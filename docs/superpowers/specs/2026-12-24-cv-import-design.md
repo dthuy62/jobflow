@@ -1,6 +1,6 @@
 # CV: import a file, review the text, store it encrypted
 
-Status: draft, waiting for the owner (2026-12-24). Builds "CV import and encrypted
+Status: the backend is built (2026-12-25); Android is next. Builds "CV import and encrypted
 storage" of phase 2 in the hosted product design
 (`2026-11-02-jobflow-hosted-product-design.md`, "CV handling") and the CV parts of
 the UX design (`2026-10-30-jobflow-ux-design.md`).
@@ -51,7 +51,8 @@ who gets the database.
 
 1. **Keep only the text, not the original file.** This changes the hosted design
    (its data table lists the original file in object storage) and the contract
-   (`importId`). See "Approaches considered". Recommended. The Security baseline
+   (`importId`). See "Approaches considered". Built this way: the owner was told
+   and asked for the backend to be built (2026-12-24). The Security baseline
    row "Stored files" then has nothing to apply to; no row is weakened.
 2. **No background upload or save** (owner, 2026-12-24: a CV is small, so it is not
    worth it). This changes one line of the hosted design, which lists "CV upload"
@@ -148,8 +149,9 @@ fake and the extractor's own tests run in its container.
    the 200,000 limit gets 413.
 5. Answer `{ markdown }`. Nothing is written anywhere.
 
-Limits: the general rate limits, and the extractor's two files at a time, which
-bounds the total cost however many guests there are. Guests may import, as the
+Limits: the general rate limits, the extractor's two files at a time, which
+bounds the total cost however many guests there are, and at most 8 files held by
+the API at once (each is in memory while it arrives), with 503 for more. Guests may import, as the
 hosted design says, because it costs CPU only and no AI.
 
 ### Encryption
@@ -161,8 +163,9 @@ KEK (KeyManager) ──wraps──► data key, new on every write ──AES-256
 - **Port** `KeyManager`: `wrap(key, userId)` gives opaque bytes; `unwrap(bytes,
   userId)` gives the key back. Which key wrapped it is the adapter's business,
   inside those bytes.
-- **Development adapter:** one key from `CV_KEY`. The config refuses a development
-  key in production.
+- **Development adapter:** one key from `CV_KEY`, a value that must start with
+  `dev-only-` so a real secret cannot be put there. The config refuses any
+  `CV_KEY` in production.
 - **Production adapter:** a cloud KMS, written when the host is chosen ("Before
   public release"). Until then production cannot store a CV, on purpose.
 - **Table** (migration `0010_cv.sql`), `ON DELETE CASCADE` from `users`:
@@ -186,6 +189,8 @@ KEK (KeyManager) ──wraps──► data key, new on every write ──AES-256
 ### `GET` and `PUT /me/cv`
 
 `PUT` validates, encrypts and upserts, and returns `{ markdown, updatedAt }`. `GET` decrypts, or 404.
+A row that does not open (changed, copied from another user, or wrapped by another
+key) answers 503 and is logged; saving again replaces it.
 Both use only the authenticated user id, and have the "user A cannot read or
 change user B's CV" test the Security baseline asks for.
 
@@ -193,7 +198,9 @@ change user B's CV" test the Security baseline asks for.
 
 - **Merge:** a new step in `GUEST_MERGE_STEPS`. If the member has no CV, decrypt
   the guest's and encrypt it again for the member, with a new key bound to the
-  member's id; otherwise the guest's is dropped.
+  member's id; otherwise the guest's is dropped. A guest's CV that cannot be
+  opened fails the merge, which then changes nothing: dropping it instead would
+  lose a CV whenever the key service is down for a moment.
 - **Clean-up:** `cvs` is one row per user and cascades with the `users` row. It
   does not join `PURGED_FIRST`.
 
@@ -201,6 +208,7 @@ change user B's CV" test the Security baseline asks for.
 
 Routes log the outcome, sizes and timings, never text. The extractor's stderr can
 quote the file, so only the exit reason (ok, timeout, crashed, too long) leaves it.
+The API logs an extractor failure by its type and code, not its message.
 
 ## Android
 
@@ -278,11 +286,12 @@ In the one `strings.xml` per locale.
 
 ## Delivery
 
-Three PRs, each reviewed with `review-change`:
+Two PRs, each reviewed with `review-change`:
 
-1. Contract change, `KeyManager`, `cvs`, `GET`/`PUT /me/cv`, merge.
-2. Extractor container and `POST /me/cv/import`.
-3. Android: picker, upload, review, Room copy.
+1. Backend, in one PR so Android can integrate against all of it: the contract
+   change, `KeyManager`, `cvs`, `GET`/`PUT /me/cv`, merge, the extractor container
+   and `POST /me/cv/import`.
+2. Android: picker, upload, review, Room copy.
 
 Docs to update along the way: the hosted design (data table, CV handling,
 WorkManager line), `docs/system-architecture.md`, `docs/deployment-guide.md`
@@ -310,6 +319,8 @@ the repo.
 
 ## Left to the builder
 
-- `pdftotext` flags (layout, page limit) and the exact resource numbers.
-- How CI runs the extractor's tests (in the built image).
-- The review screen's layout, within the UX design.
+- Settled in the backend PR: `pdftotext` reads in reading order (`-layout` keeps
+  columns side by side, which makes a CV unreadable as text), with no page limit,
+  since the output cap bounds it. CI builds the extractor image and runs its tests
+  inside it with no network.
+- Open: the review screen's layout, within the UX design.

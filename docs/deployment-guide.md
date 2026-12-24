@@ -21,6 +21,14 @@ mode 600). Compose mounts it read-only into the worker alone, never the API. All
 `127.0.0.1`. To rebuild the image alone, use `docker compose build migrate`, the one service
 that builds it.
 
+Starting the API also builds and starts `extractor`, the container that reads the text of an
+uploaded CV. It has no network, no secrets and a read-only file system, and the API reaches it
+only through a Unix socket in the `extractor-socket` volume. If `POST /api/v1/me/cv/import`
+answers 503, look at `docker compose logs extractor`; it logs one line per file, with the
+outcome and sizes and never the text. Stored CVs are encrypted with a key wrapped by `CV_KEY`,
+a development-only value in Compose. Changing it makes every CV saved before unreadable (503),
+until its user saves again.
+
 In development the API serves the contract as Swagger UI at http://127.0.0.1:8080/docs, and
 the raw document at `/openapi.json`. The page is on the API's own origin, so "Try it out"
 calls the running API; press "Authorize" and paste an access token from `/api/v1/auth/guest`.
@@ -52,6 +60,14 @@ To run the backend's tests, start only the database:
 ```bash
 docker compose up -d postgres
 npm test -w @jobflow/backend
+```
+
+The extractor's tests run inside its image, so they use the real `pdftotext` as the real user
+with no network:
+
+```bash
+docker build -t jobflow-extractor:dev backend/extractor
+docker run --rm --network none --read-only --tmpfs /tmp -e IN_CONTAINER=1 -v "$PWD/backend/extractor:/src:ro" jobflow-extractor:dev node --test /src/server.test.mjs
 ```
 
 Each test file creates its own database. Compose and `backend/.env.example` trust ID tokens from
@@ -106,6 +122,14 @@ docker compose down
   the platform's health check.
 - Limit malformed requests at the host or proxy, because the API refuses them before its own
   rate limits run.
+- Do not set `CV_KEY`: production refuses it, because a key in the environment is for development.
+  Until a cloud key service is added behind `KeyManager`, a production API stores and reads no CV
+  (503).
+- Run the extractor image (`backend/extractor`) with the limits in `compose.yaml`: no network, a
+  read-only file system, no capabilities, `no-new-privileges`, not root, and memory and process
+  limits. Share only the socket's volume with the API, and set `EXTRACTOR_SOCKET` on the API to
+  the socket's path. Without it a CV import answers 503. A host that cannot share a volume needs
+  the owner: any network for this container weakens the Security baseline.
 - Set `FIREBASE_PROJECT_ID` to the real project. Production refuses a `demo-` project.
 - Turn off anonymous sign-in in that project: the backend creates guests itself.
 - Set `JWT_SIGNING_KEYS` to `kid:secret` pairs, comma-separated, each secret at least 32

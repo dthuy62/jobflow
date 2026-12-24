@@ -12,12 +12,12 @@ flowchart LR
   API["API service\nFastify + Zod"]
   DB["PostgreSQL\nincluding the pg-boss queue"]
   Workers["Workers\nscan, match, evaluate, notify"]
-  Blob["Object storage\nencrypted CV files"]
+  Extractor["Extractor container\nPDF to text, no network"]
   External["Job sources, AI providers, FCM"]
 
   Android -->|"HTTPS + JobFlow access token"| API
   API --> DB
-  API --> Blob
+  API -->|"Unix socket"| Extractor
   DB --> Workers
   Workers --> DB
   Workers --> External
@@ -92,6 +92,36 @@ Preferences are one `jsonb` document per user in `preferences`, behind the
 `PreferencesRepository` port; the route validates it with the contract on the way in and out. A
 storage failure gets 503. A guest merge moves the guest's row: the member's preferences keep, and
 each field of the member's that is an empty list or null takes the guest's value.
+
+### CV
+
+| Route | Auth | Does |
+| --- | --- | --- |
+| `POST /me/cv/import` | Bearer | The body is a PDF of at most 5 MiB. Answers its text for the user to review. Stores nothing |
+| `GET /me/cv` | Bearer | The caller's saved CV, or 404 before the first save |
+| `PUT /me/cv` | Bearer | Replaces the caller's CV with the text sent. The last write to arrive wins |
+
+Design: `docs/superpowers/specs/2026-12-24-cv-import-design.md`.
+
+- **Import.** The route counts the bytes as they arrive (413 past 5 MiB), checks that the file starts with `%PDF-`
+  whatever its declared type (415), and sends it to the extractor. The answer is cleaned of control characters; under
+  200 characters that are not spaces is a scan (422 `CV_UNREADABLE`), over the CV's limit is 413. At most 8 files are
+  held at once; more get 503.
+- **Extractor.** `backend/extractor/` is its own image: Node with no npm packages, and `pdftotext`. Compose runs it
+  with no network, a read-only file system, no capabilities, 256 MB, and no secrets. The API reaches it only through
+  a Unix socket in a shared volume, behind the `CvExtractor` port. It reads two files at a time (more get 503), runs
+  one child per file, kills it after 10 seconds or 2 MB of text, and logs outcomes and sizes only. Its answer is
+  treated as untrusted too.
+- **Storage.** `cvs` holds one row per user: a data key made for that save alone and wrapped by the `KeyManager`
+  port, a nonce, and the text encrypted with AES-256-GCM. The user id is bound into both layers, so a row copied to
+  another user does not open. The database, its backups and the logs never see the text. A row that does not open
+  answers 503 and is logged; saving again replaces it.
+- **Key service.** Development wraps keys with `CV_KEY` from the environment. Production refuses `CV_KEY` and has no
+  adapter yet, so there every CV read and write answers 503 until a cloud key service is added (before public
+  release).
+- **Guest merge.** The guest's CV moves only when the member has none, sealed again for the member; the guest's row
+  always goes. A guest's CV that cannot be opened fails the merge, which then changes nothing.
+- **Clean-up.** `cvs` cascades with the `users` row, so removing an idle guest removes its CV.
 
 ### Tracker
 

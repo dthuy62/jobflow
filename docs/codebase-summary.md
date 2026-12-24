@@ -9,7 +9,8 @@ do not exist until its tasks land.
 ```text
 jobflow/
 ├── android/
-├── backend/             # hosted API and worker: auth, rate limits, sign-in API, /me, preferences, feed, job index scans, matcher, health, queue
+├── backend/             # hosted API and worker: auth, rate limits, sign-in API, /me, preferences, CV import and encrypted storage, feed, job index scans, matcher, health, queue
+│   └── extractor/       # the PDF text extractor's own image: plain Node, pdftotext, no network
 ├── packages/safety/     # SSRF-guarded fetch, HTML to text, redaction
 ├── packages/contract/   # hosted API schemas and the OpenAPI generator
 ├── contracts/           # hosted API examples, generated OpenAPI, mock guide
