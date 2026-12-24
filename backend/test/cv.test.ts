@@ -447,7 +447,8 @@ describe("the CV routes, with real PostgreSQL and the app role", () => {
     await listening.listen({ host: "127.0.0.1", port: 0 });
     const { port } = listening.server.address() as AddressInfo;
     const { tokens } = await newGuest();
-    for (let left = 0; left < 3; left += 1) {
+    // As many as there are places: were they kept, the next import would find none, whoever sent it.
+    for (let left = 0; left < IMPORTS_AT_ONCE; left += 1) {
       await new Promise<void>((done) => {
         const socket = connect(port, "127.0.0.1", () => {
           // The head only, then gone at once: the token check, a database query, is still running.
