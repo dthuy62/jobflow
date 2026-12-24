@@ -47,8 +47,7 @@ renew a session need none. It does not store anything,
 so a `PUT` does not change a later `GET`.
 
 The mock is not the server for a request it finds invalid: it answers with the first
-documented 4xx that fits, or its own 422. For example, an import with no file gets
-`CV_UNREADABLE`, where the server sends `VALIDATION_ERROR`, and an evaluation with no integrity
+documented 4xx that fits, or its own 422. For example, an evaluation with no integrity
 token gets `VALIDATION_ERROR`, where the server sends `INTEGRITY_FAILED`. To test an error
 path, choose it with `Prefer`.
 
@@ -98,7 +97,7 @@ checked. So scan and evaluator workers normalize each value and validate against
 - A job from `GET /jobs/{jobId}` may be closed (`closed` true); the feed leaves closed jobs out.
 - Ids and cursors are opaque strings of letters, digits, `.`, `_` and `-`, starting with a
   letter or digit. A backend that encodes a cursor must keep to this, for example with hex.
-- A field with no value is an explicit `null`, not absent. Only `importId` in `PUT /me/cv`,
+- A field with no value is an explicit `null`, not absent. Only
   `guestRefreshToken` in `POST /auth/sso` and `details` in an error may be absent. Send `null` to
   clear `aim`; an empty string is a 400. `"guestRefreshToken": null` is a 400: leave it out.
 - Links are `http` or `https` with no user info. Still open them as untrusted, because job

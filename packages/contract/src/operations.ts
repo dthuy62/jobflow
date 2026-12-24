@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { OPAQUE_ID_PATTERN, TimestampSchema } from "./common.js";
-import { CV_IMPORT_RETENTION_HOURS, CV_UPLOAD_MAX_BYTES, CvDtoSchema, CvImportDtoSchema, CvUpdateRequestSchema } from "./cv.js";
+import { CV_UPLOAD_MAX_BYTES, CvDtoSchema, CvImportDtoSchema, CvUpdateRequestSchema } from "./cv.js";
 import { DevPushDtoSchema, DevPushRequestSchema } from "./dev.js";
 import { DEVICE_MAX_PER_USER, DeviceUpdateRequestSchema } from "./devices.js";
 import { ErrorResponseDtoSchema } from "./errors.js";
@@ -44,7 +44,8 @@ export interface QueryParam {
 
 export type RequestSpec =
   | { readonly kind: "json"; readonly schema: z.ZodType; readonly example: string }
-  | { readonly kind: "cv-upload" };
+  /** The body is the PDF itself. */
+  | { readonly kind: "pdf" };
 
 export interface Operation {
   readonly method: "GET" | "POST" | "PUT" | "DELETE";
@@ -214,7 +215,7 @@ export const operations: readonly Operation[] = [
     method: "DELETE",
     path: "/api/v1/me",
     operationId: "deleteMe",
-    summary: "Delete the account and all of the user's data, including any pending CV import.",
+    summary: "Delete the account and all of the user's data.",
     phase: 3,
     responses: { 202: empty("Deletion has started.") }
   }),
@@ -239,18 +240,18 @@ export const operations: readonly Operation[] = [
     method: "POST",
     path: "/api/v1/me/cv/import",
     operationId: "importCv",
-    summary: `Extract a CV file (PDF or DOCX, at most ${CV_UPLOAD_MAX_BYTES / (1024 * 1024)} MiB) as Markdown for review. The file and text are held encrypted under importId for at most ${CV_IMPORT_RETENTION_HOURS} hours, until PUT /me/cv uses them. A new import replaces the pending one. Pending imports are also capped per address and in total, because anonymous accounts are free. A file whose extracted text is over the CV limit gets 413.`,
+    summary: `Extract the text of a CV (the request body is the PDF itself, at most ${CV_UPLOAD_MAX_BYTES / (1024 * 1024)} MiB) for the user to review. Nothing is stored: the file and the extracted text are dropped once the answer is sent, and only PUT /me/cv keeps a CV. A file whose extracted text is over the CV limit gets 413.`,
     phase: 2,
     headers: [integrity(false, "Optional in this draft. Phase 3, which ships Play Integrity, makes it required: a missing or failed token then gets 403 INTEGRITY_FAILED.")],
-    request: { kind: "cv-upload" },
+    request: { kind: "pdf" },
     responses: {
       200: body("The extracted text.", CvImportDtoSchema, "cv-import.valid"),
       400: badRequest,
-      403: aiRefused,
+      403: error("From phase 3: a failed integrity check.", "errors/integrity-failed"),
       413: error("The file, or the text extracted from it, is too large.", "errors/payload-too-large"),
-      415: error("Not a PDF or DOCX file.", "errors/unsupported-media-type"),
+      415: error("Not a PDF.", "errors/unsupported-media-type"),
       422: error("No text could be read, for example a scanned image.", "errors/cv-unreadable"),
-      429: error("The plan's quota is used up, or this address has too many pending imports.", "errors/quota-exceeded")
+      503: error("The extractor is busy or down. Retry shortly.", "errors/unavailable")
     }
   }),
   authed({
@@ -265,13 +266,12 @@ export const operations: readonly Operation[] = [
     method: "PUT",
     path: "/api/v1/me/cv",
     operationId: "putCv",
-    summary: "Store the reviewed CV. importId is random and works only for the user who made the import.",
+    summary: "Store the reviewed text as the CV, replacing the one before. It is encrypted at rest.",
     phase: 2,
     request: { kind: "json", schema: CvUpdateRequestSchema, example: "requests/cv-update" },
     responses: {
       200: body("The stored CV.", CvDtoSchema, "cv.valid"),
-      400: badRequest,
-      409: error("That import has expired, was already used, or is not this user's. All three get the same answer.", "errors/conflict")
+      400: badRequest
     }
   }),
   authed({

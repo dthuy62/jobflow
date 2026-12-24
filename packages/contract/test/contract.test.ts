@@ -4,11 +4,11 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
-  CV_IMPORT_RETENTION_HOURS,
   DevPushRequestSchema,
   CV_UPLOAD_MAX_BYTES,
   CompanyCreateRequestSchema,
   DEVICE_MAX_PER_USER,
+  CvImportDtoSchema,
   CvUpdateRequestSchema,
   DeviceUpdateRequestSchema,
   ErrorDtoSchema,
@@ -149,11 +149,10 @@ describe("operations", () => {
 
     const importCv = find("POST /api/v1/me/cv/import");
     expect(importCv.headers).toEqual([expect.objectContaining({ name: "X-Integrity-Token", required: false })]);
-    expect(importCv.responses[403]?.examples).toEqual(
-      expect.arrayContaining(["errors/sign-in-required", "errors/entitlement-required", "errors/integrity-failed"])
-    );
-    expect(importCv.responses[429]?.examples).toEqual(expect.arrayContaining(["errors/quota-exceeded", "errors/rate-limited"]));
-    expect(Object.keys(importCv.responses)).toEqual(expect.arrayContaining(["413", "415", "422"]));
+    // Plain extraction calls no AI, so it has no entitlement or quota: only the integrity check of phase 3.
+    expect(importCv.responses[403]?.examples).toEqual(["errors/integrity-failed"]);
+    expect(importCv.responses[429]?.examples).toEqual(["errors/rate-limited"]);
+    expect(Object.keys(importCv.responses)).toEqual(expect.arrayContaining(["413", "415", "422", "503"]));
     expect(CV_UPLOAD_MAX_BYTES).toBe(5 * 1024 * 1024);
   });
 
@@ -163,14 +162,10 @@ describe("operations", () => {
     expect(importCv.summary).toMatch(/extracted text/i);
   });
 
-  it("says how long a pending CV import is held, and that deleting the account removes it", () => {
-    const importCv = find("POST /api/v1/me/cv/import");
-    expect(importCv.summary).not.toMatch(/nothing is stored/i);
-    expect(importCv.summary).toMatch(/encrypted/i);
-    expect(CV_IMPORT_RETENTION_HOURS).toBe(24);
-    expect(importCv.summary).toContain("24 hours");
-    expect(importCv.summary).toMatch(/replaces/i);
-    expect(find("DELETE /api/v1/me").summary).toMatch(/pending CV import/i);
+  it("says an import stores nothing, and that the saved CV is encrypted", () => {
+    expect(find("POST /api/v1/me/cv/import").summary).toMatch(/nothing is stored/i);
+    expect(find("PUT /api/v1/me/cv").summary).toMatch(/encrypted/i);
+    expect(CvImportDtoSchema.safeParse({ importId: "import_01", markdown: "# CV" }).success).toBe(false);
   });
 
   it("declares every path parameter", () => {
@@ -248,17 +243,11 @@ describe("operations", () => {
     expect(logout.responses[403]?.examples).toEqual(["errors/sign-in-required"]);
   });
 
-  it("gives one answer for an import that is expired, used or another user's", () => {
+  it("takes only the text when the CV is saved: no import to refer to, so nothing to conflict with", () => {
     const putCv = find("PUT /api/v1/me/cv");
-    expect(putCv.responses[409]?.description).toMatch(/not this user's/i);
+    expect(putCv.responses[409]).toBeUndefined();
     expect(putCv.responses[404]).toBeUndefined();
-    expect(putCv.summary).toMatch(/random/i);
-  });
-
-  it("documents a limit on pending imports that anonymous accounts cannot avoid", () => {
-    const importCv = find("POST /api/v1/me/cv/import");
-    expect(importCv.responses[429]?.description).toMatch(/address/i);
-    expect(importCv.summary).toMatch(/per address/i);
+    expect(CvUpdateRequestSchema.safeParse({ importId: "import_01", markdown: "# CV" }).success).toBe(false);
   });
 });
 
@@ -530,10 +519,6 @@ describe("schemas", () => {
     expect(() => ErrorDtoSchema.parse({ code: "RATE_LIMITED", message: "Slow down.", details: { retryAfterSeconds: 30 } })).not.toThrow();
   });
 
-  it.each(["../u2/original.pdf", "a/b", "a\nINFO forged log line", "%2e%2e%2f", ".hidden", ""])("reject the id %j", (importId) => {
-    expect(() => CvUpdateRequestSchema.parse({ importId, markdown: "# CV" })).toThrow(z.ZodError);
-  });
-
   it("hold what postings state about pay: decimals, a missing currency or period, day and week rates", () => {
     const job = loadExample(examplesDir, "job.valid") as Record<string, unknown>;
     for (const salary of [
@@ -594,15 +579,9 @@ describe("OpenAPI document", () => {
       document.paths[route][method].parameters.find((candidate: { name: string }) => candidate.name === name);
     expect(parameter("/api/v1/jobs/{jobId}/evaluations", "post", "X-Integrity-Token").required).toBe(true);
     expect(parameter("/api/v1/me/cv/import", "post", "X-Integrity-Token").required).toBe(false);
-    expect(document.paths["/api/v1/me/cv/import"].post.requestBody.content["multipart/form-data"].schema.required).toEqual(["file"]);
+    expect(Object.keys(document.paths["/api/v1/me/cv/import"].post.requestBody.content)).toEqual(["application/pdf"]);
     expect(parameter("/api/v1/feed", "get", "limit").schema.maximum).toBe(100);
     expect(new RegExp(parameter("/api/v1/feed", "get", "cursor").schema.pattern).test("../x")).toBe(false);
-  });
-
-  it("says what restructure does before phase 3", () => {
-    const { restructure } = document.paths["/api/v1/me/cv/import"].post.requestBody.content["multipart/form-data"].schema.properties;
-    expect(restructure.description).toContain("phase 3");
-    expect(restructure.description).toContain("ENTITLEMENT_REQUIRED");
   });
 
   it("resolves every schema reference", () => {
