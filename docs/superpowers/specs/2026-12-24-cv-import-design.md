@@ -18,7 +18,7 @@ who gets the database.
 
 ## Goals
 
-- The user picks a PDF or DOCX of at most 5 MiB and gets its text to review and edit.
+- The user picks a PDF of at most 5 MiB and gets its text to review and edit.
 - The reviewed text is stored per account, encrypted so that a database dump, a
   backup or a log shows no CV text.
 - A hostile file can cost one failed request and nothing else: no secrets, no other
@@ -30,6 +30,8 @@ who gets the database.
 ## Non-goals
 
 - Scanned CVs (images). The user gets "use a text PDF".
+- DOCX. The first release takes PDF only (owner, 2026-12-24): a second parser and
+  its zip handling are not worth it yet, and Word exports to PDF.
 - LLM restructuring of the text, personal-data removal before AI, the CV profile and
   its vector. Those belong to phases 3 and 4 and need nothing from this work but
   the stored text.
@@ -61,7 +63,6 @@ who gets the database.
 - Upload goes through the API in one request. Chunked, resumable and
   direct-to-storage uploads are for files of tens of megabytes. A typical CV is
   100 to 500 KB; resending it costs seconds.
-- DOCX stays, because the contract already promises it and many CVs are DOCX.
 - `PUT /me/cv`: the last write to reach the server wins. One person edits one
   document, so the tracker's "newest change by the user" rule is not needed yet.
 - Cut as more than this needs (2026-12-24): a list of keys with rotation in the
@@ -98,6 +99,7 @@ Changes in `packages/contract` (then `npm run gen`, and the Android DTOs):
 - `POST /me/cv/import`: the body is the file itself, not a multipart form. Nothing
   is stored. 429 is only the general rate limit. New: 503 when the extractor is
   busy or down (retryable).
+- PDF only: DOCX leaves the import's summary and its 415 text.
 - Unchanged: the 5 MiB cap, 413, 415, 422 `CV_UNREADABLE`, `GET /me/cv` with 404,
   the optional Play Integrity header (required from phase 3).
 
@@ -109,12 +111,12 @@ No app with these routes has shipped, so nothing has to stay compatible.
 
 ```
 API ──unix socket──► extractor (no network, no secrets, read-only)
-                        └─ one child process per file: pdftotext, or unzip
+                        └─ one child process per file: pdftotext
 ```
 
 - **Where:** `backend/extractor/`: a Node server with no npm dependencies and its
-  own Dockerfile (Debian slim with `poppler-utils` and `unzip`, security updates
-  applied at build as the backend image does).
+  own Dockerfile (Debian slim with `poppler-utils`, security updates applied at
+  build as the backend image does).
 - **Container limits** (Compose): `network_mode: none`, `read_only`, a small tmpfs,
   `cap_drop: ALL`, `no-new-privileges`, not root, memory 256 MB, `pids_limit`, one
   CPU, open-file and process limits, the default seccomp profile, no environment
@@ -123,16 +125,13 @@ API ──unix socket──► extractor (no network, no secrets, read-only)
   anything, by IP. A host that cannot share a volume would use a private network
   with no route out; that is weaker and needs the owner.
 - **Per file:** the server writes the bytes to tmpfs under a random name, starts a
-  child (`pdftotext -enc UTF-8`, or `unzip -p <file> word/document.xml`), reads at
-  most 2 MB of output, kills the child after 10 s, deletes the file. The server
-  itself never parses the file, so a parser exploit dies with its child and does
-  not sit in a process that sees the next user's CV.
-- **DOCX text:** the `<w:t>` runs of `word/document.xml`, one line per `<w:p>`,
-  with the five XML entities decoded. No XML parser, so no entity expansion. A zip
-  bomb hits the output cap or the timeout.
+  child (`pdftotext -enc UTF-8`), reads at most 2 MB of output, kills the child
+  after 10 s, deletes the file. The server itself never parses the file, so a
+  parser exploit dies with its child and does not sit in a process that sees the
+  next user's CV.
 - **Load:** two files at a time. More get 503 at once; the API does not queue.
 
-The API side is a port, `CvExtractor.extract(bytes, kind)`, so API tests use a
+The API side is a port, `CvExtractor.extract(bytes)`, so API tests use a
 fake and the extractor's own tests run in its container.
 
 ### `POST /me/cv/import`
@@ -140,8 +139,8 @@ fake and the extractor's own tests run in its container.
 1. The raw body, with the route's `bodyLimit` at 5 MiB: Fastify counts the bytes as
    they arrive and answers 413 past the limit, whatever `Content-Length` says. No
    multipart, so no new dependency.
-2. Kind from the first bytes, not the name or the declared type: `%PDF-` or a zip
-   that holds `word/document.xml`. Anything else gets 415.
+2. The first bytes must be `%PDF-`, whatever the name or the declared type says.
+   Anything else gets 415.
 3. Extract. A timeout, a crash or an over-long output is 422, the same as a scan:
    the user cannot do anything different.
 4. Clean the text: valid UTF-8, no control characters but newline and tab, runs of
@@ -207,8 +206,8 @@ quote the file, so only the exit reason (ok, timeout, crashed, too long) leaves 
 
 ### Picking and uploading
 
-- `ActivityResultContracts.OpenDocument` with the PDF and DOCX types: the system
-  picker, no storage permission.
+- `ActivityResultContracts.OpenDocument` with the PDF type: the system picker, no
+  storage permission.
 - Before sending, read the size (`OpenableColumns.SIZE`). Over 5 MB shows the
   message without using the network.
 - The file is read into memory after the size check, so at most 5 MB.
@@ -216,8 +215,8 @@ quote the file, so only the exit reason (ok, timeout, crashed, too long) leaves 
   killed, the user picks the file again: the next step needs them at the screen.
 - shortcut: the import uses the shared 30 s call timeout. A large file on a slow
   network fails with Retry. Give the call its own timeout if that shows up.
-- Errors use the existing codes: 413 and 415 "PDF or DOCX, at most 5 MB", 422 "use
-  a text PDF", 429 and 503 "try again shortly" with Retry, no network with Retry.
+- Errors use the existing codes: 413 and 415 "PDF, at most 5 MB", 422 "use a text
+  PDF", 429 and 503 "try again shortly" with Retry, no network with Retry.
 - Importing is safe to repeat: it stores nothing, so no idempotency key is needed.
 
 ### Review and saving
@@ -260,10 +259,10 @@ In the one `strings.xml` per locale.
 
 ## Testing
 
-- **Extractor, in its container:** a text PDF and a DOCX (synthetic), a scan, a
-  truncated file, a zip bomb, a PDF that makes `pdftotext` run past the timeout, an
-  output over the cap, three files at once (the third gets 503). And that the
-  container cannot open a socket to anything.
+- **Extractor, in its container:** a text PDF (synthetic), a scan, a truncated
+  file, a child that runs past the timeout, an output over the cap, three files at
+  once (the third gets 503). And that the container cannot open a socket to
+  anything.
 - **Import route:** 413 at the byte the limit is passed, kind by content with a
   lying name and type, each extractor outcome, the rate limit.
 - **Encryption:** the stored bytes do not contain the text; a row moved to another
