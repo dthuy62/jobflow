@@ -1,7 +1,7 @@
 import { CV_MARKDOWN_MAX_CHARS, CV_UPLOAD_MAX_BYTES, CvDtoSchema, CvImportDtoSchema, GuestResponseDtoSchema, SsoResponseDtoSchema } from "@jobflow/contract";
 import type { FastifyInstance } from "fastify";
 import { request as httpRequest } from "node:http";
-import type { AddressInfo } from "node:net";
+import { connect, type AddressInfo } from "node:net";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createLocalKeyManager, missingKeyManager } from "../src/adapters/local-key-manager.js";
@@ -14,6 +14,7 @@ import type { UserId } from "../src/core/identity.js";
 import type { CvExtractor, CvStore } from "../src/core/ports.js";
 import { migrateUp } from "../src/db/migrate.js";
 import { createPool } from "../src/db/pool.js";
+import { IMPORT_LIMIT_PER_MINUTE } from "../src/http/rate-limits.js";
 import { IMPORTS_AT_ONCE } from "../src/http/routes/cv.js";
 import { createServer, type ServerDeps } from "../src/server.js";
 import { withTestDatabase, type TestDatabase } from "./support/database.js";
@@ -101,6 +102,13 @@ describe("cleanCvText", () => {
     ["tabs and Vietnamese", "Kỹ năng:\tTiếng Việt", "Kỹ năng:\tTiếng Việt"]
   ])("handles %s", (_name, text, cleaned) => {
     expect(cleanCvText(text)).toBe(cleaned);
+  });
+
+  // A PDF can make pdftotext print such a run, and a pass that retries from each space would stop the whole API.
+  it("takes a long run of spaces that does not end its line without slowing down", () => {
+    const started = performance.now();
+    expect(cleanCvText(`${" ".repeat(100_000)}x\na \t`)).toBe("x\na");
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 });
 
@@ -290,6 +298,51 @@ describe("POST /me/cv/import", () => {
     await fits.server.close();
   });
 
+  it("takes one file at a time from a user, and another user's meanwhile", async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let reading = 0;
+    const slow: CvExtractor = {
+      async extract() {
+        reading += 1;
+        await held;
+        return CV_TEXT;
+      }
+    };
+    const { server } = await createTestServer({ cv: cvWith({ extractor: slow }) });
+    const first = importing(server, PDF, asUser("one"));
+    await expect.poll(() => reading).toBe(1);
+
+    const second = await importing(server, PDF, asUser("one"));
+    expect(second.statusCode).toBe(429);
+    expect(codeOf(second)).toBe("RATE_LIMITED");
+    const other = importing(server, PDF, asUser("two"));
+    await expect.poll(() => reading).toBe(2);
+
+    release();
+    expect([(await first).statusCode, (await other).statusCode]).toEqual([200, 200]);
+    expect((await importing(server, PDF, asUser("one"))).statusCode).toBe(200);
+    await server.close();
+  });
+
+  it("takes only so many imports a minute from one address, whoever sends them", async () => {
+    const { server } = await createTestServer({ cv: cvWith({}) });
+    const from = (user: number, remoteAddress: string) =>
+      server.inject({ method: "POST", url: IMPORT, headers: { ...asUser(`sender-${user}`), "content-type": "application/pdf" }, payload: PDF, remoteAddress });
+    for (let sent = 0; sent < IMPORT_LIMIT_PER_MINUTE; sent += 1) expect((await from(sent, "10.9.0.1")).statusCode).toBe(200);
+
+    const refused = await from(99, "10.9.0.1");
+    expect(refused.statusCode).toBe(429);
+    expect(codeOf(refused)).toBe("RATE_LIMITED");
+    expect(refused.json().error.details.retryAfterSeconds).toBeGreaterThan(0);
+    // Another address, and another route from the same address, are not held back.
+    expect((await from(100, "10.9.0.2")).statusCode).toBe(200);
+    expect((await server.inject({ url: CV, headers: asUser("sender-1"), remoteAddress: "10.9.0.1" })).statusCode).toBe(404);
+    await server.close();
+  });
+
   it("holds only so many files at once, and gives each place back however its request ends", async () => {
     let release: () => void = () => undefined;
     const held = new Promise<void>((resolve) => {
@@ -304,8 +357,9 @@ describe("POST /me/cv/import", () => {
       }
     };
     const { server } = await createTestServer({ cv: cvWith({ extractor: slow }) });
-    // Each from its own user, so the per-user limit is not what answers.
-    const from = (user: number, body: Buffer = PDF) => importing(server, body, asUser(`importer-${user}`));
+    // Each from its own user and address, so neither of those limits is what answers.
+    const from = (user: number, body: Buffer = PDF) =>
+      server.inject({ method: "POST", url: IMPORT, headers: { ...asUser(`importer-${user}`), "content-type": "application/pdf" }, payload: body, remoteAddress: `10.7.${user >> 8}.${user & 255}` });
     const waiting = Array.from({ length: IMPORTS_AT_ONCE }, (_, index) => from(index));
     await expect.poll(() => reading).toBe(IMPORTS_AT_ONCE);
 
@@ -374,9 +428,38 @@ describe("the CV routes, with real PostgreSQL and the app role", () => {
     expect(CvDtoSchema.parse((await get(tokens.accessToken)).json())).toEqual(first);
 
     const second = await saved(tokens.accessToken, "# Sample Person\n\nNow a ward manager.");
-    expect(Date.parse(second.updatedAt)).toBeGreaterThan(Date.parse(first.updatedAt));
+    // Not "later": two saves can share a millisecond. The line after proves the replacement.
+    expect(Date.parse(second.updatedAt)).toBeGreaterThanOrEqual(Date.parse(first.updatedAt));
     expect(CvDtoSchema.parse((await get(tokens.accessToken)).json())).toEqual(second);
     expect((await pool.query("select count(*)::int as n from cvs")).rows[0].n).toBeGreaterThanOrEqual(1);
+  });
+
+  it("answers the text as it was stored, also when the client sent half of a character", async () => {
+    const { tokens } = await newGuest();
+    // A lone surrogate, which UTF-8 cannot hold.
+    const response = await server.inject({ method: "PUT", url: CV, headers: { ...bearer(tokens.accessToken), "content-type": "application/json" }, payload: '{"markdown":"a\\ud83d"}' });
+    expect(response.statusCode).toBe(200);
+    expect((await get(tokens.accessToken)).json().markdown).toBe(response.json().markdown);
+  });
+
+  it("gives an import's place back when the client leaves while its token is being checked", async () => {
+    const listening = await serverWith({ keys: testKeys, store: noStore, extractor: extracting(CV_TEXT) });
+    await listening.listen({ host: "127.0.0.1", port: 0 });
+    const { port } = listening.server.address() as AddressInfo;
+    const { tokens } = await newGuest();
+    for (let left = 0; left < 3; left += 1) {
+      await new Promise<void>((done) => {
+        const socket = connect(port, "127.0.0.1", () => {
+          // The head only, then gone at once: the token check, a database query, is still running.
+          socket.write(`POST ${IMPORT} HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer ${tokens.accessToken}\r\nContent-Type: application/pdf\r\nContent-Length: 1000\r\n\r\n`, () => socket.destroy());
+        });
+        socket.on("close", () => done());
+      });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const after = await fetch(`http://127.0.0.1:${port}${IMPORT}`, { method: "POST", headers: { ...bearer(tokens.accessToken), "content-type": "application/pdf" }, body: PDF });
+    await listening.close();
+    expect(after.status).toBe(200);
   });
 
   it("keeps each user's CV to that user: another user reads and changes only their own", async () => {

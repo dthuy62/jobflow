@@ -1,14 +1,15 @@
 import { CV_MARKDOWN_MAX_CHARS, CV_UPLOAD_MAX_BYTES, CvDtoSchema, CvImportDtoSchema, CvUpdateRequestSchema } from "@jobflow/contract";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { cleanCvText, CvUnreadableError, openCv, sealCv } from "../../core/cv.js";
 import type { CvExtractor, CvStore, KeyManager } from "../../core/ports.js";
 import { describeJobFailure } from "../../logging.js";
 import { ApiError, parseRequest, stored } from "../errors.js";
+import { limitReached } from "../rate-limits.js";
 
 const PDF_START = Buffer.from("%PDF-");
 /** Less text than this is a scan, or not a CV. */
 const MIN_TEXT_CHARS = 200;
-/** Files being received or read at once. Each is held in memory, so this bounds what uploads can use: 8 x 5 MiB. */
+/** Users with a file being received or read. Each file is held in memory, so this bounds what uploads can use: 8 x 5 MiB. */
 export const IMPORTS_AT_ONCE = 8;
 
 const unreadable = () => new ApiError(422, "CV_UNREADABLE", "No text could be read. Use a text PDF.");
@@ -18,13 +19,15 @@ export interface CvRouteDeps {
   readonly keys: KeyManager;
   readonly store: CvStore;
   readonly extractor: CvExtractor;
+  /** Throws when the request's address has sent too many imports. */
+  readonly importLimit: (request: FastifyRequest) => Promise<void>;
 }
 
 /**
  * Nothing here logs or returns in an error any part of a CV: only outcomes and sizes. A failure to open a stored CV
  * is logged and answered like a storage failure, without saying which.
  */
-export function registerCvRoutes(scope: FastifyInstance, { keys, store, extractor }: CvRouteDeps): void {
+export function registerCvRoutes(scope: FastifyInstance, { keys, store, extractor, importLimit }: CvRouteDeps): void {
   scope.get("/me/cv", async (request) => {
     const { userId } = request.auth;
     const cv = await stored(request, "cv", async () => {
@@ -37,7 +40,8 @@ export function registerCvRoutes(scope: FastifyInstance, { keys, store, extracto
 
   scope.put("/me/cv", async (request) => {
     const { userId } = request.auth;
-    const { markdown } = parseRequest(CvUpdateRequestSchema, request.body);
+    // Half of a character (a lone surrogate) cannot be stored as UTF-8. The answer carries the text as it was stored.
+    const markdown = Buffer.from(parseRequest(CvUpdateRequestSchema, request.body).markdown).toString();
     const updatedAt = await stored(request, "cv", async () => store.replace(userId, await sealCv(keys, userId, markdown)));
     return CvDtoSchema.parse({ markdown, updatedAt: updatedAt.toISOString() });
   });
@@ -46,15 +50,18 @@ export function registerCvRoutes(scope: FastifyInstance, { keys, store, extracto
   void scope.register(async (upload) => {
     upload.addContentTypeParser("application/pdf", { parseAs: "buffer" }, (_request, body, done) => done(null, body));
 
-    let importing = 0;
+    // One file at a time from a user: a slow file then takes one of the extractor's places, not all of them.
+    const importing = new Set<string>();
     // After auth, before a byte of the body is read.
-    upload.addHook("preParsing", async (_request, reply) => {
-      if (importing >= IMPORTS_AT_ONCE) throw busy();
-      importing += 1;
+    upload.addHook("preParsing", async (request, reply) => {
+      await importLimit(request);
+      const { userId } = request.auth;
+      // A client that left while its token was checked has already closed: nothing would give its place back.
+      if (reply.raw.destroyed || importing.size >= IMPORTS_AT_ONCE) throw busy();
+      if (importing.has(userId)) throw limitReached(request, { ttl: 1000 });
+      importing.add(userId);
       // The socket closing ends every request, also one whose client left mid-upload.
-      reply.raw.once("close", () => {
-        importing -= 1;
-      });
+      reply.raw.once("close", () => importing.delete(userId));
     });
 
     // The limit counts bytes as they arrive, so a false Content-Length gets no further than a true one.

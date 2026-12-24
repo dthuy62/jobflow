@@ -9,7 +9,7 @@ import type { DeviceRepository, FeedReader, PreferencesRepository, TrackerReposi
 import { registerCvRoutes, type CvRouteDeps } from "./http/routes/cv.js";
 import { registerAuth } from "./http/auth-plugin.js";
 import { clientErrorHandler, frameworkErrorHandler, registerErrorHandlers } from "./http/error-handler.js";
-import { guestLimit, registerIpLimit, registerUserLimit } from "./http/rate-limits.js";
+import { guestLimit, importLimit, registerIpLimit, registerUserLimit } from "./http/rate-limits.js";
 import { registerAuthRoutes } from "./http/routes/auth.js";
 import { registerDeviceRoutes } from "./http/routes/devices.js";
 import { registerDevPushRoutes } from "./http/routes/dev-push.js";
@@ -35,7 +35,7 @@ export interface ServerDeps {
   readonly feed: FeedReader;
   readonly devices: DeviceRepository;
   readonly tracker: TrackerRepository;
-  readonly cv: CvRouteDeps;
+  readonly cv: Omit<CvRouteDeps, "importLimit">;
   /** Queues a full match for the preferences version just saved. The minute sweep covers a failure. */
   readonly matchSoon: (userId: UserId, version: string) => Promise<unknown>;
   /** Where logs go. Defaults to stdout; tests read them from here. */
@@ -104,7 +104,7 @@ export async function createServer(deps: ServerDeps): Promise<FastifyInstance> {
       registerFeedRoutes(scope, feed);
       registerDeviceRoutes(scope, devices);
       registerTrackerRoutes(scope, tracker);
-      registerCvRoutes(scope, cv);
+      registerCvRoutes(scope, { ...cv, importLimit: importLimit(server) });
       registerAuthRoutes(scope, { auth, guestLimit: guestLimit(server) });
       if (config.env === "development" && jobs) registerDevPushRoutes(scope, jobs);
       registerTestRoutes?.(scope);

@@ -6,11 +6,13 @@ export const IP_LIMIT_PER_MINUTE = 300;
 export const USER_LIMIT_PER_MINUTE = 120;
 /** Loose enough for many phones behind one carrier address. */
 export const GUEST_LIMIT_PER_MINUTE = 10;
+/** Reading a hostile file can take seconds of one of the extractor's two places. A person imports a CV a few times a year. */
+export const IMPORT_LIMIT_PER_MINUTE = 10;
 const WINDOW_MS = 60_000;
 /** Addresses and users tracked at once, which bounds the memory an attacker can use. */
 const TRACKED_KEYS = 50_000;
 
-function limitReached(_request: FastifyRequest, context: Pick<errorResponseBuilderContext, "ttl">): Error {
+export function limitReached(_request: FastifyRequest, context: Pick<errorResponseBuilderContext, "ttl">): Error {
   const error = new ApiError(429, "RATE_LIMITED", "Too many requests. Try again soon.", {
     retryAfterSeconds: Math.max(1, Math.ceil(context.ttl / 1000))
   });
@@ -56,14 +58,19 @@ export async function registerUserLimit(server: FastifyInstance): Promise<void> 
 }
 
 /**
- * Its own counter per address, for creating guests. The IP limit's hook has already run on the
- * request, and the plugin's route hooks run once per request, so this counts on its own.
- * Call after `registerIpLimit`.
+ * Its own counter per address. The IP limit's hook has already run on the request, and the plugin's
+ * route hooks run once per request, so this counts on its own. Call after `registerIpLimit`.
  */
-export function guestLimit(server: FastifyInstance): onRequestAsyncHookHandler {
-  const check = server.createRateLimit({ max: GUEST_LIMIT_PER_MINUTE, timeWindow: WINDOW_MS });
+function addressLimit(server: FastifyInstance, max: number): (request: FastifyRequest) => Promise<void> {
+  const check = server.createRateLimit({ max, timeWindow: WINDOW_MS });
   return async (request) => {
     const result = await check(request);
     if (!result.isAllowed && result.isExceeded) throw limitReached(request, result);
   };
 }
+
+/** For creating guests. */
+export const guestLimit = (server: FastifyInstance): onRequestAsyncHookHandler => addressLimit(server, GUEST_LIMIT_PER_MINUTE);
+
+/** For CV imports. By address, not by user: a guest account costs nothing to make, an address does. */
+export const importLimit = (server: FastifyInstance) => addressLimit(server, IMPORT_LIMIT_PER_MINUTE);

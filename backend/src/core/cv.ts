@@ -62,7 +62,9 @@ export function cleanCvText(text: string): string {
   return text
     .replace(/\r\n?/g, "\n")
     .replace(/[^\P{Cc}\n\t]/gu, "")
-    .replace(/[ \t]+$/gm, "")
+    // The lookbehind starts a match only at the head of a run. Without it, a long run that does not end its line is
+    // retried from each of its spaces, and a file that makes pdftotext print one would stop the whole API.
+    .replace(/(?<![ \t])[ \t]+$/gm, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
