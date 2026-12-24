@@ -51,7 +51,12 @@ export function registerCvRoutes(scope: FastifyInstance, { keys, store, extracto
     upload.addContentTypeParser("application/pdf", { parseAs: "buffer" }, (_request, body, done) => done(null, body));
 
     // One file at a time from a user: a slow file then takes one of the extractor's places, not all of them.
-    const importing = new Set<string>();
+    // Each user's place is held by one request.
+    const importing = new Map<string, FastifyRequest>();
+    const reading = new WeakSet<FastifyRequest>();
+    const giveBack = (request: FastifyRequest) => {
+      if (importing.get(request.auth.userId) === request) importing.delete(request.auth.userId);
+    };
     // After auth, before a byte of the body is read.
     upload.addHook("preParsing", async (request, reply) => {
       await importLimit(request);
@@ -59,13 +64,25 @@ export function registerCvRoutes(scope: FastifyInstance, { keys, store, extracto
       // A client that left while its token was checked has already closed: nothing would give its place back.
       if (reply.raw.destroyed || importing.size >= IMPORTS_AT_ONCE) throw busy();
       if (importing.has(userId)) throw limitReached(request, { ttl: 1000 });
-      importing.add(userId);
-      // The socket closing ends every request, also one whose client left mid-upload.
-      reply.raw.once("close", () => importing.delete(userId));
+      importing.set(userId, request);
+      // For a request that never reaches the handler, such as one whose client left mid-upload. Once the handler has
+      // the file, the place is the handler's to give back: hanging up does not free it while the file is being read.
+      reply.raw.once("close", () => {
+        if (!reading.has(request)) giveBack(request);
+      });
     });
 
     // The limit counts bytes as they arrive, so a false Content-Length gets no further than a true one.
     upload.post("/me/cv/import", { bodyLimit: CV_UPLOAD_MAX_BYTES }, async (request) => {
+      reading.add(request);
+      try {
+        return await textOf(request);
+      } finally {
+        giveBack(request);
+      }
+    });
+
+    async function textOf(request: FastifyRequest) {
       const pdf = request.body;
       // By content: the declared type and the file's name are the client's claim.
       if (!Buffer.isBuffer(pdf) || !pdf.subarray(0, PDF_START.length).equals(PDF_START)) {
@@ -86,6 +103,6 @@ export function registerCvRoutes(scope: FastifyInstance, { keys, store, extracto
       request.log.info({ fileBytes: pdf.length, textChars: markdown.length }, "cv imported");
       // Nothing was written: the text is the user's to review, and only PUT /me/cv keeps it.
       return CvImportDtoSchema.parse({ markdown });
-    });
+    }
   });
 }

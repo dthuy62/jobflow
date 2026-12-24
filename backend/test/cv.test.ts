@@ -327,6 +327,45 @@ describe("POST /me/cv/import", () => {
     await server.close();
   });
 
+  it("keeps a user's place until the extractor is done with the file, also when the client hangs up", async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let reading = 0;
+    const slow: CvExtractor = {
+      async extract() {
+        reading += 1;
+        await held;
+        return CV_TEXT;
+      }
+    };
+    const { server } = await createTestServer({ cv: cvWith({ extractor: slow }) });
+    await server.listen({ host: "127.0.0.1", port: 0 });
+    const { port } = server.server.address() as AddressInfo;
+    const send = () => {
+      const socket = connect(port, "127.0.0.1");
+      const status = new Promise<string>((resolve) => socket.once("data", (data) => resolve(data.toString().split("\r\n")[0] ?? "")));
+      socket.write(`POST ${IMPORT} HTTP/1.1\r\nHost: x\r\nAuthorization: ${asUser("one").authorization}\r\nContent-Type: application/pdf\r\nContent-Length: ${PDF.length}\r\n\r\n`);
+      socket.write(PDF);
+      return { socket, status };
+    };
+    const first = send();
+    await expect.poll(() => reading).toBe(1);
+    await new Promise<void>((resolve) => first.socket.once("close", () => resolve()).destroy());
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    const second = send();
+    expect(await second.status).toBe("HTTP/1.1 429 Too Many Requests");
+    expect(reading).toBe(1);
+    second.socket.destroy();
+
+    release();
+    // Done with the file: the place is free again.
+    await expect.poll(async () => (await importing(server, PDF, asUser("one"))).statusCode, { interval: 100 }).toBe(200);
+    await server.close();
+  });
+
   it("takes only so many imports a minute from one address, whoever sends them", async () => {
     const { server } = await createTestServer({ cv: cvWith({}) });
     const from = (user: number, remoteAddress: string) =>
