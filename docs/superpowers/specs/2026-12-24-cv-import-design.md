@@ -64,6 +64,10 @@ who gets the database.
 - DOCX stays, because the contract already promises it and many CVs are DOCX.
 - `PUT /me/cv`: the last write to reach the server wins. One person edits one
   document, so the tracker's "newest change by the user" rule is not needed yet.
+- Cut as more than this needs (2026-12-24): a list of keys with rotation in the
+  development adapter, a per-user import limit, a multipart upload, key calls
+  moved outside the merge's transaction, a streamed request body and its own
+  timeout on Android, and a save retried when the app next opens.
 
 ## Approaches considered (what the server stores)
 
@@ -91,8 +95,9 @@ Changes in `packages/contract` (then `npm run gen`, and the Android DTOs):
 
 - `CvImportDto`: `{ markdown }`. `importId` goes.
 - `CvUpdateRequest`: `{ markdown }`. `importId` goes, and `PUT /me/cv` loses 409.
-- `POST /me/cv/import` summary: nothing is stored. 429 means too many imports by
-  this user. New: 503 when the extractor is busy or down (retryable).
+- `POST /me/cv/import`: the body is the file itself, not a multipart form. Nothing
+  is stored. 429 is only the general rate limit. New: 503 when the extractor is
+  busy or down (retryable).
 - Unchanged: the 5 MiB cap, 413, 415, 422 `CV_UNREADABLE`, `GET /me/cv` with 404,
   the optional Play Integrity header (required from phase 3).
 
@@ -132,9 +137,9 @@ fake and the extractor's own tests run in its container.
 
 ### `POST /me/cv/import`
 
-1. Multipart body, counted while it streams: over 5 MiB stops the read with 413.
-   `Content-Length` is not trusted. This needs `@fastify/multipart` (a new
-   dependency, to review) or a small parser of our own; builder's call.
+1. The raw body, with the route's `bodyLimit` at 5 MiB: Fastify counts the bytes as
+   they arrive and answers 413 past the limit, whatever `Content-Length` says. No
+   multipart, so no new dependency.
 2. Kind from the first bytes, not the name or the declared type: `%PDF-` or a zip
    that holds `word/document.xml`. Anything else gets 415.
 3. Extract. A timeout, a crash or an over-long output is 422, the same as a scan:
@@ -144,10 +149,9 @@ fake and the extractor's own tests run in its container.
    the 200,000 limit gets 413.
 5. Answer `{ markdown }`. Nothing is written anywhere.
 
-Limits: 10 imports per user per hour, on top of the global limits. Guests may
-import, as the hosted design says, because it costs CPU only and no AI. Guests are
-free to create, so the bound on total cost is the extractor's two files at a time,
-not the per-user limit.
+Limits: the general rate limits, and the extractor's two files at a time, which
+bounds the total cost however many guests there are. Guests may import, as the
+hosted design says, because it costs CPU only and no AI.
 
 ### Encryption
 
@@ -155,15 +159,15 @@ not the per-user limit.
 KEK (KeyManager) ──wraps──► data key, new on every write ──AES-256-GCM──► CV text
 ```
 
-- **Port** `KeyManager`: `wrap(key, userId)` gives `{ kekId, wrapped }`;
-  `unwrap(kekId, wrapped, userId)` gives the key back.
-- **Development adapter:** keys from `CV_KEYS` (`kid:base64` pairs like
-  `JWT_SIGNING_KEYS`: the first wraps, all unwrap, so the KEK rotates without
-  re-encrypting any CV). The config refuses a development key in production.
+- **Port** `KeyManager`: `wrap(key, userId)` gives opaque bytes; `unwrap(bytes,
+  userId)` gives the key back. Which key wrapped it is the adapter's business,
+  inside those bytes.
+- **Development adapter:** one key from `CV_KEY`. The config refuses a development
+  key in production.
 - **Production adapter:** a cloud KMS, written when the host is chosen ("Before
   public release"). Until then production cannot store a CV, on purpose.
 - **Table** (migration `0010_cv.sql`), `ON DELETE CASCADE` from `users`:
-  `cvs (user_id PK, kek_id, wrapped_key, nonce, ciphertext, updated_at)`.
+  `cvs (user_id PK, wrapped_key, nonce, ciphertext, updated_at)`.
 - **Each write** makes a new 256-bit data key and nonce, and binds the user id as
   authenticated data, so a row copied to another user does not decrypt. The wrapped
   key sits beside the data it protects. A key that encrypts once has no nonce or
@@ -177,7 +181,7 @@ KEK (KeyManager) ──wraps──► data key, new on every write ──AES-256
   database and the KEK.
 - shortcut: the data key is unwrapped on every read, with no cache. Upgrade when
   phase 3 reads the CV for each evaluation.
-- `CV_KEYS` in the environment is for development only. OWASP's guidance is to
+- `CV_KEY` in the environment is for development only. OWASP's guidance is to
   keep keys out of environment variables and config, in a key service.
 
 ### `GET` and `PUT /me/cv`
@@ -190,8 +194,7 @@ change user B's CV" test the Security baseline asks for.
 
 - **Merge:** a new step in `GUEST_MERGE_STEPS`. If the member has no CV, decrypt
   the guest's and encrypt it again for the member, with a new key bound to the
-  member's id; otherwise the guest's is dropped. The key calls happen before the
-  transaction opens, so a slow KMS never holds database locks.
+  member's id; otherwise the guest's is dropped.
 - **Clean-up:** `cvs` is one row per user and cascades with the `users` row. It
   does not join `PURGED_FIRST`.
 
@@ -208,12 +211,11 @@ quote the file, so only the exit reason (ok, timeout, crashed, too long) leaves 
   picker, no storage permission.
 - Before sending, read the size (`OpenableColumns.SIZE`). Over 5 MB shows the
   message without using the network.
-- The request body streams from `ContentResolver.openInputStream` with a fixed
-  buffer; the file is never held in memory whole.
+- The file is read into memory after the size check, so at most 5 MB.
 - The upload runs in the ViewModel's scope, so it survives rotation. If the app is
   killed, the user picks the file again: the next step needs them at the screen.
-- The shared client has a call timeout sized for JSON; the import call gets its own,
-  long enough for 5 MB on a slow network.
+- shortcut: the import uses the shared 30 s call timeout. A large file on a slow
+  network fails with Retry. Give the call its own timeout if that shows up.
 - Errors use the existing codes: 413 and 415 "PDF or DOCX, at most 5 MB", 422 "use
   a text PDF", 429 and 503 "try again shortly" with Retry, no network with Retry.
 - Importing is safe to repeat: it stores nothing, so no idempotency key is needed.
@@ -226,10 +228,10 @@ quote the file, so only the exit reason (ok, timeout, crashed, too long) leaves 
   `pendingSave`. Every edit is written here first (debounced), so a kill or a
   failed save loses nothing.
 - Save sends `PUT /me/cv` and clears `pendingSave` on success. On failure the row
-  stays pending, the screen offers Retry, and the app tries once more the next time
-  it opens with a network.
-- shortcut: no WorkManager retry for the save. Upgrade to the `TrackerSyncWorker`
-  pattern if users report saves that never arrive.
+  stays pending and the screen offers Retry. A draft left unsaved is shown as
+  unsaved the next time the screen opens.
+- shortcut: nothing retries a save in the background. Upgrade to the
+  `TrackerSyncWorker` pattern if users report saves that never arrive.
 - The table is cleared with the user's other data on sign-out and user switch
   (`clearAllTables`).
 
@@ -265,14 +267,15 @@ In the one `strings.xml` per locale.
 - **Import route:** 413 at the byte the limit is passed, kind by content with a
   lying name and type, each extractor outcome, the rate limit.
 - **Encryption:** the stored bytes do not contain the text; a row moved to another
-  user fails; a tampered byte fails; two saves of the same text differ; KEK
-  rotation still reads old rows; the production config refuses a development key.
+  user fails; a tampered byte fails; two saves of the same text differ; the
+  production config refuses a development key.
 - **CV routes:** user A and user B; 404 before the first save.
 - **Merge and clean-up:** member without a CV gets the guest's, readable as the
   member; member with a CV keeps theirs; a removed guest leaves no row in `cvs`
   (the existing "every table with a `user_id`" test covers it).
-- **Android:** size check, error mapping, edit survives process death, pending save
-  retried on next open, data cleared on sign-out. Roborazzi for the review screen.
+- **Android:** size check, error mapping, edit survives process death, an unsaved
+  draft is shown as unsaved, data cleared on sign-out. Roborazzi for the review
+  screen.
 
 ## Delivery
 
@@ -284,7 +287,7 @@ Three PRs, each reviewed with `review-change`:
 
 Docs to update along the way: the hosted design (data table, CV handling,
 WorkManager line), `docs/system-architecture.md`, `docs/deployment-guide.md`
-(`CV_KEYS`, the extractor service), `AGENTS.md` (the new folder).
+(`CV_KEY`, the extractor service), `AGENTS.md` (the new folder).
 
 ## Sources
 
@@ -308,7 +311,6 @@ the repo.
 
 ## Left to the builder
 
-- `@fastify/multipart` or a small parser.
 - `pdftotext` flags (layout, page limit) and the exact resource numbers.
 - How CI runs the extractor's tests (in the built image).
 - The review screen's layout, within the UX design.
