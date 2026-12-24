@@ -112,7 +112,8 @@ API ──unix socket──► extractor (no network, no secrets, read-only)
   applied at build as the backend image does).
 - **Container limits** (Compose): `network_mode: none`, `read_only`, a small tmpfs,
   `cap_drop: ALL`, `no-new-privileges`, not root, memory 256 MB, `pids_limit`, one
-  CPU, no environment secrets. Its only volume holds the socket, shared with `api`.
+  CPU, open-file and process limits, the default seccomp profile, no environment
+  secrets, no Docker socket. Its only volume holds the socket, shared with `api`.
 - **Why a socket:** with no network the container cannot be reached, or reach
   anything, by IP. A host that cannot share a volume would use a private network
   with no route out; that is weaker and needs the owner.
@@ -151,7 +152,7 @@ not the per-user limit.
 ### Encryption
 
 ```
-KEK (KeyManager) ──wraps──► per-user data key ──AES-256-GCM──► CV text
+KEK (KeyManager) ──wraps──► data key, new on every write ──AES-256-GCM──► CV text
 ```
 
 - **Port** `KeyManager`: `wrap(key, userId)` gives `{ kekId, wrapped }`;
@@ -161,34 +162,38 @@ KEK (KeyManager) ──wraps──► per-user data key ──AES-256-GCM──�
   re-encrypting any CV). The config refuses a development key in production.
 - **Production adapter:** a cloud KMS, written when the host is chosen ("Before
   public release"). Until then production cannot store a CV, on purpose.
-- **Tables** (migration `0010_cv.sql`), both `ON DELETE CASCADE` from `users`:
-  - `user_keys (user_id PK, kek_id, wrapped_key, created_at)`
-  - `cvs (user_id PK, nonce, ciphertext, updated_at)`
-- **Each write** uses a new random 96-bit nonce and binds the user id as
-  authenticated data, so a row copied to another user does not decrypt.
+- **Table** (migration `0010_cv.sql`), `ON DELETE CASCADE` from `users`:
+  `cvs (user_id PK, kek_id, wrapped_key, nonce, ciphertext, updated_at)`.
+- **Each write** makes a new 256-bit data key and nonce, and binds the user id as
+  authenticated data, so a row copied to another user does not decrypt. The wrapped
+  key sits beside the data it protects. A key that encrypts once has no nonce or
+  usage limit to track, no key is shared by two users, and no separate key table
+  is needed (Google's envelope-encryption guidance; the hosted design's "per-user
+  data key" becomes per CV, which is still one per user).
 - **What this protects:** a dump, a backup, a SQL injection that reads `cvs`, and a
   log all show ciphertext. Deleting a user's key row makes every older copy of
-  their CV unreadable, as far as the key row itself is gone from backups.
+  their CV unreadable, as far as the row itself is gone from backups.
 - **What it does not:** an attacker who runs code in the API holds both the
   database and the KEK.
 - shortcut: the data key is unwrapped on every read, with no cache. Upgrade when
   phase 3 reads the CV for each evaluation.
+- `CV_KEYS` in the environment is for development only. OWASP's guidance is to
+  keep keys out of environment variables and config, in a key service.
 
 ### `GET` and `PUT /me/cv`
 
-`PUT` validates, encrypts and upserts in one transaction (creating the user's key
-if there is none) and returns `{ markdown, updatedAt }`. `GET` decrypts, or 404.
+`PUT` validates, encrypts and upserts, and returns `{ markdown, updatedAt }`. `GET` decrypts, or 404.
 Both use only the authenticated user id, and have the "user A cannot read or
 change user B's CV" test the Security baseline asks for.
 
 ### Guest merge and guest clean-up
 
 - **Merge:** a new step in `GUEST_MERGE_STEPS`. If the member has no CV, decrypt
-  the guest's with the guest's key and encrypt it with the member's; otherwise the
-  guest's is dropped. Both keys are unwrapped before the transaction opens, so a
-  slow KMS never holds database locks.
-- **Clean-up:** `cvs` and `user_keys` are one row per user and cascade with the
-  `users` row. They do not join `PURGED_FIRST`.
+  the guest's and encrypt it again for the member, with a new key bound to the
+  member's id; otherwise the guest's is dropped. The key calls happen before the
+  transaction opens, so a slow KMS never holds database locks.
+- **Clean-up:** `cvs` is one row per user and cascades with the `users` row. It
+  does not join `PURGED_FIRST`.
 
 ### Logging
 
@@ -225,9 +230,27 @@ quote the file, so only the exit reason (ok, timeout, crashed, too long) leaves 
   it opens with a network.
 - shortcut: no WorkManager retry for the save. Upgrade to the `TrackerSyncWorker`
   pattern if users report saves that never arrive.
-- The table is cleared with the user's other data on sign-out and user switch.
-  `allowBackup` is off; the builder checks that `data_extraction_rules.xml` also
-  keeps the database out of device transfer.
+- The table is cleared with the user's other data on sign-out and user switch
+  (`clearAllTables`).
+
+### Protecting the local copy
+
+- It lives in the Room database, in internal storage: other apps cannot read it,
+  and Android 10 and later encrypt that storage.
+- `data_extraction_rules.xml` already keeps the whole database out of cloud backup
+  and device transfer (checked), which `allowBackup="false"` alone does not on some
+  manufacturers' devices.
+- No extra encryption with an Android Keystore key. Android's guidance treats
+  internal storage as enough for private data, and the extra layer only helps when
+  the database file leaves the device, which the backup rules prevent. If that
+  changes, use the Keystore with AES-GCM directly: Jetpack Security
+  (`EncryptedFile`, `EncryptedSharedPreferences`) was deprecated in 1.1.0.
+- No CV text in logs. The app has no HTTP body logging, and release builds report
+  errors only (checked).
+- The file name and type the picker reports are not trusted and not used; the
+  server decides the kind from the bytes.
+- No `FLAG_SECURE` on the review screen: users have good reasons to screenshot
+  their own CV.
 
 ### Strings
 
@@ -242,12 +265,12 @@ In the one `strings.xml` per locale.
 - **Import route:** 413 at the byte the limit is passed, kind by content with a
   lying name and type, each extractor outcome, the rate limit.
 - **Encryption:** the stored bytes do not contain the text; a row moved to another
-  user fails; a tampered byte fails; KEK rotation still reads old rows; the
-  production config refuses a development key.
+  user fails; a tampered byte fails; two saves of the same text differ; KEK
+  rotation still reads old rows; the production config refuses a development key.
 - **CV routes:** user A and user B; 404 before the first save.
-- **Merge and clean-up:** member without a CV gets the guest's, readable with the
-  member's key; member with a CV keeps theirs; a removed guest leaves no row in
-  `cvs` or `user_keys` (the existing "every table with a `user_id`" test covers it).
+- **Merge and clean-up:** member without a CV gets the guest's, readable as the
+  member; member with a CV keeps theirs; a removed guest leaves no row in `cvs`
+  (the existing "every table with a `user_id`" test covers it).
 - **Android:** size check, error mapping, edit survives process death, pending save
   retried on next open, data cleared on sign-out. Roborazzi for the review screen.
 
@@ -262,6 +285,26 @@ Three PRs, each reviewed with `review-change`:
 Docs to update along the way: the hosted design (data table, CV handling,
 WorkManager line), `docs/system-architecture.md`, `docs/deployment-guide.md`
 (`CV_KEYS`, the extractor service), `AGENTS.md` (the new folder).
+
+## Sources
+
+Read on 2026-12-24. The owner's study note, with what each says, is kept outside
+the repo.
+
+- Android: [security best practices](https://developer.android.com/privacy-and-security/security-best-practices),
+  [app-specific storage](https://developer.android.com/training/data-storage/app-specific),
+  [Auto Backup](https://developer.android.com/identity/data/autobackup),
+  [Keystore](https://developer.android.com/privacy-and-security/keystore),
+  [Jetpack Security releases](https://developer.android.com/jetpack/androidx/releases/security),
+  [documents and files](https://developer.android.com/training/data-storage/shared/documents-files),
+  [log info disclosure](https://developer.android.com/privacy-and-security/risks/log-info-disclosure).
+- OWASP: [API Security Top 10 2023](https://api-security.owasp.org/editions/2023/en/0x11-t10),
+  cheat sheets for [file upload](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html),
+  [cryptographic storage](https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html),
+  [key management](https://cheatsheetseries.owasp.org/cheatsheets/Key_Management_Cheat_Sheet.html),
+  [logging](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html) and
+  [Docker](https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html).
+- Google Cloud: [envelope encryption](https://docs.cloud.google.com/kms/docs/envelope-encryption).
 
 ## Left to the builder
 
