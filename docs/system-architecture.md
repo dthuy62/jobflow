@@ -114,7 +114,8 @@ Design: `docs/superpowers/specs/2026-12-24-cv-import-design.md`.
   file, fed on stdin, which it stops after 3 seconds or 2 MB of text. Its server is root with two capabilities only
   (SETUID, SETGID), used to run each file's child as a user of its own: that user cannot touch the server, the
   socket or another file's child, and every process of that user is killed when the file is done, by a guard started
-  before the child. If a child defeats its guard, the server stops and Compose starts a clean container. It logs outcomes
+  before the child. The server checks the process list itself; if a child
+  outlived its guard, the server stops and Compose starts a clean container. It logs outcomes
   and sizes only. Its answer is treated as untrusted too.
 - **Storage.** `cvs` holds one row per user: a data key made for that save alone and wrapped by the `KeyManager`
   port, a nonce, and the text encrypted with AES-256-GCM. The user id is bound into both layers, so a row copied to

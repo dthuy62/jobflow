@@ -68,7 +68,7 @@ The extractor's tests run inside its image with Compose's limits, so they use th
 
 ```bash
 docker build -t jobflow-extractor:dev backend/extractor
-docker run --rm --init --network none --ipc none --read-only --tmpfs /tmp --cap-drop ALL --cap-add SETUID --cap-add SETGID --security-opt no-new-privileges:true --pids-limit 64 --ulimit msgqueue=0 -e IN_CONTAINER=1 -v "$PWD/backend/extractor:/src:ro" jobflow-extractor:dev node --test --test-force-exit /src/server.test.mjs
+docker run --rm --init --network none --ipc none --read-only --tmpfs /tmp:mode=0711 --cap-drop ALL --cap-add SETUID --cap-add SETGID --security-opt no-new-privileges:true --pids-limit 64 --ulimit msgqueue=0 --sysctl kernel.shmmni=0 --sysctl kernel.msgmni=0 --sysctl "kernel.sem=0 0 0 0" -e IN_CONTAINER=1 -v "$PWD/backend/extractor:/src:ro" jobflow-extractor:dev node --test --test-force-exit /src/server.test.mjs
 ```
 
 Each test file creates its own database. Compose and `backend/.env.example` trust ID tokens from
@@ -128,13 +128,13 @@ docker compose down
   (503).
 - Run the extractor image (`backend/extractor`) with the limits in `compose.yaml`: no network, a
   read-only file system, no IPC namespace of its own (`ipc: none`), no capability but SETUID and
-  SETGID, `no-new-privileges`, an init process, a message-queue limit of 0, memory and process
-  limits, and a restart policy (it stops itself when it cannot end a file's parser). It starts as
+  SETGID, `no-new-privileges`, an init process, a message-queue limit of 0, the three `kernel.*` sysctls
+  that turn System V IPC off, memory and process limits, and a restart policy (it stops itself when it cannot end a file's parser). It starts as
   root and runs each file's parser as a user of its own, ids 20,000 to 59,999, which the host
   must map; it refuses to start as anyone else or with any other capability. Its socket is for
   group 1000, the API image's user. Share only the socket's volume with the API, and set `EXTRACTOR_SOCKET` on the API to
-  the socket's path. Without it a CV import answers 503. A host that cannot share a volume needs
-  the owner: any network for this container weakens the Security baseline.
+  the socket's path. Without it a CV import answers 503. A host that cannot share a volume, or cannot set
+  those sysctls (some managed container platforms refuse them), needs the owner: any network for this container weakens the Security baseline.
 - Set `FIREBASE_PROJECT_ID` to the real project. Production refuses a `demo-` project.
 - Turn off anonymous sign-in in that project: the backend creates guests itself.
 - Set `JWT_SIGNING_KEYS` to `kid:secret` pairs, comma-separated, each secret at least 32

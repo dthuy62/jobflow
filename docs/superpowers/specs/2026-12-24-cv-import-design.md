@@ -137,8 +137,9 @@ API ──unix socket──► extractor (no network, no secrets, read-only)
   own Dockerfile (Debian slim with `poppler-utils`, security updates applied at
   build as the backend image does).
 - **Container limits** (Compose): `network_mode: none`, `read_only` with nowhere
-  to write (`ipc: none` takes `/dev/shm` away, and a message-queue limit of 0 the
-  last place left), `cap_drop: ALL` but for SETUID and SETGID,
+  to write and nothing to leave in the kernel (`ipc: none` takes `/dev/shm` away,
+  a message-queue limit of 0 the POSIX queues, and three `sysctls` set to 0 the
+  System V shared memory, queues and semaphores), `cap_drop: ALL` but for SETUID and SETGID,
   `no-new-privileges`, memory 256 MB, `pids_limit`, one CPU, an open-file limit,
   the default seccomp profile, no environment secrets, no Docker socket,
   `restart: unless-stopped`. Its only volume holds the socket, shared with `api`.
@@ -166,9 +167,11 @@ API ──unix socket──► extractor (no network, no secrets, read-only)
   by its file could stop it half way and hang the server (review, 2026-12-25).
   The server itself never parses the file. So a parser taken over by a file sees
   that one file and ends with it.
-  A hostile parser can still kill or stop its guard. The server gives the guard
-  1 s, answers, logs `leftover` and stops; Compose starts a new container, which
-  has no processes. Imports answer 503 for the second or so that takes. So the
+  A hostile parser can still kill or stop its guard, or rewrite its memory so that
+  it ends as if all went well (review, 2026-12-25), since the two are one user. So
+  the server does not take the guard's word: it reads the process list for that
+  user's id. If a process is still there after 1 s, it answers, logs `leftover`
+  and stops; Compose starts a new container, which has no processes. Imports answer 503 for the second or so that takes. So the
   most one hostile file costs is its own request and a short pause for others.
 - **Load:** two files at a time. More get 503 at once; the API does not queue. A
   child that cannot start is 503 too: that is not the file's fault.
