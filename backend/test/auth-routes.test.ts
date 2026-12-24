@@ -8,9 +8,11 @@ import { SignJWT } from "jose";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ACCESS_TOKEN_AUDIENCE, ACCESS_TOKEN_ISSUER } from "../src/adapters/jwt-access-tokens.js";
-import { GUEST_MERGE_STEPS, type GuestMergeStep } from "../src/adapters/pg-user-repository.js";
+import { createPgCvStore } from "../src/adapters/pg-cv-store.js";
+import { guestMergeSteps, type GuestMergeStep } from "../src/adapters/pg-user-repository.js";
 import { createPgUserRepository } from "../src/adapters/pg-user-repository.js";
 import { hashRefreshToken } from "../src/core/auth-service.js";
+import { sealCv } from "../src/core/cv.js";
 import { removeIdleGuests } from "../src/core/guests.js";
 import { InvalidTokenError, type UserId } from "../src/core/identity.js";
 import { migrateUp } from "../src/db/migrate.js";
@@ -18,7 +20,7 @@ import { createPool } from "../src/db/pool.js";
 import { createServer } from "../src/server.js";
 import { GUEST_LIMIT_PER_MINUTE } from "../src/http/rate-limits.js";
 import { withTestDatabase, type TestDatabase } from "./support/database.js";
-import { createRealAuth, createTestServer, testConfig } from "./support/server.js";
+import { createRealAuth, createTestServer, testConfig, testCv, testKeys } from "./support/server.js";
 
 type Server = Awaited<ReturnType<typeof createServer>>;
 type Tokens = { accessToken: string; refreshToken: string; expiresIn: number };
@@ -40,8 +42,8 @@ describe("the auth routes, with real PostgreSQL and the app role", () => {
     await database.drop();
   });
 
-  const serverWith = (steps: readonly GuestMergeStep[] = GUEST_MERGE_STEPS) =>
-    createServer({ config: testConfig, pool, auth: createRealAuth(pool, { steps }), preferences: createPgPreferencesRepository(pool), feed: createPgFeedReader(pool), devices: createPgDeviceRepository(pool), tracker: createPgTrackerRepository(pool), matchSoon: async () => undefined });
+  const serverWith = (steps: readonly GuestMergeStep[] = guestMergeSteps(testKeys)) =>
+    createServer({ config: testConfig, pool, auth: createRealAuth(pool, { steps }), preferences: createPgPreferencesRepository(pool), feed: createPgFeedReader(pool), devices: createPgDeviceRepository(pool), tracker: createPgTrackerRepository(pool), cv: testCv(pool), matchSoon: async () => undefined });
 
   // Each call from its own address, so the per-address limits never decide a test that is not about them.
   let address = 0;
@@ -218,7 +220,7 @@ describe("the auth routes, with real PostgreSQL and the app role", () => {
       const { tokens } = await newGuest();
       const queries: string[] = [];
       const counting = { query: (async (sql: string, args: unknown[]) => (queries.push(sql), pool.query(sql, args as never[]))) as never, connect: pool.connect.bind(pool) };
-      const counted = await createServer({ config: testConfig, pool, auth: createRealAuth(counting), preferences: createPgPreferencesRepository(pool), feed: createPgFeedReader(pool), devices: createPgDeviceRepository(pool), tracker: createPgTrackerRepository(pool), matchSoon: async () => undefined });
+      const counted = await createServer({ config: testConfig, pool, auth: createRealAuth(counting), preferences: createPgPreferencesRepository(pool), feed: createPgFeedReader(pool), devices: createPgDeviceRepository(pool), tracker: createPgTrackerRepository(pool), cv: testCv(pool), matchSoon: async () => undefined });
       expect((await call({ url: "/api/v1/me", headers: bearer(tokens) }, counted)).statusCode).toBe(200);
       await counted.close();
       expect(queries).toHaveLength(1);
@@ -472,7 +474,7 @@ describe("the auth routes, with real PostgreSQL and the app role", () => {
       const guest = await newGuest();
       await seedDevice(guest.account.userId, "kept-phone");
       const failing = await serverWith([
-        ...GUEST_MERGE_STEPS,
+        ...guestMergeSteps(testKeys),
         async () => {
           throw new Error("a table's step failed");
         }
@@ -647,6 +649,7 @@ describe("the auth routes, with real PostgreSQL and the app role", () => {
       await pool.query("insert into feed_state (user_id) values ($1)", [userId]);
       await pool.query("insert into feed_matches (user_id, job_id, score, reasons) select $1, unnest($2::uuid[]), 50, '[]'", [userId, jobIds]);
       await pool.query("insert into tracker_entries (user_id, job_id, status, updated_at) select $1, unnest($2::uuid[]), 'applied', now()", [userId, jobIds]);
+      await createPgCvStore(pool).replace(userId as UserId, await sealCv(testKeys, userId as UserId, "# Idle guest"));
       expect(Object.values(await rowsOf(userId))).not.toContain(0);
       return guest;
     };

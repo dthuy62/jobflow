@@ -6,6 +6,7 @@ import type { AuthService } from "./core/auth-service.js";
 import type { UserId } from "./core/identity.js";
 import type { JobQueue } from "./core/jobs.js";
 import type { DeviceRepository, FeedReader, PreferencesRepository, TrackerRepository } from "./core/ports.js";
+import { registerCvRoutes, type CvRouteDeps } from "./http/routes/cv.js";
 import { registerAuth } from "./http/auth-plugin.js";
 import { clientErrorHandler, frameworkErrorHandler, registerErrorHandlers } from "./http/error-handler.js";
 import { guestLimit, registerIpLimit, registerUserLimit } from "./http/rate-limits.js";
@@ -34,6 +35,7 @@ export interface ServerDeps {
   readonly feed: FeedReader;
   readonly devices: DeviceRepository;
   readonly tracker: TrackerRepository;
+  readonly cv: CvRouteDeps;
   /** Queues a full match for the preferences version just saved. The minute sweep covers a failure. */
   readonly matchSoon: (userId: UserId, version: string) => Promise<unknown>;
   /** Where logs go. Defaults to stdout; tests read them from here. */
@@ -46,7 +48,7 @@ export interface ServerDeps {
 }
 
 export async function createServer(deps: ServerDeps): Promise<FastifyInstance> {
-  const { config, pool, auth, preferences, feed, devices, tracker, matchSoon, jobs, logStream, registerTestRoutes, observeRoute } = deps;
+  const { config, pool, auth, preferences, feed, devices, tracker, cv, matchSoon, jobs, logStream, registerTestRoutes, observeRoute } = deps;
   const server = Fastify({
     logger: {
       level: config.env === "test" && !logStream ? "silent" : "info",
@@ -102,6 +104,7 @@ export async function createServer(deps: ServerDeps): Promise<FastifyInstance> {
       registerFeedRoutes(scope, feed);
       registerDeviceRoutes(scope, devices);
       registerTrackerRoutes(scope, tracker);
+      registerCvRoutes(scope, cv);
       registerAuthRoutes(scope, { auth, guestLimit: guestLimit(server) });
       if (config.env === "development" && jobs) registerDevPushRoutes(scope, jobs);
       registerTestRoutes?.(scope);

@@ -10,7 +10,7 @@ import { createPgPreferencesRepository } from "../src/adapters/pg-preferences-re
 import { createPool } from "../src/db/pool.js";
 import { createServer } from "../src/server.js";
 import { withTestDatabase, type TestDatabase } from "./support/database.js";
-import { createRealAuth, createTestServer, testConfig } from "./support/server.js";
+import { createRealAuth, createTestServer, testConfig, testCv } from "./support/server.js";
 
 describe("tracker repository, with real PostgreSQL and the app role", () => {
   let database: TestDatabase;
@@ -147,7 +147,7 @@ describe("tracker routes, with real PostgreSQL and the app role", () => {
       preferences: createPgPreferencesRepository(pool),
       feed: createPgFeedReader(pool),
       devices: createPgDeviceRepository(pool),
-      tracker: createPgTrackerRepository(pool),
+      tracker: createPgTrackerRepository(pool), cv: testCv(pool),
       matchSoon: async () => undefined
     });
   });

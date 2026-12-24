@@ -39,14 +39,46 @@ services:
       # The development Firebase project, so Google sign-in works here. Set FIREBASE_PROJECT_ID to use another.
       FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-jobflow-app-dev}
       JWT_SIGNING_KEYS: dev-1:dev-only-jwt-signing-key-0123456789abcdef
-    # For the docs at /docs, which only development serves.
+      # Development only: production refuses a CV key in the environment and waits for a key service.
+      CV_KEY: dev-only-cv-key-0123456789abcdef
+      EXTRACTOR_SOCKET: /run/extractor/extractor.sock
     volumes:
+      # For the docs at /docs, which only development serves.
       - ./contracts/openapi.json:/app/contracts/openapi.json:ro
+      # Read-only is enough to connect to the socket.
+      - extractor-socket:/run/extractor:ro
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
       migrate:
         condition: service_completed_successfully
+      # First, so the socket's volume is created with the extractor's owner.
+      extractor:
+        condition: service_started
+
+  # Reads the text of uploaded PDFs. A PDF parser is the part most likely to be exploited by a file, so this
+  # container can reach nothing: no network, no secrets, no writable disk, no privileges. The API talks to it only
+  # through the socket in the shared volume. Loosening a line here weakens the design's Security baseline.
+  extractor:
+    image: jobflow-extractor:dev
+    build:
+      context: backend/extractor
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,noexec,nosuid,nodev
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    memswap_limit: 256m
+    pids_limit: 64
+    cpus: 1
+    ulimits:
+      nofile: 256
+    volumes:
+      - extractor-socket:/run/extractor
 
   worker:
     image: jobflow-backend:dev
@@ -78,3 +110,4 @@ services:
 
 volumes:
   postgres-data:
+  extractor-socket:

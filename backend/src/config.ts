@@ -12,6 +12,10 @@ export interface Config {
   readonly jwtSigningKeys: readonly SigningKey[];
   /** Trusted proxies in front of the API. 0 ignores `X-Forwarded-For`. */
   readonly trustProxyHops: number;
+  /** Development and tests only: what the local key manager wraps CV keys with. Production has none. */
+  readonly cvKey?: string;
+  /** The extractor's Unix socket. Without it, every CV import answers 503. */
+  readonly extractorSocket?: string;
 }
 
 const DEV_PASSWORD_PREFIX = "dev-only-";
@@ -47,7 +51,10 @@ const EnvSchema = z.object({
   DATABASE_URL: PostgresUrlSchema,
   FIREBASE_PROJECT_ID: z.string().min(1),
   JWT_SIGNING_KEYS: SigningKeysSchema,
-  TRUST_PROXY: z.string().regex(/^\d{1,2}$/).transform(Number).default(0)
+  TRUST_PROXY: z.string().regex(/^\d{1,2}$/).transform(Number).default(0),
+  // Marked as a development value by its own text, so a real secret cannot be put here by mistake.
+  CV_KEY: z.string().regex(new RegExp(`^${DEV_PASSWORD_PREFIX}\\S{23,}$`)).optional(),
+  EXTRACTOR_SOCKET: z.string().startsWith("/").optional()
 });
 
 /** Throws naming the variables, never their values, because this message reaches the logs. */
@@ -56,7 +63,7 @@ export function loadConfig(env: NodeJS.ProcessEnv | Record<string, string | unde
   if (!parsed.success) {
     throw new Error(`Invalid configuration: ${[...new Set(parsed.error.issues.map((issue) => issue.path.join(".")))].join(", ")}`);
   }
-  const { JOBFLOW_ENV, HOST, PORT, DATABASE_URL, FIREBASE_PROJECT_ID, JWT_SIGNING_KEYS, TRUST_PROXY } = parsed.data;
+  const { JOBFLOW_ENV, HOST, PORT, DATABASE_URL, FIREBASE_PROJECT_ID, JWT_SIGNING_KEYS, TRUST_PROXY, CV_KEY, EXTRACTOR_SOCKET } = parsed.data;
   if (JOBFLOW_ENV === "production" && hasDevelopmentPassword(DATABASE_URL)) {
     throw new Error("Invalid configuration: DATABASE_URL holds a development password");
   }
@@ -68,6 +75,9 @@ export function loadConfig(env: NodeJS.ProcessEnv | Record<string, string | unde
   if (JOBFLOW_ENV === "production" && JWT_SIGNING_KEYS.some(({ secret }) => secret.startsWith(DEV_PASSWORD_PREFIX))) {
     throw new Error("Invalid configuration: JWT_SIGNING_KEYS holds a development key");
   }
+  // A key in the environment is how development works, not production: there a key service holds it.
+  if (JOBFLOW_ENV === "production" && CV_KEY !== undefined) throw new Error("Invalid configuration: CV_KEY is for development only");
+  if (JOBFLOW_ENV !== "production" && CV_KEY === undefined) throw new Error("Invalid configuration: CV_KEY");
   return {
     env: JOBFLOW_ENV,
     host: HOST,
@@ -75,7 +85,9 @@ export function loadConfig(env: NodeJS.ProcessEnv | Record<string, string | unde
     databaseUrl: DATABASE_URL,
     firebaseProjectId: FIREBASE_PROJECT_ID,
     jwtSigningKeys: JWT_SIGNING_KEYS,
-    trustProxyHops: TRUST_PROXY
+    trustProxyHops: TRUST_PROXY,
+    ...(CV_KEY ? { cvKey: CV_KEY } : {}),
+    ...(EXTRACTOR_SOCKET ? { extractorSocket: EXTRACTOR_SOCKET } : {})
   };
 }
 

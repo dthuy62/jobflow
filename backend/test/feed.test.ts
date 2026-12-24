@@ -16,7 +16,7 @@ import { createPool } from "../src/db/pool.js";
 import { createServer } from "../src/server.js";
 import { EMPTY_PREFERENCES } from "../src/http/routes/preferences.js";
 import { withTestDatabase, type TestDatabase } from "./support/database.js";
-import { asUser, createRealAuth, createTestServer, testConfig } from "./support/server.js";
+import { asUser, createRealAuth, createTestServer, testConfig, testCv } from "./support/server.js";
 
 describe("/api/v1/feed and /api/v1/jobs without a database", () => {
   it.each(["/api/v1/feed", "/api/v1/jobs/00000000-0000-0000-0000-000000000000"])("%s answers 401 without a token", async (url) => {
@@ -108,7 +108,7 @@ describe("the feed, with real PostgreSQL and the app role", () => {
       auth: createRealAuth(pool),
       preferences: createPgPreferencesRepository(pool),
       feed: createPgFeedReader(pool),
-      devices: createPgDeviceRepository(pool), tracker: createPgTrackerRepository(pool),
+      devices: createPgDeviceRepository(pool), tracker: createPgTrackerRepository(pool), cv: testCv(pool),
       matchSoon: async () => undefined
     });
     await index.addCompanies([{ source: "greenhouse", slug: "example", name: "Example Hospital" }]);

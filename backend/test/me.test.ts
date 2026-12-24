@@ -9,7 +9,7 @@ import { migrateUp } from "../src/db/migrate.js";
 import { createPool } from "../src/db/pool.js";
 import { createServer } from "../src/server.js";
 import { withTestDatabase, type TestDatabase } from "./support/database.js";
-import { createRealAuth, testConfig } from "./support/server.js";
+import { createRealAuth, testConfig, testCv } from "./support/server.js";
 
 describe("GET /api/v1/me, with real PostgreSQL and the app role", () => {
   let database: TestDatabase;
@@ -20,7 +20,7 @@ describe("GET /api/v1/me, with real PostgreSQL and the app role", () => {
     database = await withTestDatabase();
     await migrateUp(database.ownerUrl);
     pool = createPool(database.appUrl, () => undefined);
-    server = await createServer({ config: testConfig, pool, auth: createRealAuth(pool), preferences: createPgPreferencesRepository(pool), feed: createPgFeedReader(pool), devices: createPgDeviceRepository(pool), tracker: createPgTrackerRepository(pool), matchSoon: async () => undefined });
+    server = await createServer({ config: testConfig, pool, auth: createRealAuth(pool), preferences: createPgPreferencesRepository(pool), feed: createPgFeedReader(pool), devices: createPgDeviceRepository(pool), tracker: createPgTrackerRepository(pool), cv: testCv(pool), matchSoon: async () => undefined });
   });
   afterAll(async () => {
     await server.close();

@@ -9,7 +9,7 @@ import { migrateUp } from "../src/db/migrate.js";
 import { createPool } from "../src/db/pool.js";
 import { createServer } from "../src/server.js";
 import { withTestDatabase, type TestDatabase } from "./support/database.js";
-import { createRealAuth, createTestServer, testConfig } from "./support/server.js";
+import { createRealAuth, createTestServer, testConfig, testCv } from "./support/server.js";
 
 const path = (installationId: string) => `/api/v1/me/devices/${installationId}`;
 
@@ -39,7 +39,7 @@ describe("/api/v1/me/devices, with real PostgreSQL and the app role", () => {
       preferences: createPgPreferencesRepository(pool),
       feed: createPgFeedReader(pool),
       devices: devices(),
-      tracker: createPgTrackerRepository(pool),
+      tracker: createPgTrackerRepository(pool), cv: testCv(pool),
       matchSoon: async () => undefined
     });
   });
