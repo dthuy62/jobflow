@@ -73,7 +73,7 @@ CV extractor, in its image:
 
 ```bash
 docker build -t jobflow-extractor:dev backend/extractor
-docker run --rm --network none --read-only --tmpfs /tmp -e IN_CONTAINER=1 -v "$PWD/backend/extractor:/src:ro" jobflow-extractor:dev node --test /src/server.test.mjs
+docker run --rm --init --network none --read-only --tmpfs /tmp --cap-drop ALL --cap-add SETUID --cap-add SETGID --security-opt no-new-privileges:true -e IN_CONTAINER=1 -v "$PWD/backend/extractor:/src:ro" jobflow-extractor:dev node --test /src/server.test.mjs
 ```
 
 Vendored Career Ops files:

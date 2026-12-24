@@ -62,12 +62,12 @@ docker compose up -d postgres
 npm test -w @jobflow/backend
 ```
 
-The extractor's tests run inside its image, so they use the real `pdftotext` as the real user
-with no network:
+The extractor's tests run inside its image with Compose's limits, so they use the real
+`pdftotext`, the real users and no network:
 
 ```bash
 docker build -t jobflow-extractor:dev backend/extractor
-docker run --rm --network none --read-only --tmpfs /tmp -e IN_CONTAINER=1 -v "$PWD/backend/extractor:/src:ro" jobflow-extractor:dev node --test /src/server.test.mjs
+docker run --rm --init --network none --read-only --tmpfs /tmp --cap-drop ALL --cap-add SETUID --cap-add SETGID --security-opt no-new-privileges:true -e IN_CONTAINER=1 -v "$PWD/backend/extractor:/src:ro" jobflow-extractor:dev node --test /src/server.test.mjs
 ```
 
 Each test file creates its own database. Compose and `backend/.env.example` trust ID tokens from
@@ -79,7 +79,7 @@ refused token answers 401 and logs `token refused` with the reason, such as
 To run the API outside Docker, with PostgreSQL still in Compose:
 
 ```bash
-cp backend/.env.example backend/.env
+cp backend/.env.example backend/.env   # an older backend/.env needs the CV_KEY line added from the example
 npm run migrate -w @jobflow/backend
 npm run dev -w @jobflow/backend
 ```
@@ -126,8 +126,9 @@ docker compose down
   Until a cloud key service is added behind `KeyManager`, a production API stores and reads no CV
   (503).
 - Run the extractor image (`backend/extractor`) with the limits in `compose.yaml`: no network, a
-  read-only file system, no capabilities, `no-new-privileges`, not root, and memory and process
-  limits. Share only the socket's volume with the API, and set `EXTRACTOR_SOCKET` on the API to
+  read-only file system, no capability but SETUID and SETGID, `no-new-privileges`, an init
+  process, and memory and process limits. It starts as root and runs each file's parser as a user
+  of its own; it refuses to start as anyone else. Share only the socket's volume with the API, and set `EXTRACTOR_SOCKET` on the API to
   the socket's path. Without it a CV import answers 503. A host that cannot share a volume needs
   the owner: any network for this container weakens the Security baseline.
 - Set `FIREBASE_PROJECT_ID` to the real project. Production refuses a `demo-` project.

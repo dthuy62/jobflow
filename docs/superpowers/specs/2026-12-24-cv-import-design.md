@@ -67,9 +67,12 @@ who gets the database.
 - `PUT /me/cv`: the last write to reach the server wins. One person edits one
   document, so the tracker's "newest change by the user" rule is not needed yet.
 - Cut as more than this needs (2026-12-24): a list of keys with rotation in the
-  development adapter, a per-user import limit, a multipart upload, key calls
-  moved outside the merge's transaction, a streamed request body and its own
-  timeout on Android, and a save retried when the app next opens.
+  development adapter, a multipart upload, key calls moved outside the merge's
+  transaction, a streamed request body and its own timeout on Android, and a save
+  retried when the app next opens.
+- A limit on imports was cut with those and came back in review (2026-12-25): one
+  guest sending slow files kept both of the extractor's places, so no one else
+  could import. See the limits under `POST /me/cv/import`.
 
 ## Approaches considered (what the server stores)
 
@@ -118,19 +121,31 @@ API ──unix socket──► extractor (no network, no secrets, read-only)
 - **Where:** `backend/extractor/`: a Node server with no npm dependencies and its
   own Dockerfile (Debian slim with `poppler-utils`, security updates applied at
   build as the backend image does).
-- **Container limits** (Compose): `network_mode: none`, `read_only`, a small tmpfs,
-  `cap_drop: ALL`, `no-new-privileges`, not root, memory 256 MB, `pids_limit`, one
-  CPU, open-file and process limits, the default seccomp profile, no environment
-  secrets, no Docker socket. Its only volume holds the socket, shared with `api`.
+- **Container limits** (Compose): `network_mode: none`, `read_only` with nowhere
+  to write, `cap_drop: ALL` but for SETUID and SETGID, `no-new-privileges`, memory
+  256 MB, `pids_limit`, one CPU, open-file and process limits, the default seccomp
+  profile, no environment secrets, no Docker socket. Its only volume holds the
+  socket, shared with `api`.
+- **Users:** the server is root with those two capabilities only, and uses them
+  for one thing: each file's parser runs as a user of its own, a new id for every
+  file, with no capability. That user owns nothing. It cannot signal the server,
+  remove or replace the socket (root owns its directory), or reach another
+  file's parser. Review showed why this is needed (2026-12-25): with one user for
+  everything, a parser taken over by a file could leave a process behind that
+  replaced the socket and received every later user's file.
 - **Why a socket:** with no network the container cannot be reached, or reach
   anything, by IP. A host that cannot share a volume would use a private network
   with no route out; that is weaker and needs the owner.
-- **Per file:** the server writes the bytes to tmpfs under a random name, starts a
-  child (`pdftotext -enc UTF-8`), reads at most 2 MB of output, kills the child
-  after 10 s, deletes the file. The server itself never parses the file, so a
-  parser exploit dies with its child and does not sit in a process that sees the
-  next user's CV.
-- **Load:** two files at a time. More get 503 at once; the API does not queue.
+- **Per file:** the server starts a child (`pdftotext -enc UTF-8`) and sends it
+  the bytes on stdin, so no file is ever on disk. It reads at most 2 MB of output
+  and waits at most 3 s (a CV takes well under one). Then, whatever happened,
+  every process of that file's user is killed, by a process of that same user,
+  since the server has no right to signal one. The server itself never parses
+  the file. So a parser taken over by a file sees that one file and ends with it.
+  If the kill fails, the log line says `leftover`: such a process can use time
+  and memory until the container restarts, and nothing else.
+- **Load:** two files at a time. More get 503 at once; the API does not queue. A
+  child that cannot start is 503 too: that is not the file's fault.
 
 The API side is a port, `CvExtractor.extract(bytes)`, so API tests use a
 fake and the extractor's own tests run in its container.
@@ -140,8 +155,9 @@ fake and the extractor's own tests run in its container.
 1. The raw body, with the route's `bodyLimit` at 5 MiB: Fastify counts the bytes as
    they arrive and answers 413 past the limit, whatever `Content-Length` says. No
    multipart, so no new dependency.
-2. The first bytes must be `%PDF-`, whatever the name or the declared type says.
-   Anything else gets 415.
+2. The request must declare `application/pdf`, as the contract says, and the first
+   bytes must be `%PDF-`. Either one missing gets 415: the declared type and the
+   file's name are the client's claim, the bytes are checked.
 3. Extract. A timeout, a crash or an over-long output is 422, the same as a scan:
    the user cannot do anything different.
 4. Clean the text: valid UTF-8, no control characters but newline and tab, runs of
@@ -149,10 +165,15 @@ fake and the extractor's own tests run in its container.
    the 200,000 limit gets 413.
 5. Answer `{ markdown }`. Nothing is written anywhere.
 
-Limits: the general rate limits, the extractor's two files at a time, which
-bounds the total cost however many guests there are, and at most 8 files held by
-the API at once (each is in memory while it arrives), with 503 for more. Guests may import, as the
-hosted design says, because it costs CPU only and no AI.
+Limits: the general rate limits; one import at a time from a user and 10 a minute
+from an address, with 429 for more (by address because a guest account is free and
+an address is not); the extractor's two files at a time, which bounds the total
+cost however many guests there are; and at most 8 users' files held by the API at
+once (each is in memory while it arrives), with 503 for more. The API waits 8 s
+for the extractor's whole answer. Guests may import, as the hosted design says,
+because it costs CPU only and no AI. What is left: someone with several addresses
+can still crowd out imports for a while. Imports then answer 503, and nothing
+else is affected.
 
 ### Encryption
 

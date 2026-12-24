@@ -103,15 +103,18 @@ each field of the member's that is an empty list or null takes the guest's value
 
 Design: `docs/superpowers/specs/2026-12-24-cv-import-design.md`.
 
-- **Import.** The route counts the bytes as they arrive (413 past 5 MiB), checks that the file starts with `%PDF-`
-  whatever its declared type (415), and sends it to the extractor. The answer is cleaned of control characters; under
-  200 characters that are not spaces is a scan (422 `CV_UNREADABLE`), over the CV's limit is 413. At most 8 files are
-  held at once; more get 503.
+- **Import.** The route counts the bytes as they arrive (413 past 5 MiB), checks that the body is declared as
+  `application/pdf` and starts with `%PDF-` (415), and sends it to the extractor. The answer is cleaned of control
+  characters; under 200 characters that are not spaces is a scan (422 `CV_UNREADABLE`), over the CV's limit is 413.
+  A user imports one file at a time and an address 10 a minute (429). At most 8 users' files are held at once; more
+  get 503.
 - **Extractor.** `backend/extractor/` is its own image: Node with no npm packages, and `pdftotext`. Compose runs it
-  with no network, a read-only file system, no capabilities, 256 MB, and no secrets. The API reaches it only through
-  a Unix socket in a shared volume, behind the `CvExtractor` port. It reads two files at a time (more get 503), runs
-  one child per file, kills it after 10 seconds or 2 MB of text, and logs outcomes and sizes only. Its answer is
-  treated as untrusted too.
+  with no network, a read-only file system, 256 MB, and no secrets. The API reaches it only through a Unix socket in
+  a shared volume, behind the `CvExtractor` port. It reads two files at a time (more get 503) and runs one child per
+  file, fed on stdin, which it stops after 3 seconds or 2 MB of text. Its server is root with two capabilities only
+  (SETUID, SETGID), used to run each file's child as a user of its own: that user cannot touch the server, the
+  socket or another file's child, and every process of that user is killed when the file is done. It logs outcomes
+  and sizes only. Its answer is treated as untrusted too.
 - **Storage.** `cvs` holds one row per user: a data key made for that save alone and wrapped by the `KeyManager`
   port, a nonce, and the text encrypted with AES-256-GCM. The user id is bound into both layers, so a row copied to
   another user does not open. The database, its backups and the logs never see the text. A row that does not open
