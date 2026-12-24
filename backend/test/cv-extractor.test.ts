@@ -1,5 +1,5 @@
 import { mkdtemp, rm } from "node:fs/promises";
-import type { Server } from "node:http";
+import { createServer, type Server } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -8,9 +8,9 @@ import { CvUnreadableError, ExtractorUnavailableError } from "../src/core/cv.js"
 // @ts-expect-error Plain JavaScript with no types, so the extractor's image needs no build step.
 import { createExtractor } from "../extractor/server.mjs";
 
-/** The real extractor server, with Node standing in for pdftotext: `script` gets the file's path as its first argument. */
+/** The real extractor server, with Node standing in for pdftotext: `script` gets the file on its stdin. */
 const fake = (script: string) => [process.execPath, "-e", script];
-const ECHO = fake('process.stdout.write(require("fs").readFileSync(process.argv[1]))');
+const ECHO = fake("process.stdin.pipe(process.stdout)");
 
 describe("the API's side of the extractor's socket", () => {
   let dir: string;
@@ -26,7 +26,7 @@ describe("the API's side of the extractor's socket", () => {
 
   const start = async (options: Record<string, unknown>) => {
     const socket = path.join(dir, `${servers.length}.sock`);
-    const server: Server = createExtractor({ workDir: dir, ...options });
+    const server: Server = createExtractor(options);
     servers.push(server);
     await new Promise<void>((resolve) => server.listen(socket, resolve));
     return socket;
@@ -61,6 +61,43 @@ describe("the API's side of the extractor's socket", () => {
     const started = Date.now();
     await expect(createSocketCvExtractor(socket, 200).extract(Buffer.from("x"))).rejects.toThrow(/NO_ANSWER_IN_TIME/);
     expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  /** A stand-in for an extractor that misbehaves once it has started to answer. */
+  const answering = async (answer: (response: import("node:http").ServerResponse) => void) => {
+    const socket = path.join(dir, `${servers.length}.sock`);
+    const server = createServer((_request, response) => answer(response));
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(socket, resolve));
+    return socket;
+  };
+  const settled = (socket: string, timeoutMs: number) =>
+    Promise.race([
+      createSocketCvExtractor(socket, timeoutMs).extract(Buffer.from("x")).then(
+        () => "resolved",
+        (error: { name: string; code: string }) => `${error.name} ${error.code}`
+      ),
+      new Promise<string>((resolve) => setTimeout(() => resolve("still waiting"), 3000))
+    ]);
+
+  it("says try again later when the extractor dies in the middle of its answer", async () => {
+    const socket = await answering((response) => {
+      response.writeHead(200, { "content-length": 1000, connection: "close" });
+      response.write("only 12 byte", () => response.socket?.destroy());
+    });
+    expect(await settled(socket, 1000)).toBe("ExtractorUnavailableError ANSWER_CUT_SHORT");
+  });
+
+  it("gives an answer that trickles in no longer than one that never starts", async () => {
+    const timers: NodeJS.Timeout[] = [];
+    const socket = await answering((response) => {
+      response.writeHead(200);
+      timers.push(setInterval(() => response.write("x"), 100));
+    });
+    const outcome = await settled(socket, 300);
+    timers.forEach(clearInterval);
+    servers.at(-1)?.closeAllConnections();
+    expect(outcome).toBe("ExtractorUnavailableError NO_ANSWER_IN_TIME");
   });
 
   it("refuses an answer far longer than a CV, which only a broken or taken-over extractor would send", async () => {

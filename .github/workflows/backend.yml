@@ -93,7 +93,8 @@ jobs:
       # Inside the image: the real pdftotext, as the image's user, with no network and a read-only file system.
       - name: Test the extractor in its image
         run: >-
-          docker run --rm --network none --read-only --tmpfs /tmp -e IN_CONTAINER=1
+          docker run --rm --init --network none --read-only --tmpfs /tmp
+          --cap-drop ALL --cap-add SETUID --cap-add SETGID --security-opt no-new-privileges:true -e IN_CONTAINER=1
           -v "$PWD/backend/extractor:/src:ro" jobflow-extractor:ci node --test /src/server.test.mjs
       - name: Scan the extractor image
         run: >-

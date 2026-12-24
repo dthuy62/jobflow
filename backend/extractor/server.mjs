@@ -2,17 +2,17 @@
 // of the product most likely to be exploited by a file. Plain JavaScript with no npm packages, on purpose: the image
 // holds Node, poppler and these two files, and nothing to install or audit.
 import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
-import { rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import path from "node:path";
 
 export const DEFAULTS = {
-  // Reading order, not -layout: columns kept side by side make a CV unreadable as text. No page breaks in the output.
-  command: ["pdftotext", "-enc", "UTF-8", "-nopgbrk"],
+  // The file arrives on stdin and the text leaves on stdout (the two "-"), so no file is ever on disk where another
+  // file's parser could open it. Reading order, not -layout: columns kept side by side make a CV unreadable as text.
+  // No page breaks in the output.
+  command: ["pdftotext", "-enc", "UTF-8", "-nopgbrk", "-", "-"],
   maxFileBytes: 5 * 1024 * 1024,
   maxTextBytes: 2_000_000,
-  timeoutMs: 10_000,
+  // A CV's text takes well under a second. More time would only let a file built to be slow hold a place for longer.
+  timeoutMs: 3_000,
   atOnce: 2
 };
 
@@ -36,52 +36,74 @@ function readBody(request, limit) {
 }
 
 /**
- * One child per file. This server never parses a file itself, so an exploited parser dies with its child and is not
- * a process that sees the next user's file. stderr is dropped: it can quote the file.
+ * Ends every process of `user`. The signal comes from a process of that same user, because this server has no right
+ * to signal one: it keeps only the two capabilities that let it start a child as someone else.
  */
-function run(command, file, { maxTextBytes, timeoutMs }) {
+function endAllOf(user) {
   return new Promise((resolve) => {
-    const child = spawn(command[0], [...command.slice(1), file, "-"], { stdio: ["ignore", "pipe", "ignore"], env: { PATH: "/usr/bin:/bin" } });
-    const chunks = [];
-    let bytes = 0;
-    let stopped;
-    const stop = (why) => {
-      stopped ??= why;
-      child.kill("SIGKILL");
-    };
-    const timer = setTimeout(() => stop("timeout"), timeoutMs);
-    const done = (result) => {
-      clearTimeout(timer);
-      resolve(result);
-    };
-    child.stdout.on("data", (chunk) => {
-      bytes += chunk.length;
-      if (bytes > maxTextBytes) stop("too-long");
-      else chunks.push(chunk);
-    });
-    // The command could not start. "close" may not follow.
-    child.on("error", () => done({ outcome: "crashed" }));
-    child.on("close", (code) => done(stopped ? { outcome: stopped } : code === 0 ? { outcome: "ok", text: Buffer.concat(chunks) } : { outcome: "crashed" }));
+    try {
+      spawn("/bin/sh", ["-c", "kill -9 -1"], { stdio: "ignore", uid: user, gid: user })
+        .on("error", () => resolve(false))
+        // An exit status means it ran to its end. A signal means a process of that user killed it first.
+        .on("close", (code) => resolve(code !== null));
+    } catch {
+      resolve(false);
+    }
   });
 }
 
 /**
- * `POST /extract` with the file as the body. 200 with the text; 422 when no text could be read (the child failed, ran
- * too long or wrote too much); 503 when `atOnce` files are already being read. `log` gets outcomes and sizes only.
+ * One child per file, and this server never parses a file itself. With `user`, the child runs as that user, which
+ * owns nothing: it cannot touch this process, the socket or another file's child, and all it started ends with it.
+ * So an exploited parser sees one file, its own. stderr is dropped: it can quote the file.
  */
-export function createExtractor({ workDir, log = () => undefined, ...options }) {
+async function run(command, pdf, { maxTextBytes, timeoutMs, user }) {
+  let child;
+  let timer;
+  const result = await new Promise((resolve) => {
+    try {
+      child = spawn(command[0], command.slice(1), { stdio: ["pipe", "pipe", "ignore"], env: { PATH: "/usr/bin:/bin" }, ...(user === undefined ? {} : { uid: user, gid: user }) });
+    } catch {
+      return resolve({ outcome: "not-started" });
+    }
+    const chunks = [];
+    let bytes = 0;
+    timer = setTimeout(() => resolve({ outcome: "timeout" }), timeoutMs);
+    child.stdout?.on("data", (chunk) => {
+      bytes += chunk.length;
+      if (bytes > maxTextBytes) resolve({ outcome: "too-long" });
+      else chunks.push(chunk);
+    });
+    // The command could not start. "close" may not follow.
+    child.on("error", () => resolve({ outcome: "not-started" }));
+    child.on("close", (code) => resolve(code === 0 ? { outcome: "ok", text: Buffer.concat(chunks) } : { outcome: "crashed" }));
+    // A child may end without reading all of the file.
+    child.stdin?.on("error", () => undefined);
+    child.stdin?.end(pdf);
+  });
+  clearTimeout(timer);
+  child?.stdout?.destroy();
+  // Whatever the outcome: a child that is still running, and anything it left behind, ends here.
+  if (user === undefined) child?.kill("SIGKILL");
+  else if (!(await endAllOf(user))) return { ...result, leftover: true };
+  return result;
+}
+
+/**
+ * `POST /extract` with the file as the body. 200 with the text; 422 when no text could be read (the child failed, ran
+ * too long or wrote too much); 503 when `atOnce` files are already being read or the child could not start.
+ * `firstUser` is a user id: each file's child runs as the next one from it, and without it as this process's user,
+ * which is for tests outside the container. `log` gets outcomes and sizes only.
+ */
+export function createExtractor({ firstUser, log = () => undefined, ...options } = {}) {
   const { command, maxFileBytes, maxTextBytes, timeoutMs, atOnce } = { ...DEFAULTS, ...options };
   let reading = 0;
+  let files = 0;
 
   async function extract(request) {
-    const file = path.join(workDir, randomBytes(16).toString("hex"));
-    try {
-      const body = await readBody(request, maxFileBytes);
-      await writeFile(file, body, { mode: 0o600 });
-      return { fileBytes: body.length, ...(await run(command, file, { maxTextBytes, timeoutMs })) };
-    } finally {
-      await rm(file, { force: true });
-    }
+    const body = await readBody(request, maxFileBytes);
+    const user = firstUser === undefined ? undefined : firstUser + files++;
+    return { fileBytes: body.length, ...(await run(command, body, { maxTextBytes, timeoutMs, user })) };
   }
 
   return createServer((request, response) => {
@@ -97,9 +119,10 @@ export function createExtractor({ workDir, log = () => undefined, ...options }) 
     const started = Date.now();
     extract(request)
       .then(
-        ({ outcome, fileBytes, text }) => {
-          log({ outcome, fileBytes, textBytes: text?.length ?? 0, ms: Date.now() - started });
-          answer(outcome === "ok" ? 200 : 422, text);
+        ({ outcome, fileBytes, text, leftover }) => {
+          // `leftover`: a process of that file's user could not be ended. It can use time and memory, and nothing else.
+          log({ outcome, fileBytes, textBytes: text?.length ?? 0, ms: Date.now() - started, ...(leftover ? { leftover } : {}) });
+          answer(outcome === "ok" ? 200 : outcome === "not-started" ? 503 : 422, text);
         },
         (error) => {
           log({ outcome: "refused", reason: error.message });

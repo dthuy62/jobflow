@@ -64,11 +64,16 @@ services:
     build:
       context: backend/extractor
     network_mode: none
+    # Nowhere to write: the file reaches the parser on stdin.
     read_only: true
-    tmpfs:
-      - /tmp:size=32m,noexec,nosuid,nodev
+    # Reaps what a killed parser leaves, so dead processes do not use up pids_limit.
+    init: true
+    # Root with these two only, to start each file's parser as a user of its own. That user has no capability at all.
     cap_drop:
       - ALL
+    cap_add:
+      - SETUID
+      - SETGID
     security_opt:
       - no-new-privileges:true
     mem_limit: 256m

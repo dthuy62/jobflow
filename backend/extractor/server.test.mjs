@@ -1,10 +1,11 @@
-// Run in the image, so the real pdftotext, user and file system are what is tested:
-//   docker run --rm --network none --read-only --tmpfs /tmp -e IN_CONTAINER=1 \
+// Run in the image with Compose's limits, so the real pdftotext, users and file system are what is tested:
+//   docker run --rm --init --network none --read-only --tmpfs /tmp --cap-drop ALL --cap-add SETUID --cap-add SETGID \
+//     --security-opt no-new-privileges:true -e IN_CONTAINER=1 \
 //     -v "$PWD/backend/extractor:/src:ro" jobflow-extractor:dev node --test /src/server.test.mjs
 // Outside it, `node --test backend/extractor/server.test.mjs` runs everything that needs no pdftotext.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { chmod, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { request } from "node:http";
 import { connect } from "node:net";
 import os from "node:os";
@@ -17,9 +18,11 @@ const inContainer = process.env.IN_CONTAINER === "1";
 const hasPdftotext = spawnSync("pdftotext", ["-v"]).error === undefined;
 if (inContainer) assert.ok(hasPdftotext, "The image must hold pdftotext.");
 
-/** A stand-in for pdftotext: Node running `script`, with the file's path as its first argument. */
+/** In the container every test runs as the service does: each file's child as a user of its own, from this one up. */
+const FIRST_USER = inContainer ? 200_000 : undefined;
+/** A stand-in for pdftotext: Node running `script`, with the file on its stdin. */
 const fake = (script) => [process.execPath, "-e", script];
-const ECHO = fake('process.stdout.write(require("fs").readFileSync(process.argv[1]))');
+const ECHO = fake("process.stdin.pipe(process.stdout)");
 
 let dir;
 let servers = [];
@@ -31,14 +34,14 @@ after(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
+const nextSocket = () => path.join(dir, `${servers.length}.sock`);
 async function start(options = {}) {
-  const socket = path.join(dir, `${servers.length}.sock`);
-  const workDir = await mkdtemp(path.join(dir, "work-"));
+  const socket = nextSocket();
   const logged = [];
-  const server = createExtractor({ workDir, log: (entry) => logged.push(entry), ...options });
+  const server = createExtractor({ firstUser: FIRST_USER, log: (entry) => logged.push(entry), ...options });
   servers.push(server);
   await new Promise((resolve) => server.listen(socket, resolve));
-  return { socket, workDir, logged };
+  return { socket, logged };
 }
 
 function post(socket, body, { url = "/extract", method = "POST" } = {}) {
@@ -54,33 +57,37 @@ function post(socket, body, { url = "/extract", method = "POST" } = {}) {
 }
 
 describe("the extractor", () => {
-  it("answers what the child wrote for the file it was sent, and leaves no file behind", async () => {
-    const { socket, workDir, logged } = await start({ command: ECHO });
+  it("answers what the child wrote for the file it was sent, and writes the file nowhere", async () => {
+    const { socket, logged } = await start({ command: ECHO });
     const answer = await post(socket, Buffer.from("Zebra-Quartz-7731 synthetic"));
     assert.deepEqual(answer, { status: 200, text: "Zebra-Quartz-7731 synthetic" });
-    assert.deepEqual(await readdir(workDir), []);
+    assert.deepEqual((await readdir(dir)).filter((name) => !name.endsWith(".sock")), []);
     assert.equal(logged.length, 1);
     assert.deepEqual({ ...logged[0], ms: 0 }, { outcome: "ok", fileBytes: 27, textBytes: 27, ms: 0 });
     assert.ok(!JSON.stringify(logged).includes("Zebra"));
   });
 
-  it("answers 422 when the child fails, and for a command that does not exist", async () => {
+  it("answers 422 when the child fails, and 503 when it cannot start: that is not the file's fault", async () => {
     const failing = await start({ command: fake('console.log("partial text"); process.exit(3)') });
     assert.deepEqual(await post(failing.socket, Buffer.from("x")), { status: 422, text: "" });
     assert.equal(failing.logged[0].outcome, "crashed");
-    assert.deepEqual(await readdir(failing.workDir), []);
 
     const missing = await start({ command: ["/nonexistent/pdftotext"] });
-    assert.equal((await post(missing.socket, Buffer.from("x"))).status, 422);
+    assert.equal((await post(missing.socket, Buffer.from("x"))).status, 503);
+    assert.equal(missing.logged[0].outcome, "not-started");
   });
 
-  it("kills a child that runs too long, answers 422 and leaves no file behind", async () => {
-    const { socket, workDir, logged } = await start({ command: fake("setInterval(() => {}, 1000)"), timeoutMs: 200 });
+  it("takes a file its child does not read to the end", async () => {
+    const { socket } = await start({ command: fake('process.stdout.write("done")') });
+    assert.deepEqual(await post(socket, Buffer.alloc(4 * 1024 * 1024, 0x61)), { status: 200, text: "done" });
+  });
+
+  it("stops waiting for a child that runs too long, and answers 422", async () => {
+    const { socket, logged } = await start({ command: fake("setInterval(() => {}, 1000)"), timeoutMs: 200 });
     const started = Date.now();
     assert.deepEqual(await post(socket, Buffer.from("x")), { status: 422, text: "" });
     assert.ok(Date.now() - started < 5000);
-    assert.equal(logged[0].outcome, "timeout");
-    assert.deepEqual(await readdir(workDir), []);
+    assert.deepEqual({ ...logged[0], ms: 0 }, { outcome: "timeout", fileBytes: 1, textBytes: 0, ms: 0 });
   });
 
   it("stops a child that writes more than a CV could hold, and answers 422", async () => {
@@ -99,13 +106,12 @@ describe("the extractor", () => {
     assert.equal((await post(socket, Buffer.from("d"))).status, 200);
   });
 
-  it("refuses a file over the limit without running a child, and keeps none of it", async () => {
-    const { socket, workDir, logged } = await start({ command: ECHO, maxFileBytes: 1000 });
+  it("refuses a file over the limit without running a child", async () => {
+    const { socket, logged } = await start({ command: ECHO, maxFileBytes: 1000 });
     const outcome = await post(socket, Buffer.alloc(200_000)).then(({ status }) => status, () => "connection closed");
     assert.notEqual(outcome, 200);
     await new Promise((resolve) => setTimeout(resolve, 100));
     assert.deepEqual(logged.map(({ outcome }) => outcome), ["refused"]);
-    assert.deepEqual(await readdir(workDir), []);
     assert.equal((await post(socket, Buffer.from("small"))).status, 200);
   });
 
@@ -155,19 +161,63 @@ describe("with the real pdftotext", { skip: hasPdftotext ? false : "pdftotext is
   });
 
   it("answers no text for a cut-off file and for bytes that only start like a PDF", async () => {
-    const { socket, workDir } = await start();
+    const { socket } = await start();
     const whole = textPdf(SAMPLE_LINES);
     for (const damaged of [whole.subarray(0, 120), Buffer.from("%PDF-1.7\nnot a pdf at all"), Buffer.concat([Buffer.from("%PDF-1.4\n"), Buffer.alloc(4096, 0xff)])]) {
       const { status, text } = await post(socket, damaged);
       assert.ok(status === 422 || (status === 200 && text.trim() === ""), `got ${status}`);
     }
-    assert.deepEqual(await readdir(workDir), []);
   });
 });
 
 describe("in the container", { skip: inContainer ? false : "only meaningful inside the image" }, () => {
-  it("does not run as root", () => {
-    assert.notEqual(process.getuid(), 0);
+  const sh = (script, ...rest) => ["/bin/sh", "-c", `cat > /dev/null; ${script}`, ...rest];
+  /** Processes of any file's user that are still running. A dead one not yet collected does not count. */
+  const stillRunning = async () => {
+    let count = 0;
+    for (const pid of (await readdir("/proc")).filter((name) => /^\d+$/.test(name))) {
+      const status = await readFile(`/proc/${pid}/status`, "utf8").catch(() => "");
+      if (Number(/^Uid:\s+(\d+)/m.exec(status)?.[1]) >= FIRST_USER && !/^State:\s+Z/m.test(status)) count += 1;
+    }
+    return count;
+  };
+  const until = async (check) => {
+    for (let tries = 0; tries < 40 && !(await check()); tries += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+    return check();
+  };
+
+  it("is root with only the right to run a child as another user", async () => {
+    assert.equal(process.getuid(), 0);
+    // Bits 6 and 7: CAP_SETGID and CAP_SETUID.
+    assert.match(await readFile("/proc/self/status", "utf8"), /^CapEff:\s+00000000000000c0$/m);
+  });
+
+  it("runs each file's parser as a user of its own, with no capability", async () => {
+    const { socket } = await start({ command: sh("id -u; grep CapEff /proc/self/status") });
+    const answers = [await post(socket, Buffer.from("a")), await post(socket, Buffer.from("b"))].map(({ text }) => text.split("\n"));
+    const users = answers.map(([user]) => Number(user));
+    assert.ok(users.every((user) => user >= FIRST_USER), `users ${users}`);
+    assert.notEqual(users[0], users[1]);
+    for (const [, capabilities] of answers) assert.match(capabilities, /^CapEff:\s+0000000000000000$/);
+  });
+
+  it("gives a parser no way to remove or replace the socket, or to signal the server", async () => {
+    // Open to all, as /run/extractor is: what stops the child must be that it does not own the directory.
+    await chmod(dir, 0o755);
+    const socket = nextSocket();
+    await start({ command: sh('rm -f "$0"; mv "$0" "$0.moved"; touch "$0.new"; kill -9 "$1"; echo tried', socket, String(process.pid)) });
+    assert.deepEqual(await post(socket, Buffer.from("x")), { status: 200, text: "tried\n" });
+    assert.equal((await post(socket, Buffer.from("x"))).status, 200);
+    assert.deepEqual((await readdir(dir)).filter((name) => !name.endsWith(".sock")), []);
+  });
+
+  it("ends what a parser left running, and a parser that ran too long", async () => {
+    const leaving = await start({ command: sh("(sleep 30 > /dev/null 2>&1 &); echo left") });
+    assert.deepEqual(await post(leaving.socket, Buffer.from("x")), { status: 200, text: "left\n" });
+    const slow = await start({ command: sh("sleep 30"), timeoutMs: 200 });
+    assert.equal((await post(slow.socket, Buffer.from("x"))).status, 422);
+    assert.equal(await until(async () => (await stillRunning()) === 0), true);
+    assert.deepEqual([...leaving.logged, ...slow.logged].map(({ leftover }) => leftover), [undefined, undefined]);
   });
 
   it("cannot reach the network", async () => {

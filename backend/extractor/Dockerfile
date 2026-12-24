@@ -10,10 +10,13 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/* \
   && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
   && dpkg --purge apt libapt-pkg6.0 \
-  # The socket's volume takes this directory's owner when Docker first creates it.
-  && mkdir /run/extractor && chown node:node /run/extractor
+  # The socket's volume takes this directory's owner and mode when Docker first creates it: root's, so that no
+  # parser can remove or replace the socket.
+  && mkdir -m 0755 /run/extractor
 WORKDIR /app
 # Named one by one: nothing else in the folder, such as the tests, enters the image.
 COPY server.mjs main.mjs ./
-USER node
+# Root on purpose: main.mjs runs each file's parser as a user of its own, which only root can arrange. Compose drops
+# every capability but the two that takes.
+USER root
 CMD ["node", "main.mjs"]
