@@ -134,7 +134,8 @@ API ──unix socket──► extractor (no network, no secrets, read-only)
 ```
 
 - **Where:** `backend/extractor/`: a Node server with no npm dependencies and its
-  own Dockerfile (Debian slim with `poppler-utils`, security updates applied at
+  own Dockerfile (Debian 13 slim with `poppler-utils`, a release ahead of the
+  backend image because Debian 12 holds a poppler from 2022; security updates applied at
   build as the backend image does).
 - **Container limits** (Compose): `network_mode: none`, `read_only` with nowhere
   to write and nothing to leave in the kernel (`ipc: none` takes `/dev/shm` away,
