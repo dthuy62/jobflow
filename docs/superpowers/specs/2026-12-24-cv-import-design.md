@@ -60,7 +60,7 @@ who gets the database.
    Android, "Saving".
 
 3. **The extractor's server runs as root, with the capabilities SETUID and SETGID
-   and no other. Not yet decided: the owner is asked in the backend's PR.** The
+   and no other. Accepted by the owner (2026-12-25), for this container only.** The
    baseline's "Supply chain" row says "the container does not run as root", so
    this is an exception to it, for this one container. What it buys: each file's
    parser runs as a user of its own (see "Users"), which only a process with
@@ -69,9 +69,8 @@ who gets the database.
    that allows (2026-12-25): a parser taken over by one file leaves a process
    behind that replaces the socket and receives every later user's PDF until
    the container restarts. Both need a PDF that can run code in `pdftotext`
-   first. Built with the exception, since it is the safer of the two for users'
-   files; if the owner says no, the per-file users go and that risk is recorded
-   as accepted.
+   first. The exception is the safer of the two for users' files. A host that
+   refuses a root container brings the question back to the owner.
 
 ### Builder's
 
