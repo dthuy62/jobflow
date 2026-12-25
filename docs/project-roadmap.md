@@ -26,12 +26,15 @@ Status: in progress. Preferences, CV import and encrypted storage, job index wit
 scheduled scans, stage-1 matcher, feed, tracker sync, new-job push, guest merge
 and clean-up of inactive guests. Android: onboarding, feed, push, job detail, tracker.
 Done: backend tracker sync and guest merge of marks; Android onboarding, feed, push,
-job detail and tracker, and clean-up of inactive guests.
+job detail and tracker, clean-up of inactive guests, and the backend's CV import and
+encrypted storage. Left: the Android CV screens.
 
 - [x] `GET` and `PUT /me/preferences`, moved on guest merge (#68).
 - [x] Job index with hourly scans of Greenhouse, Lever and Ashby boards, stage-1 matcher, `GET /feed` and `GET /jobs/{id}` (#74).
 - [x] Tracker sync: `PUT` and `DELETE /jobs/{id}/tracker`, `GET /tracker`, the feed leaves out skipped jobs and shows each job's mark, guest marks move on merge (newer `updatedAt` wins).
 - [x] Clean-up of inactive guests: deleted after 90 days without activity.
+- [x] CV, backend: `POST /me/cv/import` reads a PDF's text in a container with no network and stores nothing; `GET` and `PUT /me/cv` keep the text encrypted (a key per save, wrapped by `KeyManager`); moved on guest merge. Production needs a cloud key service first.
+- [ ] CV, Android: pick a PDF, review and edit the text, save.
 - [x] Android: tracker (Room `tracker_entries`, `TrackerSyncWorker`, Tracker tab, mark from the job detail).
 
 ### Phase 3: AI Evaluation And Payment

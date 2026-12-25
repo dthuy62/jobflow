@@ -5,7 +5,8 @@ const valid = {
   JOBFLOW_ENV: "development",
   DATABASE_URL: "postgres://jobflow_app:s3cret-value@127.0.0.1:5432/jobflow",
   FIREBASE_PROJECT_ID: "demo-jobflow",
-  JWT_SIGNING_KEYS: "dev-1:dev-only-jwt-signing-key-0123456789abcdef"
+  JWT_SIGNING_KEYS: "dev-1:dev-only-jwt-signing-key-0123456789abcdef",
+  CV_KEY: "dev-only-cv-key-0123456789abcdef"
 };
 const REAL_KEY = `k-2026:${"r".repeat(43)}`;
 
@@ -27,8 +28,34 @@ describe("loadConfig", () => {
       databaseUrl: valid.DATABASE_URL,
       firebaseProjectId: "demo-jobflow",
       jwtSigningKeys: [{ kid: "dev-1", secret: "dev-only-jwt-signing-key-0123456789abcdef" }],
-      trustProxyHops: 0
+      trustProxyHops: 0,
+      cvKey: "dev-only-cv-key-0123456789abcdef"
     });
+  });
+
+  it("needs a CV key outside production, marked as a development value and long enough", () => {
+    const { CV_KEY: _none, ...without } = valid;
+    expect(messageOf(() => loadConfig(without))).toContain("CV_KEY");
+    for (const CV_KEY of ["dev-only-short", `${"r".repeat(43)}`, "dev-only-with a space-0123456789abcdef", ""]) {
+      const message = messageOf(() => loadConfig({ ...valid, CV_KEY }));
+      expect(message).toContain("CV_KEY");
+      if (CV_KEY) expect(message).not.toContain(CV_KEY);
+    }
+  });
+
+  it("refuses any CV key in production, where a key service holds it, without printing it", () => {
+    const production = { ...valid, JOBFLOW_ENV: "production", DATABASE_URL: "postgres://jobflow_app:s3cret-value@db/jobflow", FIREBASE_PROJECT_ID: "jobflow-app", JWT_SIGNING_KEYS: REAL_KEY };
+    const message = messageOf(() => loadConfig(production));
+    expect(message).toContain("CV_KEY");
+    expect(message).not.toContain(valid.CV_KEY);
+    const { CV_KEY: _none, ...withoutKey } = production;
+    expect(loadConfig(withoutKey).cvKey).toBeUndefined();
+  });
+
+  it("reads the extractor's socket as an absolute path, and runs without one", () => {
+    expect(loadConfig(valid).extractorSocket).toBeUndefined();
+    expect(loadConfig({ ...valid, EXTRACTOR_SOCKET: "/run/extractor/extractor.sock" }).extractorSocket).toBe("/run/extractor/extractor.sock");
+    expect(messageOf(() => loadConfig({ ...valid, EXTRACTOR_SOCKET: "extractor.sock" }))).toContain("EXTRACTOR_SOCKET");
   });
 
   it.each(["JOBFLOW_ENV", "DATABASE_URL", "FIREBASE_PROJECT_ID", "JWT_SIGNING_KEYS"])("names a missing %s in the error", (name) => {
@@ -76,7 +103,7 @@ describe("loadConfig", () => {
 
   it("refuses the development Firebase project in production", () => {
     expect(messageOf(() => loadConfig({ ...valid, JOBFLOW_ENV: "production", FIREBASE_PROJECT_ID: "demo-jobflow" }))).toContain("FIREBASE_PROJECT_ID");
-    expect(loadConfig({ ...valid, JOBFLOW_ENV: "production", FIREBASE_PROJECT_ID: "jobflow-prod", JWT_SIGNING_KEYS: REAL_KEY }).firebaseProjectId).toBe("jobflow-prod");
+    expect(loadConfig({ ...valid, JOBFLOW_ENV: "production", FIREBASE_PROJECT_ID: "jobflow-prod", JWT_SIGNING_KEYS: REAL_KEY, CV_KEY: undefined }).firebaseProjectId).toBe("jobflow-prod");
   });
 
   it("refuses a development signing key in production, also one that only verifies, without printing it", () => {
@@ -111,7 +138,7 @@ describe("loadConfig", () => {
 
   it("looks only at the password, so a host name holding the marker is fine", () => {
     expect(() =>
-      loadConfig({ ...valid, JOBFLOW_ENV: "production", FIREBASE_PROJECT_ID: "jobflow-prod", JWT_SIGNING_KEYS: REAL_KEY, DATABASE_URL: "postgres://app:real-password@dev-only-replica.internal/x" })
+      loadConfig({ ...valid, JOBFLOW_ENV: "production", FIREBASE_PROJECT_ID: "jobflow-prod", JWT_SIGNING_KEYS: REAL_KEY, CV_KEY: undefined, DATABASE_URL: "postgres://app:real-password@dev-only-replica.internal/x" })
     ).not.toThrow();
   });
 

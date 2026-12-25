@@ -2,12 +2,15 @@ import { Writable } from "node:stream";
 import type { FastifyInstance, RouteOptions } from "fastify";
 import type { Pool } from "pg";
 import { createJwtAccessTokens } from "../../src/adapters/jwt-access-tokens.js";
+import { createLocalKeyManager } from "../../src/adapters/local-key-manager.js";
+import { createPgCvStore } from "../../src/adapters/pg-cv-store.js";
+import { missingCvExtractor } from "../../src/adapters/socket-cv-extractor.js";
 import { createPgTrackerRepository } from "../../src/adapters/pg-tracker-repository.js";
 import { createPgDeviceRepository } from "../../src/adapters/pg-device-repository.js";
 import { createPgFeedReader } from "../../src/adapters/pg-feed-reader.js";
 import { createPgPreferencesRepository } from "../../src/adapters/pg-preferences-repository.js";
 import { createPgSessionRepository } from "../../src/adapters/pg-session-repository.js";
-import { createPgUserRepository, GUEST_MERGE_STEPS, type GuestMergeStep } from "../../src/adapters/pg-user-repository.js";
+import { createPgUserRepository, guestMergeSteps, type GuestMergeStep } from "../../src/adapters/pg-user-repository.js";
 import type { Config } from "../../src/config.js";
 import { createAuthService, type AuthService } from "../../src/core/auth-service.js";
 import { AuthUnavailableError, InvalidTokenError, type SessionId, type UserId } from "../../src/core/identity.js";
@@ -21,8 +24,14 @@ export const testConfig: Config = {
   databaseUrl: "postgres://jobflow_app:dev-only-app@127.0.0.1:5432/unused",
   firebaseProjectId: "demo-jobflow",
   jwtSigningKeys: [{ kid: "test-1", secret: "dev-only-test-signing-key-0123456789abcdef" }],
-  trustProxyHops: 0
+  trustProxyHops: 0,
+  cvKey: "dev-only-test-cv-key-0123456789abcdef"
 };
+
+export const testKeys = createLocalKeyManager(testConfig.cvKey as string);
+
+/** The CV routes' parts on a real database, with no extractor: an import answers 503 unless a test gives one. */
+export const testCv = (pool: Pick<Pool, "query">): ServerDeps["cv"] => ({ keys: testKeys, store: createPgCvStore(pool), extractor: missingCvExtractor });
 
 export const healthyPool: ServerDeps["pool"] = { query: (async () => ({ rows: [] })) as never };
 
@@ -70,7 +79,7 @@ export const stubIdentities: IdentityVerifier = {
 /** The real auth service on PostgreSQL, with only the identity provider stubbed. */
 export function createRealAuth(
   pool: Pick<Pool, "query" | "connect">,
-  { identities = stubIdentities, steps = GUEST_MERGE_STEPS }: { identities?: IdentityVerifier; steps?: readonly GuestMergeStep[] } = {}
+  { identities = stubIdentities, steps = guestMergeSteps(testKeys) }: { identities?: IdentityVerifier; steps?: readonly GuestMergeStep[] } = {}
 ): AuthService {
   return createAuthService({
     identities,
@@ -107,6 +116,7 @@ export async function createTestServer(overrides: Partial<ServerDeps> = {}): Pro
     feed: createPgFeedReader(healthyPool),
     devices: createPgDeviceRepository(healthyPool as never),
     tracker: createPgTrackerRepository(healthyPool as never),
+    cv: testCv(healthyPool),
     matchSoon: async () => undefined,
     logStream,
     observeRoute: (route) => routes.push(route),

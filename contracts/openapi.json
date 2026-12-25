@@ -840,7 +840,7 @@
       },
       "delete": {
         "operationId": "deleteMe",
-        "summary": "Delete the account and all of the user's data, including any pending CV import.",
+        "summary": "Delete the account and all of the user's data.",
         "x-phase": 3,
         "security": [
           {
@@ -1335,7 +1335,7 @@
     "/api/v1/me/cv/import": {
       "post": {
         "operationId": "importCv",
-        "summary": "Extract a CV file (PDF or DOCX, at most 5 MiB) as Markdown for review. The file and text are held encrypted under importId for at most 24 hours, until PUT /me/cv uses them. A new import replaces the pending one. Pending imports are also capped per address and in total, because anonymous accounts are free. A file whose extracted text is over the CV limit gets 413.",
+        "summary": "Extract the text of a CV (the request body is the PDF itself, at most 5 MiB) for the user to review. Nothing is stored: the file and the extracted text are dropped once the answer is sent, and only PUT /me/cv keeps a CV. A file whose extracted text is over the CV limit gets 413.",
         "x-phase": 2,
         "security": [
           {
@@ -1356,25 +1356,12 @@
         ],
         "requestBody": {
           "required": true,
+          "description": "The PDF, at most 5242880 bytes.",
           "content": {
-            "multipart/form-data": {
+            "application/pdf": {
               "schema": {
-                "type": "object",
-                "required": [
-                  "file"
-                ],
-                "properties": {
-                  "file": {
-                    "type": "string",
-                    "format": "binary",
-                    "description": "PDF or DOCX, at most 5242880 bytes."
-                  },
-                  "restructure": {
-                    "type": "boolean",
-                    "default": false,
-                    "description": "Ask AI to restructure the text. Needs Google sign-in, and an entitlement or the trial. Without it, the server extracts plain text. AI ships in phase 3; until then, true gets 403 ENTITLEMENT_REQUIRED."
-                  }
-                }
+                "type": "string",
+                "format": "binary"
               }
             }
           }
@@ -1390,7 +1377,6 @@
                 "examples": {
                   "cv-import.valid": {
                     "value": {
-                      "importId": "import_01",
                       "markdown": "# Sample Person\n\n## Experience\n\nStaff nurse, Example Hospital, 2020 to now.\n"
                     }
                   }
@@ -1444,29 +1430,13 @@
             }
           },
           "403": {
-            "description": "Refused before any AI call: not signed in with Google, no entitlement or trial left, or a failed integrity check.",
+            "description": "From phase 3: a failed integrity check.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponseDto"
                 },
                 "examples": {
-                  "errors.sign-in-required": {
-                    "value": {
-                      "error": {
-                        "code": "SIGN_IN_REQUIRED",
-                        "message": "Sign in with Google to use this."
-                      }
-                    }
-                  },
-                  "errors.entitlement-required": {
-                    "value": {
-                      "error": {
-                        "code": "ENTITLEMENT_REQUIRED",
-                        "message": "This needs a plan or the free trial."
-                      }
-                    }
-                  },
                   "errors.integrity-failed": {
                     "value": {
                       "error": {
@@ -1500,7 +1470,7 @@
             }
           },
           "415": {
-            "description": "Not a PDF or DOCX file.",
+            "description": "Not a PDF.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1511,7 +1481,7 @@
                     "value": {
                       "error": {
                         "code": "UNSUPPORTED_MEDIA_TYPE",
-                        "message": "Use a PDF or DOCX file."
+                        "message": "Use a PDF file."
                       }
                     }
                   }
@@ -1540,21 +1510,13 @@
             }
           },
           "429": {
-            "description": "The plan's quota is used up, or this address has too many pending imports.",
+            "description": "Too many requests.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponseDto"
                 },
                 "examples": {
-                  "errors.quota-exceeded": {
-                    "value": {
-                      "error": {
-                        "code": "QUOTA_EXCEEDED",
-                        "message": "This plan's quota is used up."
-                      }
-                    }
-                  },
                   "errors.rate-limited": {
                     "value": {
                       "error": {
@@ -1765,7 +1727,7 @@
       },
       "put": {
         "operationId": "putCv",
-        "summary": "Store the reviewed CV. importId is random and works only for the user who made the import.",
+        "summary": "Store the reviewed text as the CV, replacing the one before. It is encrypted at rest.",
         "x-phase": 2,
         "security": [
           {
@@ -1782,7 +1744,6 @@
               "examples": {
                 "requests.cv-update": {
                   "value": {
-                    "importId": "import_01",
                     "markdown": "# Sample Person\n\n## Experience\n\nStaff nurse, Example Hospital, 2020 to now.\n"
                   }
                 }
@@ -1847,26 +1808,6 @@
                       "error": {
                         "code": "UNAUTHORIZED",
                         "message": "Sign in again."
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "That import has expired, was already used, or is not this user's. All three get the same answer.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponseDto"
-                },
-                "examples": {
-                  "errors.conflict": {
-                    "value": {
-                      "error": {
-                        "code": "CONFLICT",
-                        "message": "This conflicts with the current state."
                       }
                     }
                   }
@@ -4822,10 +4763,6 @@
       "CvImportDto": {
         "type": "object",
         "properties": {
-          "importId": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$"
-          },
           "markdown": {
             "type": "string",
             "minLength": 1,
@@ -4834,7 +4771,6 @@
           }
         },
         "required": [
-          "importId",
           "markdown"
         ],
         "additionalProperties": false
@@ -4842,10 +4778,6 @@
       "CvUpdateRequest": {
         "type": "object",
         "properties": {
-          "importId": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$"
-          },
           "markdown": {
             "type": "string",
             "minLength": 1,

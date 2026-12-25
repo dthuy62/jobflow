@@ -88,3 +88,23 @@ jobs:
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
           aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c
           image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed jobflow-backend:ci
+      - name: Build the extractor image
+        run: docker build -t jobflow-extractor:ci backend/extractor
+      # Inside the image: the real pdftotext, as the image's user, with no network and a read-only file system.
+      - name: Test the extractor in its image
+        run: >-
+          docker run --rm --init --network none --ipc none --read-only --tmpfs /tmp:mode=0711
+          --cap-drop ALL --cap-add SETUID --cap-add SETGID --security-opt no-new-privileges:true
+          --pids-limit 64 --ulimit msgqueue=0
+          --sysctl kernel.shmmni=0 --sysctl kernel.msgmni=0 --sysctl "kernel.sem=0 0 0 0" -e IN_CONTAINER=1
+          -v "$PWD/backend/extractor:/src:ro" jobflow-extractor:ci node --test --test-force-exit /src/server.test.mjs
+      # From outside: inside the test container the server always has the right two.
+      - name: Check the extractor does not start with Docker's default capabilities
+        run: |
+          if out=$(docker run --rm --network none jobflow-extractor:ci 2>&1); then echo "it started: $out"; exit 1; fi
+          echo "$out" | grep -q "not started"
+      - name: Scan the extractor image
+        run: >-
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
+          aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c
+          image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed jobflow-extractor:ci

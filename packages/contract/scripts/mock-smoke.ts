@@ -20,10 +20,9 @@ function requestInit(operation: Operation, prefer?: string, authorized = true): 
     headers["Content-Type"] = "application/json";
     return { method: operation.method, headers, body: JSON.stringify(loadExample(examplesDir, request.example)) };
   }
-  if (request?.kind === "cv-upload") {
-    const form = new FormData();
-    form.set("file", new Blob(["synthetic file"], { type: "application/pdf" }), "cv.pdf");
-    return { method: operation.method, headers, body: form };
+  if (request?.kind === "pdf") {
+    headers["Content-Type"] = "application/pdf";
+    return { method: operation.method, headers, body: "%PDF-1.4 synthetic file" };
   }
   return { method: operation.method, headers };
 }

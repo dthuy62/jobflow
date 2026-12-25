@@ -21,6 +21,15 @@ mode 600). Compose mounts it read-only into the worker alone, never the API. All
 `127.0.0.1`. To rebuild the image alone, use `docker compose build migrate`, the one service
 that builds it.
 
+Starting the API also builds and starts `extractor`, the container that reads the text of an
+uploaded CV. It has no network, no secrets and a read-only file system, and the API reaches it
+only through a Unix socket in the `extractor-socket` volume. If `POST /api/v1/me/cv/import`
+answers 503, look at `docker compose logs extractor`; it logs one line per file, with the
+outcome and sizes and never the text. A line with `leftover` means a file's parser could not be
+ended: the extractor then stops and Compose starts it again, by design. Stored CVs are encrypted with a key wrapped by `CV_KEY`,
+a development-only value in Compose. Changing it makes every CV saved before unreadable (503),
+until its user saves again.
+
 In development the API serves the contract as Swagger UI at http://127.0.0.1:8080/docs, and
 the raw document at `/openapi.json`. The page is on the API's own origin, so "Try it out"
 calls the running API; press "Authorize" and paste an access token from `/api/v1/auth/guest`.
@@ -54,6 +63,14 @@ docker compose up -d postgres
 npm test -w @jobflow/backend
 ```
 
+The extractor's tests run inside its image with Compose's limits, so they use the real
+`pdftotext`, the real users and no network:
+
+```bash
+docker build -t jobflow-extractor:dev backend/extractor
+docker run --rm --init --network none --ipc none --read-only --tmpfs /tmp:mode=0711 --cap-drop ALL --cap-add SETUID --cap-add SETGID --security-opt no-new-privileges:true --pids-limit 64 --ulimit msgqueue=0 --sysctl kernel.shmmni=0 --sysctl kernel.msgmni=0 --sysctl "kernel.sem=0 0 0 0" -e IN_CONTAINER=1 -v "$PWD/backend/extractor:/src:ro" jobflow-extractor:dev node --test --test-force-exit /src/server.test.mjs
+```
+
 Each test file creates its own database. Compose and `backend/.env.example` trust ID tokens from
 the development Firebase project, `jobflow-app-dev`, so Google sign-in works locally; set
 `FIREBASE_PROJECT_ID` to use another. Guests, refresh and logout need no Firebase at all. A
@@ -63,7 +80,7 @@ refused token answers 401 and logs `token refused` with the reason, such as
 To run the API outside Docker, with PostgreSQL still in Compose:
 
 ```bash
-cp backend/.env.example backend/.env
+cp backend/.env.example backend/.env   # an older backend/.env needs the CV_KEY line added from the example
 npm run migrate -w @jobflow/backend
 npm run dev -w @jobflow/backend
 ```
@@ -106,6 +123,18 @@ docker compose down
   the platform's health check.
 - Limit malformed requests at the host or proxy, because the API refuses them before its own
   rate limits run.
+- Do not set `CV_KEY`: production refuses it, because a key in the environment is for development.
+  Until a cloud key service is added behind `KeyManager`, a production API stores and reads no CV
+  (503).
+- Run the extractor image (`backend/extractor`) with the limits in `compose.yaml`: no network, a
+  read-only file system, no IPC namespace of its own (`ipc: none`), no capability but SETUID and
+  SETGID, `no-new-privileges`, an init process, a message-queue limit of 0, the three `kernel.*` sysctls
+  that turn System V IPC off, memory and process limits, and a restart policy (it stops itself when it cannot end a file's parser). It starts as
+  root and runs each file's parser as a user of its own, ids 20,000 to 59,999, which the host
+  must map; it refuses to start as anyone else or with any other capability. Its socket is for
+  group 1000, the API image's user. Share only the socket's volume with the API, and set `EXTRACTOR_SOCKET` on the API to
+  the socket's path. Without it a CV import answers 503. A host that cannot share a volume, or cannot set
+  those sysctls (some managed container platforms refuse them), needs the owner: any network for this container weakens the Security baseline.
 - Set `FIREBASE_PROJECT_ID` to the real project. Production refuses a `demo-` project.
 - Turn off anonymous sign-in in that project: the backend creates guests itself.
 - Set `JWT_SIGNING_KEYS` to `kid:secret` pairs, comma-separated, each secret at least 32

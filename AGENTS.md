@@ -25,7 +25,7 @@ with the cheapest relevant check.
 | Path | Responsibility |
 | --- | --- |
 | `android/` | Native Android client |
-| `backend/` | Hosted API and workers (being built, see `docs/superpowers/plans/2026-11-02-hosted-backend-phase-1.md`). `docs/deployment-guide.md` has how to run it |
+| `backend/` | Hosted API and workers (being built, see `docs/superpowers/plans/2026-11-02-hosted-backend-phase-1.md`). `docs/deployment-guide.md` has how to run it. `backend/extractor/` is the CV text extractor's own image: plain Node, no npm packages |
 | `packages/` | Shared TypeScript packages: `safety` (SSRF-guarded fetch, HTML to text, redaction), `contract` (hosted API schemas) |
 | `contracts/` | Hosted API examples, generated OpenAPI and how to run the mock |
 | `vendor/career-ops/` | Vendored Career Ops parts: pinned, not run, changed only through `scripts/sync-career-ops.mjs` |
@@ -69,6 +69,13 @@ npm test -w @jobflow/backend
 npm run build -w @jobflow/backend
 ```
 
+CV extractor, in its image:
+
+```bash
+docker build -t jobflow-extractor:dev backend/extractor
+docker run --rm --init --network none --ipc none --read-only --tmpfs /tmp:mode=0711 --cap-drop ALL --cap-add SETUID --cap-add SETGID --security-opt no-new-privileges:true --pids-limit 64 --ulimit msgqueue=0 --sysctl kernel.shmmni=0 --sysctl kernel.msgmni=0 --sysctl "kernel.sem=0 0 0 0" -e IN_CONTAINER=1 -v "$PWD/backend/extractor:/src:ro" jobflow-extractor:dev node --test --test-force-exit /src/server.test.mjs
+```
+
 Vendored Career Ops files:
 
 ```bash
@@ -84,6 +91,8 @@ node scripts/sync-career-ops.mjs --check
   adapters.
 - Every backend route is denied by default, and user data is scoped to the
   authenticated user.
+- An uploaded file is parsed only in the extractor container, which gets no
+  network, no secrets and no writable disk. A CV is stored only encrypted.
 - Removing or weakening an item of the design's Security baseline needs the
   owner.
 - AI development agents get no production secrets and no direct access to

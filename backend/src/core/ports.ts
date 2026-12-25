@@ -264,3 +264,32 @@ export interface TrackerRepository {
 export interface PushSender {
   send(token: string, message: PushMessage): Promise<"sent" | "invalid-token">;
 }
+
+/**
+ * The key service that wraps each CV's data key. The result is opaque: which key wrapped it is the adapter's
+ * business, inside those bytes. Both calls bind the user id, so a wrapped key moved to another user does not unwrap.
+ */
+export interface KeyManager {
+  wrap(key: Buffer, userId: UserId): Promise<Buffer>;
+  /** Throws when the bytes were not wrapped for this user, or were changed. */
+  unwrap(wrapped: Buffer, userId: UserId): Promise<Buffer>;
+}
+
+/** A CV as stored: nothing here is readable without the key service. */
+export interface SealedCv {
+  readonly wrappedKey: Buffer;
+  readonly nonce: Buffer;
+  readonly ciphertext: Buffer;
+}
+
+export interface CvStore {
+  find(userId: UserId): Promise<(SealedCv & { readonly updatedAt: Date }) | undefined>;
+  /** Replaces the user's CV. The last write to arrive wins. Returns when it was stored. */
+  replace(userId: UserId, cv: SealedCv): Promise<Date>;
+}
+
+/** Reads the text of a PDF somewhere a hostile file can do no harm. */
+export interface CvExtractor {
+  /** Throws CvUnreadableError when no text comes out, ExtractorUnavailableError when it is busy or down. */
+  extract(pdf: Buffer): Promise<string>;
+}

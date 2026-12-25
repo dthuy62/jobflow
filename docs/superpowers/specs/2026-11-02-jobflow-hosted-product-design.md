@@ -128,9 +128,9 @@ Android app ──HTTPS + JobFlow access token + Play Integrity──► API ser
                          ┌────────────────────────────────────┼─────────────────────┐
                          ▼                                    ▼                     ▼
                    PostgreSQL ◄──── queue (pg-boss) ────► Workers:          Object storage
-                   (users, prefs,                          - scan scheduler   (S3 API; CV
-                   jobs index, matches,                    - matcher          originals,
-                   evaluations, tracker,                   - evaluator        encrypted)
+                   (users, prefs,                          - scan scheduler   (S3 API; later,
+                   jobs index, matches,                    - matcher          when a feature
+                   evaluations, tracker,                   - evaluator        needs files)
                    entitlements, quota)                    - notifier
                                                               │
                                      ┌────────────────────────┼──────────────────┐
@@ -172,15 +172,18 @@ Android app ──HTTPS + JobFlow access token + Play Integrity──► API ser
 | --- | --- | --- |
 | User (Firebase uid, created, deleted, merged into) | PostgreSQL | no email or name stored unless needed for support |
 | Preferences, tracker states, FCM tokens | PostgreSQL | per-user rows |
-| CV text (Markdown) | PostgreSQL, encrypted column | envelope encryption, per-user data key wrapped by a KMS key |
-| CV original file (PDF/DOCX) | object storage | encrypted with the same per-user key |
+| CV text (Markdown) | PostgreSQL, encrypted column | envelope encryption: a data key per CV, new on every save, wrapped by a KMS key and bound to the user |
 | CV profile without personal data (skills, years, titles) and its vector | PostgreSQL | not encrypted; contains no direct identifiers |
 | Evaluations (score, report) | PostgreSQL | per-user; deleted with the account |
 | Entitlements, purchase tokens, quota counters | PostgreSQL | verified with Google |
 | Job index | PostgreSQL | public data |
 
-Deleting the account deletes all of the user's rows, the object-storage
-files and the user's data key. Only a uid-only deletion record may remain, if
+The CV's original file is not kept (owner, 2026-12-24): no planned feature reads
+it, and it holds more personal data than the text. See
+`docs/superpowers/specs/2026-12-24-cv-import-design.md`.
+
+Deleting the account deletes all of the user's rows, which include the CV and
+its data key. Only a uid-only deletion record may remain, if
 the backup restore needs it (see [Security baseline](#security-baseline)). Logs
 never contain CV text, prompts or AI output.
 
@@ -191,7 +194,8 @@ never contain CV text, prompts or AI output.
   LLM that reads images, or a "please use a text PDF" message in the first
   release), optionally asks the LLM to restructure it as Markdown in Career
   Ops's `cv.md` shape, and returns it for the user to review and edit. The
-  text and the original are then stored encrypted.
+  first release takes PDF only. The import stores nothing; the text is stored
+  encrypted when the user saves it, and the file is never kept.
 - **Personal data removal before AI.** Before any prompt leaves the server,
   name, email, phone, street address and links that identify the person are
   replaced with placeholders. The AI needs skills and experience, not
@@ -307,7 +311,7 @@ shown. "Release" means before the first public release.
 | Input | Every route validates with a schema, and has size limits and timeouts. Errors never expose stack traces or internal details | 1 |
 | Resource limits | Rate limits per user and per IP, on top of the AI quota | 1 |
 | Secrets | Never in code, images or logs; injected at runtime. Secret scanning runs in CI | 1 |
-| Supply chain | Lockfile with `npm ci`; dependency and image scans in CI; a pinned base image; the container does not run as root. Every new dependency is reviewed | 1 |
+| Supply chain | Lockfile with `npm ci`; dependency and image scans in CI; a pinned base image; the container does not run as root (one exception, accepted by the owner on 2026-12-25: the CV extractor's server, see `2026-12-24-cv-import-design.md`, "Needs the owner", 3). Every new dependency is reviewed | 1 |
 | CV parsing | The extractor handles files from strangers, so it runs in a separate process or container with no secrets, no network, and memory and time limits | 2 |
 | Stored files | Buckets are private; the app never gets a public file URL | 2 |
 | User-supplied URLs | Any URL from a user (careers pages, later shared job links) goes through the SSRF-guarded fetch and a per-user cap | 2, then each new path |
@@ -352,8 +356,9 @@ multi-region deployment. Revisit them if the risk or a customer requires it.
   Check the exact Live Update API, permissions and policy against current
   Android documentation at build time.
 - **WorkManager:** syncs the Room cache after a push or when the network
-  returns, and retries user actions that failed offline (tracker changes, CV
-  upload). It does not schedule scans.
+  returns, and retries user actions that failed offline (tracker changes). A CV
+  is uploaded and saved while the user is at the screen (owner, 2026-12-24: it
+  is small, so a background upload is not worth it). It does not schedule scans.
 
 ## Repository and Career Ops
 
@@ -394,11 +399,11 @@ multi-region deployment. Revisit them if the risk or a customer requires it.
 - TypeScript, Fastify, Zod, as today, so the modules above carry over.
 - PostgreSQL with `pgvector`; queue on PostgreSQL (`pg-boss`) to keep moving
   parts few, and a dedicated queue only when load requires it.
-- S3-compatible object storage behind `BlobStore`. MinIO in development; GCS,
-  R2 or S3 in production.
-- KMS behind `KeyManager`. A local key file in development; a cloud KMS in
+- S3-compatible object storage behind `BlobStore`, later, when a feature needs
+  files. MinIO in development; GCS, R2 or S3 in production.
+- KMS behind `KeyManager`. A local key in development; a cloud KMS in
   production.
-- Docker Compose for local development (API, worker, PostgreSQL, MinIO);
+- Docker Compose for local development (API, worker, extractor, PostgreSQL);
   the same image in production.
 
 ## Phases
@@ -462,7 +467,7 @@ Builder's calls, which the owner can overrule:
 
 - A guest before Google sign-in, created by the backend.
 - Upload CVs through the API, not directly to Firebase Storage.
-- Keep the CV original file as well as the text.
+- Keep only the CV's text, not the original file (2026-12-24; before, both).
 - Remove personal data before every AI call.
 - Server-scheduled scans with FCM push; WorkManager only for sync and retry.
 - The stack above, and the phase order.

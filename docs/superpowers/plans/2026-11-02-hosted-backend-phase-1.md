@@ -325,8 +325,8 @@ validate data against these schemas before writing it (see `contracts/README.md`
 | `GET /me` | `{ userId, isAnonymous, createdAt }`; creates the user on first call | 1 |
 | `DELETE /me` | Delete the account, 202 | 3 |
 | `GET`, `PUT /me/preferences` | Roles, keywords in and out, locations, remote policy, countries, minimum salary, seniority, optional `aim` text | 2 |
-| `POST /me/cv/import` | Multipart, 5 MiB; returns `{ importId, markdown }` for review. The file and text are held encrypted for at most 24 hours, one pending import per user, capped per address and in total, because anonymous accounts are free. `X-Integrity-Token` is documented as optional in this draft. Phase 3, which ships Play Integrity, makes it required through its contract PR. `restructure=true` uses AI, so it also needs Google sign-in and an entitlement or the trial (documented statuses: `SIGN_IN_REQUIRED`, `INTEGRITY_FAILED`, `ENTITLEMENT_REQUIRED`) | 2; integrity and AI 3 |
-| `GET`, `PUT /me/cv` | Reviewed Markdown; `PUT` takes `{ importId?, markdown }` | 2 |
+| `POST /me/cv/import` | The PDF itself as the body, 5 MiB; returns `{ markdown }` for review and stores nothing (`2026-12-24-cv-import-design.md`). One import at a time per user and 10 a minute per address, because anonymous accounts are free. `X-Integrity-Token` is documented as optional in this draft. Phase 3, which ships Play Integrity, makes it required through its contract PR (`INTEGRITY_FAILED`) | 2; integrity 3 |
+| `GET`, `PUT /me/cv` | Reviewed Markdown, encrypted at rest; `PUT` takes `{ markdown }` | 2 |
 | `GET /feed` | Newest and best first: job summary, `reasons[]`, `trackerStatus?` | 2 |
 | `GET /jobs/{jobId}` | Job fields from the spec's job index, plus `closed` | 2 |
 | `PUT`, `DELETE /jobs/{jobId}/tracker` | `applied\|interview\|rejected\|skipped` | 2 |

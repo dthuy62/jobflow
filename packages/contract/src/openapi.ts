@@ -59,26 +59,12 @@ export function buildOpenApiDocument(examplesDir: string): OpenApiDocument {
   const requestBody = (operation: Operation) => {
     const { request } = operation;
     if (!request) return {};
-    if (request.kind === "cv-upload") {
+    if (request.kind === "pdf") {
       return {
         requestBody: {
           required: true,
-          content: {
-            "multipart/form-data": {
-              schema: {
-                type: "object",
-                required: ["file"],
-                properties: {
-                  file: { type: "string", format: "binary", description: `PDF or DOCX, at most ${CV_UPLOAD_MAX_BYTES} bytes.` },
-                  restructure: {
-                    type: "boolean",
-                    default: false,
-                    description: "Ask AI to restructure the text. Needs Google sign-in, and an entitlement or the trial. Without it, the server extracts plain text. AI ships in phase 3; until then, true gets 403 ENTITLEMENT_REQUIRED."
-                  }
-                }
-              }
-            }
-          }
+          description: `The PDF, at most ${CV_UPLOAD_MAX_BYTES} bytes.`,
+          content: { "application/pdf": { schema: { type: "string", format: "binary" } } }
         }
       };
     }

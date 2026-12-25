@@ -36,10 +36,10 @@ fun Preferences.toDto() = PreferencesDto(
 data class CvDto(val markdown: String, val updatedAt: String)
 
 @Serializable
-data class CvImportDto(val importId: String, val markdown: String)
+data class CvImportDto(val markdown: String)
 
 @Serializable
-data class CvUpdateRequest(val importId: String? = null, val markdown: String)
+data class CvUpdateRequest(val markdown: String)
 
 @Serializable
 data class SalaryDto(val min: Double?, val max: Double?, val currency: String?, val period: String?)
