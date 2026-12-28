@@ -255,11 +255,13 @@ it fast and offline and to schedule work. They are not a durable store. The work
 runs only for the user signed in now.
 
 - `tracker_entries` is cleared with the rest of the database by the existing
-  `UserDataStore` clean-up whenever the data owner changes (sign-out, an expired
-  session, a guest signing in, another user). Sign-out cancels `tracker-sync`, then clears Room.
+  `UserDataStore` clean-up whenever the data becomes someone else's (sign-out, an
+  expired session, another user, a guest the backend did not merge). Sign-out cancels
+  `tracker-sync`, then clears Room. A guest the backend merged into the account keeps
+  their rows, which change owner (2026-12-28, Android ADR 23).
 - The one thing only Room holds is a mark not yet sent, normally for the seconds
-  between the tap and the worker's run. If the owner changes in that window
-  (offline, then sign-out or sign-in), the mark is lost. Accepted (owner's view,
+  between the tap and the worker's run. If the data becomes someone else's in that
+  window (offline, then sign-out), the mark is lost. Accepted (owner's view,
   2026-12-21: local data is a cache of the server's), with no send before sign-out
   or sign-in. Written in the code as a `shortcut:`.
 

@@ -22,7 +22,7 @@ The design is in [system architecture](system-architecture.md#authentication) an
 [ADR 15](decisions/0015-sign-in-through-the-backend-and-keep-only-its-session.md). Read `AuthenticationService.session` to know who is
 signed in. A screen that offers sign-in takes its own `AuthViewModel` and sends `AuthIntent.SignInWithGoogle` with
 `requestGoogleIdToken(context, webClientId)` to run, as `SettingsScreen` does. To clear data of your own when the user changes,
-implement `UserDataStore` and register it with `@Binds @IntoSet` (ADR 20); a Room table needs nothing, as `DatabaseUserData` clears the whole database. To add a sign-in method, add it to
+implement `UserDataStore` and register it with `@Binds @IntoSet` (ADR 20); a Room table needs nothing, as `DatabaseUserData` clears the whole database, and moves a merged guest's rows if the table names its owner `ownerUserId` (ADR 23). To add a sign-in method, add it to
 `SignInMethod`, follow the compile error, write one more private sign-in step in `AuthenticationServiceImpl.kt`, and give `IdentityProvider` a method
 that turns the new credential into the vendor's ID token.
 
@@ -159,7 +159,7 @@ The design is in [system architecture](system-architecture.md#authentication) an
 [ADR 15](decisions/0015-sign-in-through-the-backend-and-keep-only-its-session.md). Read `AuthenticationService.session` to know who is
 signed in. A screen that offers sign-in takes its own `AuthViewModel` and sends `AuthIntent.SignInWithGoogle` with
 `requestGoogleIdToken(context, webClientId)` to run, as `SettingsScreen` does. To clear data of your own when the user changes,
-implement `UserDataStore` and register it with `@Binds @IntoSet` (ADR 20); a Room table needs nothing, as `DatabaseUserData` clears the whole database. To add a sign-in method, add it to
+implement `UserDataStore` and register it with `@Binds @IntoSet` (ADR 20); a Room table needs nothing, as `DatabaseUserData` clears the whole database, and moves a merged guest's rows if the table names its owner `ownerUserId` (ADR 23). To add a sign-in method, add it to
 `SignInMethod`, follow the compile error, write one more private sign-in step in `AuthenticationServiceImpl.kt`, and give `IdentityProvider` a method
 that turns the new credential into the vendor's ID token.
 
@@ -275,7 +275,9 @@ to Room. Data that is not cached, like health, goes straight from DTO to domain.
    which fails when collected: wrap it with `catchToEither(onError = CoreErrorMapper::map)`.
 4. Because the database is a rebuildable cache, a destructive migration is acceptable, and `DatabaseModule` uses one.
 5. Expose cached data with its sync time and last refresh error instead of replacing data with an error.
-6. `DatabaseUserData` clears the whole database whenever the local data's owner changes (ADR 20).
+6. `DatabaseUserData` clears the whole database whenever the local data becomes someone else's (ADR 20). A guest the
+   backend merged into the account keeps theirs: every table's `ownerUserId` is re-keyed (ADR 23), so name the column
+   that way.
    A later per-user table joins both, and `deleteUnusedJobs` must keep any job it references.
 
 DAO tests run real SQL on the JVM (`FeedDaoTest`). `@Upsert` does not work there: it reads the error code from the
@@ -290,7 +292,9 @@ Package, applicationId, app name, flavors and Firebase change only through the `
 `.
 4. Because the database is a rebuildable cache, a destructive migration is acceptable, and `DatabaseModule` uses one.
 5. Expose cached data with its sync time and last refresh error instead of replacing data with an error.
-6. `DatabaseUserData` clears the whole database whenever the local data's owner changes (ADR 20).
+6. `DatabaseUserData` clears the whole database whenever the local data becomes someone else's (ADR 20). A guest the
+   backend merged into the account keeps theirs: every table's `ownerUserId` is re-keyed (ADR 23), so name the column
+   that way.
    A later per-user table joins both, and `deleteUnusedJobs` must keep any job it references.
 
 DAO tests run real SQL on the JVM (`FeedDaoTest`). `@Upsert` does not work there: it reads the error code from the

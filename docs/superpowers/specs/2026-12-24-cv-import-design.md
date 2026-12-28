@@ -26,7 +26,7 @@ who gets the database.
 - An edit is not lost when a save fails or the app is killed. The saved CV is
   read from the server each time: the app keeps no copy of it (decision 4).
 - A guest's CV follows them when they sign in, and goes when the guest is removed.
-  An unsaved draft does not follow yet (decision 5).
+  An unsaved draft follows them on the device (decision 5).
 
 ## Non-goals
 
@@ -79,12 +79,14 @@ who gets the database.
    no network the card shows an error with Retry, and the saved text cannot be
    opened. Review found the gap between the goal and the code; the owner chose
    the code.
-5. **A guest's unsaved draft moves to the account when they sign in, in a change
-   of its own** (owner, 2026-12-28). Until that lands, signing in from a guest
-   session clears `cv_drafts` with the rest of the local data, and the server
-   never had that text, so the guest's unsaved edits are lost and the PDF has to
-   be imported again. Review reproduced it. The change touches the sign-in code
-   that clears a user's data, so it gets its own security review.
+5. **A guest's unsaved draft moves to the account when they sign in** (owner,
+   2026-12-28; built the same day as a change of its own). Review had reproduced the
+   loss: signing in from a guest session cleared `cv_drafts` with the rest of the
+   local data, and the server never had that text. The owner asked for the fix at
+   its root, not for the draft alone: when the backend says it merged the guest, the
+   guest's local data changes owner instead of being cleared (Android ADR 23), which
+   also keeps tracker marks not sent yet. A guest the backend did not merge is still
+   cleared.
 
 ### Builder's
 
@@ -325,8 +327,8 @@ The API logs an extractor failure by its type and code, not its message.
 - shortcut: nothing retries a save in the background. Upgrade to the
   `TrackerSyncWorker` pattern if users report saves that never arrive.
 - The table is cleared with the user's other data on sign-out and user switch
-  (`clearAllTables`). Open: a guest signing in is a user switch too, so their
-  unsaved draft goes (decision 5).
+  (`clearAllTables`). A guest the backend merged into the account is not a user
+  switch: the row changes owner (decision 5).
 
 ### Protecting the local copy
 
