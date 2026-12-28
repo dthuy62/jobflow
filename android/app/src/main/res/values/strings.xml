@@ -34,8 +34,35 @@
     <string name="tracker_error_title">Your marks could not be shown</string>
 
     <string name="inputs_title">Inputs</string>
-    <string name="inputs_cv">CV</string>
-    <string name="inputs_cv_body">Future CV input and review area.</string>
+    <string name="cv_title">Your CV</string>
+    <string name="cv_limits">PDF · up to 5 MB</string>
+    <string name="cv_empty_title">Add your CV</string>
+    <string name="cv_empty_body">Pick a PDF. We read its text and keep only that, encrypted.</string>
+    <string name="cv_choose">Choose a PDF</string>
+    <string name="cv_choose_another">Choose another file</string>
+    <string name="cv_reading_title">Reading your CV…</string>
+    <string name="cv_reading_body">Usually about a second</string>
+    <string name="cv_not_saved">Not saved</string>
+    <string name="cv_draft_title">Your CV is read</string>
+    <string name="cv_draft_body">%1$s. Not saved yet.</string>
+    <string name="cv_saved">Saved</string>
+    <string name="cv_saved_title">Your CV is saved</string>
+    <string name="cv_saved_body">Updated %1$s · %2$s. Stored encrypted; the PDF itself is not kept.</string>
+    <string name="cv_review">Review and save</string>
+    <string name="cv_view">View and edit</string>
+    <string name="cv_review_back">Back</string>
+    <string name="cv_review_hint">Check the text and fix anything that came out wrong. Jobs are matched against it.</string>
+    <string name="cv_review_field">CV text</string>
+    <string name="cv_save">Save CV</string>
+    <string name="cv_save_failed">Not saved. %1$s</string>
+    <string name="cv_replace">Replace</string>
+    <string name="cv_retry">Try again</string>
+    <string name="cv_error_not_pdf">Use a PDF of up to 5 MB.</string>
+    <string name="cv_error_no_text">Use a text PDF. A scan or a photo has no text to read.</string>
+    <plurals name="cv_words">
+        <item quantity="one">%d word</item>
+        <item quantity="other">%d words</item>
+    </plurals>
     <string name="inputs_profile">Profile</string>
     <string name="inputs_profile_body">Future profile and preference input area.</string>
     <string name="inputs_portals">Portals</string>

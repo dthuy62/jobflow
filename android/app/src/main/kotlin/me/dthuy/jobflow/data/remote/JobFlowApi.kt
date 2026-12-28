@@ -1,5 +1,8 @@
 package me.dthuy.jobflow.data.remote
 
+import me.dthuy.jobflow.data.remote.dto.CvDto
+import me.dthuy.jobflow.data.remote.dto.CvImportDto
+import me.dthuy.jobflow.data.remote.dto.CvUpdateRequest
 import me.dthuy.jobflow.data.remote.dto.DeviceUpdateRequest
 import me.dthuy.jobflow.data.remote.dto.FeedPageDto
 import me.dthuy.jobflow.data.remote.dto.HealthDto
@@ -8,10 +11,12 @@ import me.dthuy.jobflow.data.remote.dto.PreferencesDto
 import me.dthuy.jobflow.data.remote.dto.TrackerEntryDto
 import me.dthuy.jobflow.data.remote.dto.TrackerPageDto
 import me.dthuy.jobflow.data.remote.dto.TrackerUpdateRequest
+import okhttp3.RequestBody
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -59,4 +64,16 @@ interface JobFlowApi {
 
     @GET("api/v1/tracker")
     suspend fun getTracker(@Query("cursor") cursor: String? = null, @Query("limit") limit: Int? = null): TrackerPageDto
+
+    /** Answers 404 `NOT_FOUND` until the first save. */
+    @GET("api/v1/me/cv")
+    suspend fun getCv(): CvDto
+
+    /** Replaces the text; the answer is what the server stored. */
+    @PUT("api/v1/me/cv")
+    suspend fun putCv(@Body request: CvUpdateRequest): CvDto
+
+    /** [pdf] is the file's bytes, typed `application/pdf`. The answer is its text; nothing is stored yet. */
+    @POST("api/v1/me/cv/import")
+    suspend fun importCv(@Body pdf: RequestBody): CvImportDto
 }

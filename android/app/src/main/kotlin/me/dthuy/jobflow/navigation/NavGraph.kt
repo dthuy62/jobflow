@@ -57,6 +57,8 @@ import me.dthuy.jobflow.ui.feed.FeedScreen
 import me.dthuy.jobflow.ui.getstarted.EditPreferencesRoute
 import me.dthuy.jobflow.ui.getstarted.EditPreferencesScreen
 import me.dthuy.jobflow.ui.getstarted.OnboardingGate
+import me.dthuy.jobflow.ui.inputs.CvReviewRoute
+import me.dthuy.jobflow.ui.inputs.CvReviewScreen
 import me.dthuy.jobflow.ui.inputs.InputsRoute
 import me.dthuy.jobflow.ui.inputs.InputsScreen
 import me.dthuy.jobflow.ui.jobdetail.JobDetailPlaceholder
@@ -157,10 +159,9 @@ private fun MainTabs(openJobs: Int) {
                 // Opens a job beside its list on wide windows, as the Jobs tab does; nothing opens by itself here.
                 entry<TrackerRoute>(
                     metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { JobDetailPlaceholder() }),
-                ) {
-                    TrackerScreen(contentPadding = innerPadding, onOpenJob = openJob)
-                }
-                entry<InputsRoute> { InputsScreen(contentPadding = innerPadding) }
+                ) { TrackerScreen(contentPadding = innerPadding, onOpenJob = openJob) }
+                entry<InputsRoute> { InputsScreen(innerPadding, onReviewCv = { backStack.add(CvReviewRoute) }) }
+                entry<CvReviewRoute> { CvReviewScreen(onClose = { backStack.removeLastOrNull() }) }
                 entry<SettingsRoute> {
                     SettingsScreen(
                         contentPadding = innerPadding,

@@ -1,6 +1,8 @@
 package me.dthuy.jobflow.data.remote.dto
 
+import java.time.Instant
 import kotlinx.serialization.Serializable
+import me.dthuy.jobflow.domain.model.Cv
 import me.dthuy.jobflow.domain.model.MinimumSalary
 import me.dthuy.jobflow.domain.model.Preferences
 
@@ -34,6 +36,8 @@ fun Preferences.toDto() = PreferencesDto(
 
 @Serializable
 data class CvDto(val markdown: String, val updatedAt: String)
+
+fun CvDto.toDomain() = Cv(markdown, Instant.parse(updatedAt))
 
 @Serializable
 data class CvImportDto(val markdown: String)

@@ -23,7 +23,8 @@ import me.dthuy.jobflow.ui.auth.AuthState
 import me.dthuy.jobflow.ui.feed.FeedContent
 import me.dthuy.jobflow.ui.feed.FeedRoute
 import me.dthuy.jobflow.ui.feed.sampleFeed
-import me.dthuy.jobflow.ui.inputs.InputsScreen
+import me.dthuy.jobflow.ui.inputs.InputsContent
+import me.dthuy.jobflow.ui.inputs.sampleCv
 import me.dthuy.jobflow.ui.jobdetail.JobDetailContent
 import me.dthuy.jobflow.ui.jobdetail.JobDetailRoute
 import me.dthuy.jobflow.ui.jobdetail.sampleJobDetail
@@ -93,7 +94,7 @@ class WindowSizesScreenshotTest {
                     when (tab) {
                         TopLevelTab.JOBS -> FeedContent(sampleFeed, padding, {}, {}, {}, modifier = layer)
                         TopLevelTab.TRACKER -> TrackerContent(sampleTracker, padding, {}, {}, modifier = layer)
-                        TopLevelTab.INPUTS -> InputsScreen(padding, modifier = layer)
+                        TopLevelTab.INPUTS -> InputsContent(sampleCv, padding, {}, {}, {}, {}, modifier = layer)
                         TopLevelTab.SETTINGS -> SettingsContent(
                             state = SettingsUiState(),
                             auth = AuthState(),
