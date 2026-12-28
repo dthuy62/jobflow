@@ -1,7 +1,7 @@
 # CV: import a file, review the text, store it encrypted
 
-Status: the backend is built (2026-12-25); Android is next. Builds "CV import and encrypted
-storage" of phase 2 in the hosted product design
+Status: the backend is built (2026-12-25) and so is Android (2026-12-28). Builds
+"CV import and encrypted storage" of phase 2 in the hosted product design
 (`2026-11-02-jobflow-hosted-product-design.md`, "CV handling") and the CV parts of
 the UX design (`2026-10-30-jobflow-ux-design.md`).
 
@@ -272,6 +272,12 @@ The API logs an extractor failure by its type and code, not its message.
   (`OpenableColumns.SIZE`) is its own claim and may be missing, so it is not used.
 - The upload runs in the ViewModel's scope, so it survives rotation. If the app is
   killed, the user picks the file again: the next step needs them at the screen.
+- shortcut: leaving the tab while the file is being read also ends the read, with
+  no message; the user picks again. Move the read to the application's scope if
+  users report it.
+- A picked file that cannot be opened or read (deleted, access withdrawn, a
+  provider that fails) says so with Retry. What the provider throws carries the
+  file's address, so it is not logged or reported.
 - shortcut: the import uses the shared 30 s call timeout. A large file on a slow
   network fails with Retry. Give the call its own timeout if that shows up.
 - Errors use the existing codes: 413 and 415 "PDF, at most 5 MB", 422 "use a text
@@ -290,6 +296,15 @@ The API logs an extractor failure by its type and code, not its message.
   saved CV itself is never kept on the device: reading it again needs the network.
   On failure the row stays, the screen says why, and Save sends it again. A draft
   left unsaved is shown as unsaved on the card and the next time the screen opens.
+- The draft wins over the saved CV, so it must be possible to drop it: the review
+  screen has "Discard changes", which asks first. Text edited down to nothing is no
+  draft either: the row is deleted, since it could not be saved and would hide the
+  saved CV.
+- Picking another PDF replaces the draft. The card offers it only when there is no
+  unsaved draft to lose: with no CV, over a saved CV ("Replace"), or when the saved
+  CV cannot be loaded (so a stored CV that no longer opens can still be replaced).
+- The field takes at most the contract's 200,000 characters: `PUT /me/cv` refuses
+  more, and a row of a few megabytes cannot be read back from the table.
 - shortcut: nothing retries a save in the background. Upgrade to the
   `TrackerSyncWorker` pattern if users report saves that never arrive.
 - The table is cleared with the user's other data on sign-out and user switch
