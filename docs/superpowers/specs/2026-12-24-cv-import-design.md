@@ -303,6 +303,9 @@ The API logs an extractor failure by its type and code, not its message.
 - Picking another PDF replaces the draft. The card offers it only when there is no
   unsaved draft to lose: with no CV, over a saved CV ("Replace"), or when the saved
   CV cannot be loaded (so a stored CV that no longer opens can still be replaced).
+  A failed pick's Retry goes once a draft appears, for the same reason. On the card
+  for a CV that cannot be loaded, a failed pick shows its reason only: that card's
+  Retry reloads the CV, and the user picks the file again.
 - The field takes at most the contract's 200,000 characters: `PUT /me/cv` refuses
   more, and a row of a few megabytes cannot be read back from the table.
 - shortcut: nothing retries a save in the background. Upgrade to the

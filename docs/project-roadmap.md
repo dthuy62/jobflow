@@ -26,8 +26,8 @@ Status: in progress. Preferences, CV import and encrypted storage, job index wit
 scheduled scans, stage-1 matcher, feed, tracker sync, new-job push, guest merge
 and clean-up of inactive guests. Android: onboarding, feed, push, job detail, tracker.
 Done: backend tracker sync and guest merge of marks; Android onboarding, feed, push,
-job detail and tracker, clean-up of inactive guests, and the backend's CV import and
-encrypted storage. Left: the Android CV screens.
+job detail and tracker, clean-up of inactive guests, and CV import and encrypted
+storage on the backend and in the app. Left: a run of the CV flow on a device.
 
 - [x] `GET` and `PUT /me/preferences`, moved on guest merge (#68).
 - [x] Job index with hourly scans of Greenhouse, Lever and Ashby boards, stage-1 matcher, `GET /feed` and `GET /jobs/{id}` (#74).
