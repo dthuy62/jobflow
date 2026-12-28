@@ -117,7 +117,8 @@ sequenceDiagram
 - A guest has no sign-out, because it would lose their data. Before a guest signs in with Google, the screen says their data
   moves to the account they pick.
 - **A sign-in is all or nothing.** A new session replaces the old one in one write, only after the backend answered. If
-  anything fails, nothing is written. `/auth/sso` is safe to repeat, also after a merge whose answer was lost.
+  anything fails, nothing is written. `/auth/sso` is safe to repeat, also after a merge whose answer was lost: a guest
+  the backend ended is remembered until the next sign-in, which names them again (ADR 23).
 - The access token is refreshed before a request when less than 60 seconds are left, counted from when it arrived, and once
   after a 401. Only a 401 from `/auth/refresh` ends a session. A network failure or a 5xx keeps it.
 - The user pressing sign out calls `/auth/logout` as best effort, then forgets the session on the device. It works offline.
