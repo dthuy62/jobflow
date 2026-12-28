@@ -1,7 +1,7 @@
 # CV: import a file, review the text, store it encrypted
 
-Status: the backend is built (2026-12-25); Android is next. Builds "CV import and encrypted
-storage" of phase 2 in the hosted product design
+Status: the backend is built (2026-12-25) and so is Android (2026-12-28). Builds
+"CV import and encrypted storage" of phase 2 in the hosted product design
 (`2026-11-02-jobflow-hosted-product-design.md`, "CV handling") and the CV parts of
 the UX design (`2026-10-30-jobflow-ux-design.md`).
 
@@ -23,9 +23,10 @@ who gets the database.
   backup or a log shows no CV text.
 - A hostile file can cost one failed request and nothing else: no secrets, no other
   user's data, no network, no long outage.
-- The app keeps a copy for offline reading, and an edit is not lost when a save
-  fails or the app is killed.
+- An edit is not lost when a save fails or the app is killed. The saved CV is
+  read from the server each time: the app keeps no copy of it (decision 4).
 - A guest's CV follows them when they sign in, and goes when the guest is removed.
+  An unsaved draft does not follow yet (decision 5).
 
 ## Non-goals
 
@@ -71,6 +72,19 @@ who gets the database.
    the container restarts. Both need a PDF that can run code in `pdftotext`
    first. The exception is the safer of the two for users' files. A host that
    refuses a root container brings the question back to the owner.
+
+4. **The app keeps no copy of the saved CV** (owner, 2026-12-28). This changes the
+   hosted design, which said the app keeps a local copy for offline viewing. The
+   device then holds CV text only while there is an unsaved draft. The cost: with
+   no network the card shows an error with Retry, and the saved text cannot be
+   opened. Review found the gap between the goal and the code; the owner chose
+   the code.
+5. **A guest's unsaved draft moves to the account when they sign in, in a change
+   of its own** (owner, 2026-12-28). Until that lands, signing in from a guest
+   session clears `cv_drafts` with the rest of the local data, and the server
+   never had that text, so the guest's unsaved edits are lost and the PDF has to
+   be imported again. Review reproduced it. The change touches the sign-in code
+   that clears a user's data, so it gets its own security review.
 
 ### Builder's
 
@@ -267,11 +281,17 @@ The API logs an extractor failure by its type and code, not its message.
 
 - `ActivityResultContracts.OpenDocument` with the PDF type: the system picker, no
   storage permission.
-- Before sending, read the size (`OpenableColumns.SIZE`). Over 5 MB shows the
-  message without using the network.
-- The file is read into memory after the size check, so at most 5 MB.
+- The file is read into memory, and the read stops one byte past 5 MB: a longer
+  file shows the message without being sent. The size a document provider reports
+  (`OpenableColumns.SIZE`) is its own claim and may be missing, so it is not used.
 - The upload runs in the ViewModel's scope, so it survives rotation. If the app is
   killed, the user picks the file again: the next step needs them at the screen.
+- shortcut: leaving the tab while the file is being read also ends the read, with
+  no message; the user picks again. Move the read to the application's scope if
+  users report it.
+- A picked file that cannot be opened or read (deleted, access withdrawn, a
+  provider that fails) says so with Retry. What the provider throws carries the
+  file's address, so it is not logged or reported.
 - shortcut: the import uses the shared 30 s call timeout. A large file on a slow
   network fails with Retry. Give the call its own timeout if that shows up.
 - Errors use the existing codes: 413 and 415 "PDF, at most 5 MB", 422 "use a text
@@ -282,16 +302,31 @@ The API logs an extractor failure by its type and code, not its message.
 
 - A review screen shows the extracted text in an editable field, with Save. It also
   opens from Hồ sơ to read or edit the stored CV.
-- Room table `cv` (one row for the signed-in user): `markdown`, `updatedAt`,
-  `pendingSave`. Every edit is written here first (debounced), so a kill or a
-  failed save loses nothing.
-- Save sends `PUT /me/cv` and clears `pendingSave` on success. On failure the row
-  stays pending and the screen offers Retry. A draft left unsaved is shown as
-  unsaved the next time the screen opens.
+- Room table `cv_drafts` (one row per user: `ownerUserId`, `markdown`) holds only
+  text the server does not have yet: read from a PDF, or edited. Every edit is
+  written there at once (while one write runs, only the newest text waits), so a
+  kill or a failed save loses nothing.
+- Save writes the draft, sends `PUT /me/cv`, and deletes the row on success, so the
+  saved CV itself is never kept on the device: reading it again needs the network.
+  On failure the row stays, the screen says why, and Save sends it again. A draft
+  left unsaved is shown as unsaved on the card and the next time the screen opens.
+- The draft wins over the saved CV, so it must be possible to drop it: the review
+  screen has "Discard changes", which asks first. Text edited down to nothing is no
+  draft either: the row is deleted, since it could not be saved and would hide the
+  saved CV.
+- Picking another PDF replaces the draft. The card offers it only when there is no
+  unsaved draft to lose: with no CV, over a saved CV ("Replace"), or when the saved
+  CV cannot be loaded (so a stored CV that no longer opens can still be replaced).
+  A failed pick's Retry goes once a draft appears, for the same reason. On the card
+  for a CV that cannot be loaded, a failed pick shows its reason only: that card's
+  Retry reloads the CV, and the user picks the file again.
+- The field takes at most the contract's 200,000 characters: `PUT /me/cv` refuses
+  more, and a row of a few megabytes cannot be read back from the table.
 - shortcut: nothing retries a save in the background. Upgrade to the
   `TrackerSyncWorker` pattern if users report saves that never arrive.
 - The table is cleared with the user's other data on sign-out and user switch
-  (`clearAllTables`).
+  (`clearAllTables`). Open: a guest signing in is a user switch too, so their
+  unsaved draft goes (decision 5).
 
 ### Protecting the local copy
 

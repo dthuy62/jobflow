@@ -9,6 +9,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 import me.dthuy.jobflow.data.local.JobFlowDatabase
+import me.dthuy.jobflow.data.local.dao.CvDraftDao
 import me.dthuy.jobflow.data.local.dao.FeedDao
 import me.dthuy.jobflow.data.local.dao.TrackerDao
 
@@ -27,4 +28,7 @@ object DatabaseModule {
 
     @Provides
     fun provideTrackerDao(database: JobFlowDatabase): TrackerDao = database.trackerDao()
+
+    @Provides
+    fun provideCvDraftDao(database: JobFlowDatabase): CvDraftDao = database.cvDraftDao()
 }
