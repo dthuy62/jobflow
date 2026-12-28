@@ -21,8 +21,14 @@ interface CvRepository {
      */
     suspend fun importPdf(uri: String): Either<DataSourceError, Unit>
 
-    /** Keeps [markdown] as the [draft], so an edit outlives the app being closed. */
+    /**
+     * Keeps [markdown] as the [draft], so an edit outlives the app being closed. Text with nothing in it is no
+     * draft: it would hide the saved CV and could not be saved.
+     */
     suspend fun saveDraft(markdown: String): Either<DataSourceError, Unit>
+
+    /** Drops the [draft]. The saved CV, if there is one, is what shows again. */
+    suspend fun discardDraft(): Either<DataSourceError, Unit>
 
     /**
      * Replaces the saved CV and returns what the server stored. [markdown] is kept as the [draft] first and dropped

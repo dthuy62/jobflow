@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,6 +37,9 @@ sealed interface CvReviewStatus {
 
     /** The server has the text: the screen closes. */
     data object Saved : CvReviewStatus
+
+    /** The draft is gone: the screen closes, and the card shows the saved CV again or none. */
+    data object Discarded : CvReviewStatus
 }
 
 /** MVVM-lite: one UiState, the text field's own state, and plain functions. */
@@ -74,6 +78,22 @@ class CvReviewViewModel @Inject constructor(private val repository: CvRepository
         }
     }
 
+    fun onDiscard() {
+        val ready = _uiState.value.status as? CvReviewStatus.Ready ?: return
+        if (ready.saving) return
+        viewModelScope.launch {
+            // A draft write still on its way would bring the row back after the delete.
+            edits?.cancelAndJoin()
+            repository.discardDraft().fold(
+                onLeft = {
+                    watchEdits()
+                    show(CvReviewStatus.Ready(saveError = it))
+                },
+                onRight = { show(CvReviewStatus.Discarded) },
+            )
+        }
+    }
+
     private fun load() {
         viewModelScope.launch {
             show(CvReviewStatus.Loading)
@@ -91,11 +111,15 @@ class CvReviewViewModel @Inject constructor(private val repository: CvRepository
             placeCursorBeforeCharAt(0)
         }
         show(CvReviewStatus.Ready())
+        watchEdits()
+    }
+
+    private fun watchEdits() {
         edits?.cancel()
         edits = viewModelScope.launch {
             // Every edit goes to the draft at once; while one write runs, only the newest text waits. The first
-            // value is the text just loaded, which is no edit. A write that fails costs only the safety net: the
-            // text is still on screen and Save still sends it.
+            // value is the text already on screen, which is no edit. A write that fails costs only the safety net:
+            // the text is still on screen and Save still sends it.
             snapshotFlow { text.text.toString() }.drop(1).conflate().collect { repository.saveDraft(it) }
         }
     }

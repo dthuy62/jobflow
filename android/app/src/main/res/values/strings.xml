@@ -55,10 +55,16 @@
     <string name="cv_review_field">CV text</string>
     <string name="cv_save">Save CV</string>
     <string name="cv_save_failed">Not saved. %1$s</string>
+    <string name="cv_discard">Discard changes</string>
+    <string name="cv_discard_title">Discard your changes?</string>
+    <string name="cv_discard_message">The text you have not saved is deleted. A CV you saved before stays as it was.</string>
+    <string name="cv_discard_confirm">Discard</string>
+    <string name="cv_discard_cancel">Keep editing</string>
     <string name="cv_replace">Replace</string>
     <string name="cv_retry">Try again</string>
     <string name="cv_error_not_pdf">Use a PDF of up to 5 MB.</string>
     <string name="cv_error_no_text">Use a text PDF. A scan or a photo has no text to read.</string>
+    <string name="cv_error_unreadable_file">That file could not be opened. Try again, or choose it again.</string>
     <plurals name="cv_words">
         <item quantity="one">%d word</item>
         <item quantity="other">%d words</item>

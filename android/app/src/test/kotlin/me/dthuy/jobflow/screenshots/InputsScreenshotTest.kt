@@ -72,7 +72,7 @@ class InputsScreenshotTest {
     @Test
     fun inputs_cv_review() = snap("inputs_cv_review") {
         val offline = CvReviewStatus.Ready(saveError = DataSourceError.NetworkUnavailable)
-        CvReviewContent(CvReviewUiState(offline, unsaved = true), TextFieldState(SAMPLE_CV_TEXT), {}, {}, {})
+        CvReviewContent(CvReviewUiState(offline, unsaved = true), TextFieldState(SAMPLE_CV_TEXT), {}, {}, {}, {})
     }
 
     private fun snap(name: String, content: @Composable () -> Unit) {

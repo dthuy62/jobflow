@@ -109,6 +109,18 @@ class CvReviewViewModelTest {
     }
 
     @Test
+    fun `discarding drops the draft and closes the screen`() = runTest {
+        val repository = FakeCvRepository(saved.right()).apply { draft.value = "Sample Person\nStaff nurse x" }
+        val vm = CvReviewViewModel(repository)
+
+        vm.onDiscard()
+
+        assertEquals(null, repository.draft.value)
+        assertEquals(CvReviewUiState(CvReviewStatus.Discarded, unsaved = false), vm.uiState.value)
+        assertEquals(emptyList<String>(), repository.saved)
+    }
+
+    @Test
     fun `a failed load can be tried again`() = runTest {
         val repository = FakeCvRepository(DataSourceError.NetworkUnavailable.left())
         val vm = CvReviewViewModel(repository)

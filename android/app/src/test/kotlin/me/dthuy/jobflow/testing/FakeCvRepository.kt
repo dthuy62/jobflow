@@ -35,7 +35,9 @@ class FakeCvRepository(var stored: Either<DataSourceError, Cv?> = null.right()) 
     }
 
     override suspend fun saveDraft(markdown: String): Either<DataSourceError, Unit> =
-        draftAnswer.map { draft.value = markdown }
+        draftAnswer.map { draft.value = markdown.takeIf { it.isNotBlank() } }
+
+    override suspend fun discardDraft(): Either<DataSourceError, Unit> = draftAnswer.map { draft.value = null }
 
     override suspend fun save(markdown: String): Either<DataSourceError, Cv> {
         saved += markdown

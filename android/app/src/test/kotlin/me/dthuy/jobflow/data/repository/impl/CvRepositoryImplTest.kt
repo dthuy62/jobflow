@@ -41,6 +41,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import retrofit2.HttpException
 import retrofit2.Response
+import timber.log.Timber
 
 // Robolectric: the picked file is read through the platform's ContentResolver.
 @RunWith(RobolectricTestRunner::class)
@@ -127,6 +128,29 @@ class CvRepositoryImplTest {
     }
 
     @Test
+    fun `a provider that refuses the file is an error, and the file's address reaches no log`() = runTest {
+        // What the platform throws once the grant for a picked file is gone: its message names the file.
+        val api = CvApi()
+        shadowOf(context.contentResolver).registerInputStreamSupplier(picked) {
+            throw SecurityException("Permission Denial: reading uri $picked requires ACTION_OPEN_DOCUMENT")
+        }
+        val logged = mutableListOf<String>()
+        val tree = object : Timber.Tree() {
+            override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
+                logged += message
+            }
+        }
+        Timber.plant(tree)
+
+        val result = runCatching { repository(api).importPdf(picked.toString()) }
+        Timber.uproot(tree)
+
+        assertEquals(Result.success(Either.Left(DataSourceError.StorageUnavailable)), result)
+        assertEquals(0, api.imported.size)
+        assertEquals(emptyList<String>(), logged)
+    }
+
+    @Test
     fun `a PDF with no text keeps the API's code`() = runTest {
         val api = CvApi(import = { throw httpError(422, contractFixture("errors/cv-unreadable.json")) })
         pick(ByteArrayInputStream(byteArrayOf(1)))
@@ -182,6 +206,28 @@ class CvRepositoryImplTest {
 
         assertEquals(Either.Left(DataSourceError.NetworkUnavailable), result)
         assertEquals(mapOf(GUEST_ID.value to "# Edited"), drafts.rows.value)
+    }
+
+    @Test
+    fun `a draft with no text left is dropped, so it cannot hide the saved CV`() = runTest {
+        val repository = repository(CvApi())
+        repository.saveDraft("# Edited")
+
+        assertEquals(Either.Right(Unit), repository.saveDraft(" \n "))
+
+        assertEquals(emptyMap<String, String>(), drafts.rows.value)
+    }
+
+    @Test
+    fun `discarding drops the draft and sends nothing`() = runTest {
+        val api = CvApi()
+        val repository = repository(api)
+        repository.saveDraft("# Edited")
+
+        assertEquals(Either.Right(Unit), repository.discardDraft())
+
+        assertEquals(null, repository.draft.first())
+        assertEquals(0, api.saved.size)
     }
 
     @Test

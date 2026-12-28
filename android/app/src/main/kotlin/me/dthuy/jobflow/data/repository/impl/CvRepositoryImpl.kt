@@ -79,14 +79,19 @@ class CvRepositoryImpl @Inject constructor(
 
     override suspend fun saveDraft(markdown: String): Either<DataSourceError, Unit> {
         val owner = owner() ?: return DataSourceError.SessionExpired.left()
-        return keep(owner, markdown)
+        return if (markdown.isBlank()) drop(owner) else keep(owner, markdown)
+    }
+
+    override suspend fun discardDraft(): Either<DataSourceError, Unit> {
+        val owner = owner() ?: return DataSourceError.SessionExpired.left()
+        return drop(owner)
     }
 
     override suspend fun save(markdown: String): Either<DataSourceError, Cv> {
         val owner = owner() ?: return DataSourceError.SessionExpired.left()
         return keep(owner, markdown)
             .flatMap { Either.catch(onError = ApiErrorMapper::map) { api.putCv(CvUpdateRequest(markdown)).toDomain() } }
-            .flatMap { cv -> Either.catch(onError = CoreErrorMapper::map) { dao.delete(owner) }.map { cv } }
+            .flatMap { cv -> drop(owner).map { cv } }
     }
 
     private fun owner(): String? = authentication.session.value.userId?.value
@@ -94,10 +99,15 @@ class CvRepositoryImpl @Inject constructor(
     private suspend fun keep(owner: String, markdown: String): Either<DataSourceError, Unit> =
         Either.catch(onError = CoreErrorMapper::map) { dao.upsert(CvDraftEntity(owner, markdown)) }
 
+    private suspend fun drop(owner: String): Either<DataSourceError, Unit> =
+        Either.catch(onError = CoreErrorMapper::map) { dao.delete(owner) }
+
     // The size a document provider reports is its own claim, so the read itself stops one byte past the limit.
+    // The provider is another app's code: whatever it throws means "this file cannot be read", never a bug here,
+    // and its messages carry the file's address, so none of them is mapped, logged or reported.
     private suspend fun read(uri: String): Either<DataSourceError, ByteArray> = withContext(dispatchers.io) {
-        Either.catch(onError = CoreErrorMapper::map) {
-            val stream = context.contentResolver.openInputStream(uri.toUri()) ?: throw FileNotFoundException(uri)
+        Either.catch(onError = { DataSourceError.StorageUnavailable }) {
+            val stream = context.contentResolver.openInputStream(uri.toUri()) ?: throw FileNotFoundException()
             stream.source().buffer().use { file ->
                 if (file.request(CV_UPLOAD_MAX_BYTES + 1)) null else file.readByteArray()
             }

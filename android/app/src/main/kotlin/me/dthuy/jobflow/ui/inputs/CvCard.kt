@@ -109,6 +109,10 @@ private fun CardBody(
         is CvContent.Unavailable -> {
             Text(content.error.toUiError().text(), style = MaterialTheme.typography.bodyMedium)
             JobFlowTonalButton(stringResource(R.string.cv_retry), onRetry, Modifier.fillMaxWidth())
+            // A stored CV that never opens again must not lock the user out: a new file, once saved, replaces it.
+            state.importError?.let { ImportReason(it) }
+            val choose = stringResource(R.string.cv_choose)
+            JobFlowTonalButton(choose, onChoosePdf, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
         }
         CvContent.Empty -> {
             Summary(R.string.cv_empty_title, stringResource(R.string.cv_empty_body), state.importError, onRetryPick)
@@ -119,29 +123,31 @@ private fun CardBody(
         is CvContent.Draft -> {
             val body = stringResource(R.string.cv_draft_body, words(content.words))
             Summary(R.string.cv_draft_title, body, state.importError, onRetryPick)
-            Actions(onChoosePdf) { JobFlowButton(stringResource(R.string.cv_review), onReview, it) }
+            // No "Replace" here: another file would overwrite text only this device has. Discard is in the review.
+            JobFlowButton(stringResource(R.string.cv_review), onReview, Modifier.fillMaxWidth())
         }
         is CvContent.Saved -> {
             val body = stringResource(R.string.cv_saved_body, date(content.updatedAt), words(content.words))
             Summary(R.string.cv_saved_title, body, state.importError, onRetryPick)
-            Actions(onChoosePdf) { JobFlowTonalButton(stringResource(R.string.cv_view), onReview, it) }
+            SavedActions(onReview, onChoosePdf)
         }
     }
 }
 
 /**
- * Opening the text, then picking another PDF in its place. Side by side; at a large font, where the labels no
+ * Opening the saved text, then picking another PDF in its place. Side by side; at a large font, where the labels no
  * longer fit, one under the other.
  */
 @Composable
-private fun Actions(onChoosePdf: () -> Unit, open: @Composable (Modifier) -> Unit) {
+private fun SavedActions(onReview: () -> Unit, onChoosePdf: () -> Unit) {
+    val view = stringResource(R.string.cv_view)
     val replace = stringResource(R.string.cv_replace)
     if (LocalDensity.current.fontScale > SIDE_BY_SIDE_FONT_SCALE) {
-        open(Modifier.fillMaxWidth())
+        JobFlowTonalButton(view, onReview, Modifier.fillMaxWidth())
         JobFlowTonalButton(replace, onChoosePdf, Modifier.fillMaxWidth())
     } else {
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            open(Modifier.weight(1f))
+            JobFlowTonalButton(view, onReview, Modifier.weight(1f))
             JobFlowTonalButton(replace, onChoosePdf, Modifier.weight(1f))
         }
     }
@@ -157,19 +163,33 @@ private fun Summary(@StringRes title: Int, body: String, importError: DataSource
     if (importError == null) {
         Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     } else {
-        val reason = importError.cvFileMessage()?.let { stringResource(it) } ?: importError.toUiError().text()
-        Text(reason, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        ImportReason(importError)
         if (importError.toUiError().action == ErrorAction.Retry) {
             JobFlowTonalButton(stringResource(R.string.cv_retry), onRetryPick)
         }
     }
 }
 
-/** What to pick instead, when the file itself is the problem; null when it is not, so the shared message shows. */
+/** Why the last picked file could not be used. */
+@Composable
+private fun ImportReason(error: DataSourceError) {
+    val reason = error.cvFileMessage()?.let { stringResource(it) } ?: error.toUiError().text()
+    Text(reason, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+}
+
+/**
+ * What to do about the file, when the file itself is the problem; null when it is not, so the shared message shows.
+ * Local storage failing during an import is the picked file not opening, which the shared message ("saved data")
+ * would describe wrongly.
+ */
 @StringRes
-internal fun DataSourceError.cvFileMessage(): Int? = when ((this as? DataSourceError.ApiRejected)?.code) {
-    ApiErrorCode.PAYLOAD_TOO_LARGE, ApiErrorCode.UNSUPPORTED_MEDIA_TYPE -> R.string.cv_error_not_pdf
-    ApiErrorCode.CV_UNREADABLE -> R.string.cv_error_no_text
+internal fun DataSourceError.cvFileMessage(): Int? = when (this) {
+    DataSourceError.StorageUnavailable -> R.string.cv_error_unreadable_file
+    is DataSourceError.ApiRejected -> when (code) {
+        ApiErrorCode.PAYLOAD_TOO_LARGE, ApiErrorCode.UNSUPPORTED_MEDIA_TYPE -> R.string.cv_error_not_pdf
+        ApiErrorCode.CV_UNREADABLE -> R.string.cv_error_no_text
+        else -> null
+    }
     else -> null
 }
 

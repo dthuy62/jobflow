@@ -183,5 +183,7 @@ class CvViewModelTest {
         assertEquals(R.string.cv_error_no_text, rejected(ApiErrorCode.CV_UNREADABLE))
         assertEquals(null, rejected(ApiErrorCode.RATE_LIMITED))
         assertEquals(null, DataSourceError.NetworkUnavailable.cvFileMessage())
+        // The import's local read is the picked file, so this is about the file, not the app's saved data.
+        assertEquals(R.string.cv_error_unreadable_file, DataSourceError.StorageUnavailable.cvFileMessage())
     }
 }
