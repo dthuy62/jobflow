@@ -44,9 +44,10 @@ import timber.log.Timber
  * no user id or token: it reads the session when it runs and sends only that user's rows. Sign-out cancels
  * `tracker-sync`, then clears Room (`DatabaseUserData`), so a run cannot write the old user's rows back.
  *
- * shortcut: a mark not yet sent is lost when the data owner changes (sign-out, sign-in, expired session), because
- * `DatabaseUserData` clears Room and this worker sends only the current user's rows. Accepted 2026-12-21: local data
- * is a cache of the server's. Send before clearing if users report lost marks.
+ * shortcut: a mark not yet sent is lost when the data becomes someone else's (sign-out, an expired session, another
+ * account, a guest the backend did not merge), because `DatabaseUserData` clears Room and this worker sends only the
+ * current user's rows. Accepted 2026-12-21. Send before clearing if users report lost marks. A guest merged into an
+ * account loses none: their rows change owner, and the run their sign-in starts sends them.
  */
 @HiltWorker
 class TrackerSyncWorker @AssistedInject constructor(

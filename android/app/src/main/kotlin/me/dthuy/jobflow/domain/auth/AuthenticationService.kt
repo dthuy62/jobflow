@@ -97,10 +97,18 @@ value class IdToken(val value: String) {
 /**
  * Anything on the device that holds a user's data: the database, files, caches, ids given to SDKs. Local data
  * belongs to one user id; when the next session is someone else's, every store is cleared before anyone sees it.
+ * A guest the backend merged into the account is not someone else: see [moveUserData].
  * Register one with `@Binds @IntoSet` (a Konsist test checks it). Tables in the database need nothing: the whole
  * database is one store.
  */
 fun interface UserDataStore {
     /** Throws if it could not clear: the clean-up is then still owed, and tried again at the next change. */
     suspend fun clearUserData()
+
+    /**
+     * The backend moved the guest [from]'s data to the account [to]: they are one person, so what this store holds
+     * may stay and change owner. Clearing is the default, and right for a store the server can fill again. Throws
+     * like [clearUserData].
+     */
+    suspend fun moveUserData(from: UserId, to: UserId) = clearUserData()
 }

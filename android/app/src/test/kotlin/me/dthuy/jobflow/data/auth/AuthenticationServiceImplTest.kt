@@ -15,6 +15,7 @@ import me.dthuy.jobflow.domain.auth.IdToken
 import me.dthuy.jobflow.domain.auth.Session
 import me.dthuy.jobflow.domain.auth.SignInMethod
 import me.dthuy.jobflow.domain.auth.UserDataStore
+import me.dthuy.jobflow.domain.auth.UserId
 import me.dthuy.jobflow.testing.FIXED_CLOCK
 import me.dthuy.jobflow.testing.FakeAuthApi
 import me.dthuy.jobflow.testing.FakeIdentityProvider
@@ -40,6 +41,18 @@ class AuthenticationServiceImplTest {
     private val api = FakeAuthApi()
     private val tokens = SessionTokens(store, { api }, FIXED_CLOCK)
     private var clears = 0
+    private val moves = mutableListOf<Pair<UserId, UserId>>()
+
+    /** A store with data only the device holds: it can hand it to a new owner. */
+    private val movingStore = object : UserDataStore {
+        override suspend fun clearUserData() {
+            clears++
+        }
+
+        override suspend fun moveUserData(from: UserId, to: UserId) {
+            moves += from to to
+        }
+    }
     private var installationId: String? = "install_1"
 
     // The session
@@ -254,7 +267,79 @@ class AuthenticationServiceImplTest {
 
         assertEquals("refresh_${GUEST_ID.value}", api.ssoRequests.single().guestRefreshToken)
         assertEquals(Session.Member(MEMBER_ID), service.session.value)
-        // The guest's copy is cleared: their data now lives in the account, on the backend.
+        // This store holds nothing the backend lacks, so it clears: the data now lives in the account.
+        assertEquals(1, clears)
+        assertEquals(MEMBER_ID, store.dataOwner)
+    }
+
+    @Test
+    fun `a guest the backend merged keeps their local data, which changes owner`() = test {
+        store.session = storedSession(GUEST_ID, isGuest = true)
+        store.dataOwner = GUEST_ID
+        val service = service(movingStore)
+
+        service.signIn(google)
+
+        assertEquals(listOf(GUEST_ID to MEMBER_ID), moves)
+        assertEquals(0, clears)
+        assertEquals(MEMBER_ID, store.dataOwner)
+        assertEquals(Session.Member(MEMBER_ID), service.session.value)
+    }
+
+    @Test
+    fun `a guest the backend did not merge is someone else, and their local data is cleared`() = test {
+        store.session = storedSession(GUEST_ID, isGuest = true)
+        store.dataOwner = GUEST_ID
+        api.mergesGuest = false
+        val service = service(movingStore)
+
+        service.signIn(google)
+
+        assertEquals(emptyList<Pair<UserId, UserId>>(), moves)
+        assertEquals(1, clears)
+        assertEquals(MEMBER_ID, store.dataOwner)
+    }
+
+    @Test
+    fun `a move cut short is finished at the next launch`() = test {
+        // What a crash leaves between keeping the member's session and moving the data.
+        store.session = storedSession(MEMBER_ID, isGuest = false, mergedFrom = GUEST_ID)
+        store.dataOwner = GUEST_ID
+
+        service(movingStore)
+
+        assertEquals(listOf(GUEST_ID to MEMBER_ID), moves)
+        assertEquals(0, clears)
+        assertEquals(MEMBER_ID, store.dataOwner)
+    }
+
+    @Test
+    fun `a move that fails stays owed, and is not turned into a clear`() = test {
+        store.session = storedSession(MEMBER_ID, isGuest = false, mergedFrom = GUEST_ID)
+        store.dataOwner = GUEST_ID
+        val broken = object : UserDataStore {
+            override suspend fun clearUserData() {
+                clears++
+            }
+
+            override suspend fun moveUserData(from: UserId, to: UserId) = error("broken")
+        }
+
+        val service = service(broken)
+
+        assertEquals(Session.Member(MEMBER_ID), service.session.value)
+        assertEquals(0, clears)
+        assertEquals(GUEST_ID, store.dataOwner)
+    }
+
+    @Test
+    fun `only the merged guest's data moves, and anyone else's is cleared`() = test {
+        store.session = storedSession(MEMBER_ID, isGuest = false, mergedFrom = GUEST_ID)
+        store.dataOwner = UserId("user_other")
+
+        service(movingStore)
+
+        assertEquals(emptyList<Pair<UserId, UserId>>(), moves)
         assertEquals(1, clears)
         assertEquals(MEMBER_ID, store.dataOwner)
     }

@@ -100,7 +100,9 @@ class AuthenticationServiceImpl @Inject constructor(
             Either.catch(onError = ApiErrorMapper::map) {
                 val answer = api.sso(SsoRequest(proof.value, guest?.refreshToken))
                 if (guest != null && !answer.guestMerged) Timber.w("The guest's data did not move to the account")
+                // Only what the backend says it moved: the device then hands the guest's local data over too.
                 answer.tokens.toStoredSession(answer.account, clock)
+                    .copy(mergedFrom = guest?.userId.takeIf { answer.guestMerged })
             }.mapLeft(DataSourceError::toAuthError)
         }
 
@@ -151,10 +153,8 @@ class AuthenticationServiceImpl @Inject constructor(
         val stored = read.getOrNull()
         // Marks on sight, not on creation, so a crash right after creating the guest cannot lose the mark.
         if (stored?.isGuest == true) store.markGuestUsed()
-        val userId = stored?.userId
-        // Someone else's data is cleared before anyone sees this session. A clean-up that fails keeps the old owner, so
-        // the next change, or the next launch, clears again. A session that could not be read changes no data.
-        if (read is Either.Right && store.dataOwner() != userId && clearUserData()) store.setDataOwner(userId)
+        // A session that could not be read changes no data.
+        if (read is Either.Right) settleDataOwner(stored)
         _session.value = when {
             stored == null -> Session.SignedOut(canStartGuest = !store.isGuestUsed(), expired = expired)
             stored.isGuest -> Session.Guest(stored.userId)
@@ -162,9 +162,27 @@ class AuthenticationServiceImpl @Inject constructor(
         }
     }
 
+    /**
+     * Someone else's data is cleared before anyone sees this session. The one exception is the guest the backend
+     * merged into this account: that data is this user's own, and part of it exists only here, so it changes owner.
+     * Either one that fails keeps the old owner, so the next change, or the next launch, does it again.
+     */
+    private suspend fun settleDataOwner(stored: StoredSession?) {
+        val owner = store.dataOwner()
+        val userId = stored?.userId
+        if (owner == userId) return
+        val guest = owner?.takeIf { it == stored?.mergedFrom }
+        val settled = if (guest != null && userId != null) {
+            everyStore { it.moveUserData(guest, userId) }
+        } else {
+            everyStore { it.clearUserData() }
+        }
+        if (settled) store.setDataOwner(userId)
+    }
+
     /** Every store runs even if one fails, so one broken store cannot leave the others' data behind. */
-    private suspend fun clearUserData(): Boolean = userDataStores
-        .map { Either.catch(onError = { Timber.w(it, "Could not clear a user's data") }) { it.clearUserData() } }
+    private suspend fun everyStore(change: suspend (UserDataStore) -> Unit): Boolean = userDataStores
+        .map { Either.catch(onError = { Timber.w(it, "Could not clear or move a user's data") }) { change(it) } }
         .all { it is Either.Right }
 }
 

@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import me.dthuy.jobflow.testing.GUEST_ID
 import me.dthuy.jobflow.testing.MEMBER_ID
 import me.dthuy.jobflow.testing.storedSession
 import org.junit.After
@@ -76,10 +77,23 @@ class AuthStoreTest {
     }
 
     @Test
+    fun `the guest a session was merged from is kept with it, and replaced with it`() = runTest {
+        DataStoreSessionStore(store()).save(member.copy(mergedFrom = GUEST_ID))
+        closeStores()
+        val sessions = DataStoreSessionStore(store())
+
+        assertEquals(GUEST_ID, sessions.read()?.mergedFrom)
+
+        sessions.save(member)
+
+        assertNull(sessions.read()?.mergedFrom)
+    }
+
+    @Test
     fun `clearing removes every part of the session`() = runTest {
         val store = store()
         val sessions = DataStoreSessionStore(store)
-        sessions.save(member)
+        sessions.save(member.copy(mergedFrom = GUEST_ID))
 
         sessions.clear()
 

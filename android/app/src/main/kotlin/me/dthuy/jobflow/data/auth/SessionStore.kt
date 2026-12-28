@@ -20,13 +20,18 @@ import timber.log.Timber
 
 private const val MILLIS_PER_SECOND = 1_000L
 
-/** The backend's session as the device keeps it. [expiresAt] is when the access token ends, in epoch milliseconds. */
+/**
+ * The backend's session as the device keeps it. [expiresAt] is when the access token ends, in epoch milliseconds.
+ * [mergedFrom] is the guest whose data the backend moved to this account at sign-in. It is written with the session,
+ * so a crash right after cannot lose it, and it matters only while the local data is still that guest's.
+ */
 data class StoredSession(
     val userId: UserId,
     val isGuest: Boolean,
     val accessToken: String,
     val refreshToken: String,
     val expiresAt: Long,
+    val mergedFrom: UserId? = null,
 ) {
     // So a token cannot reach a log by accident.
     override fun toString(): String = "StoredSession(userId=$userId, isGuest=$isGuest)"
@@ -91,6 +96,7 @@ class DataStoreSessionStore @Inject constructor(@AuthStore private val store: Da
             accessToken = checkNotNull(current[ACCESS_TOKEN]),
             refreshToken = checkNotNull(current[REFRESH_TOKEN]),
             expiresAt = checkNotNull(current[EXPIRES_AT]),
+            mergedFrom = current[MERGED_FROM]?.let(::UserId),
         )
     }
 
@@ -101,6 +107,7 @@ class DataStoreSessionStore @Inject constructor(@AuthStore private val store: Da
             it[ACCESS_TOKEN] = session.accessToken
             it[REFRESH_TOKEN] = session.refreshToken
             it[EXPIRES_AT] = session.expiresAt
+            if (session.mergedFrom == null) it.remove(MERGED_FROM) else it[MERGED_FROM] = session.mergedFrom.value
         }
     }
 
@@ -134,6 +141,7 @@ class DataStoreSessionStore @Inject constructor(@AuthStore private val store: Da
         remove(ACCESS_TOKEN)
         remove(REFRESH_TOKEN)
         remove(EXPIRES_AT)
+        remove(MERGED_FROM)
     }
 
     private companion object {
@@ -142,6 +150,7 @@ class DataStoreSessionStore @Inject constructor(@AuthStore private val store: Da
         val ACCESS_TOKEN = stringPreferencesKey("access_token")
         val REFRESH_TOKEN = stringPreferencesKey("refresh_token")
         val EXPIRES_AT = longPreferencesKey("expires_at")
+        val MERGED_FROM = stringPreferencesKey("merged_from")
 
         // Kept apart from the session's keys, so clearing a session leaves them.
         val GUEST_USED = booleanPreferencesKey("guest_used")
