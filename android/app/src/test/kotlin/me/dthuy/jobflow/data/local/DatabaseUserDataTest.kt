@@ -100,6 +100,19 @@ class DatabaseUserDataTest {
     }
 
     @Test
+    fun `moving a user's data to themselves keeps it`() = runTest {
+        database.cvDraftDao().upsert(CvDraftEntity("member", "# Draft"))
+        val scheduler = object : TrackerSyncScheduler {
+            override suspend fun schedule() = error("not used")
+            override suspend fun cancel() = Unit
+        }
+
+        DatabaseUserData(database, scheduler).moveUserData(UserId("member"), UserId("member"))
+
+        assertEquals("# Draft", database.cvDraftDao().observe("member").first())
+    }
+
+    @Test
     fun `a cancel that fails still moves the rows and reports the failure`() = runTest {
         database.cvDraftDao().upsert(CvDraftEntity("guest", "# Draft"))
         val scheduler = object : TrackerSyncScheduler {

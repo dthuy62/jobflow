@@ -31,6 +31,8 @@ class DatabaseUserData @Inject constructor(
      * this person's, and a tracker mark not sent yet or a CV draft exists nowhere else.
      */
     override suspend fun moveUserData(from: UserId, to: UserId) {
+        // The delete below would otherwise remove the rows it had just left in place.
+        if (from == to) return
         // As in a clear: a sync still running for the guest would write rows under the old owner after the move.
         try {
             trackerSync.cancel()
