@@ -267,9 +267,9 @@ The API logs an extractor failure by its type and code, not its message.
 
 - `ActivityResultContracts.OpenDocument` with the PDF type: the system picker, no
   storage permission.
-- Before sending, read the size (`OpenableColumns.SIZE`). Over 5 MB shows the
-  message without using the network.
-- The file is read into memory after the size check, so at most 5 MB.
+- The file is read into memory, and the read stops one byte past 5 MB: a longer
+  file shows the message without being sent. The size a document provider reports
+  (`OpenableColumns.SIZE`) is its own claim and may be missing, so it is not used.
 - The upload runs in the ViewModel's scope, so it survives rotation. If the app is
   killed, the user picks the file again: the next step needs them at the screen.
 - shortcut: the import uses the shared 30 s call timeout. A large file on a slow
@@ -282,12 +282,14 @@ The API logs an extractor failure by its type and code, not its message.
 
 - A review screen shows the extracted text in an editable field, with Save. It also
   opens from Hồ sơ to read or edit the stored CV.
-- Room table `cv` (one row for the signed-in user): `markdown`, `updatedAt`,
-  `pendingSave`. Every edit is written here first (debounced), so a kill or a
-  failed save loses nothing.
-- Save sends `PUT /me/cv` and clears `pendingSave` on success. On failure the row
-  stays pending and the screen offers Retry. A draft left unsaved is shown as
-  unsaved the next time the screen opens.
+- Room table `cv_drafts` (one row per user: `ownerUserId`, `markdown`) holds only
+  text the server does not have yet: read from a PDF, or edited. Every edit is
+  written there at once (while one write runs, only the newest text waits), so a
+  kill or a failed save loses nothing.
+- Save writes the draft, sends `PUT /me/cv`, and deletes the row on success, so the
+  saved CV itself is never kept on the device: reading it again needs the network.
+  On failure the row stays, the screen says why, and Save sends it again. A draft
+  left unsaved is shown as unsaved on the card and the next time the screen opens.
 - shortcut: nothing retries a save in the background. Upgrade to the
   `TrackerSyncWorker` pattern if users report saves that never arrive.
 - The table is cleared with the user's other data on sign-out and user switch
