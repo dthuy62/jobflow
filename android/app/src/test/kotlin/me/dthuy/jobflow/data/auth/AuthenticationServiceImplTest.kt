@@ -345,6 +345,60 @@ class AuthenticationServiceImplTest {
     }
 
     @Test
+    fun `a guest the backend ends keeps their data for the next sign-in, also across a launch`() = test {
+        store.session = storedSession(GUEST_ID, isGuest = true, expiresAt = 0)
+        store.dataOwner = GUEST_ID
+        api.refreshAnswer = { Response.error(401, "".toResponseBody(null)) }
+        val service = service(movingStore)
+
+        tokens.accessToken()
+
+        assertEquals(Session.SignedOut(canStartGuest = false, expired = true), service.session.value)
+        // The next launch.
+        service(movingStore)
+        assertEquals(0, clears)
+        assertEquals(GUEST_ID, store.dataOwner)
+    }
+
+    @Test
+    fun `a sign-in repeated after its answer was lost still moves the guest's data`() = test {
+        store.session = storedSession(GUEST_ID, isGuest = true, expiresAt = 0)
+        store.dataOwner = GUEST_ID
+        val service = service(movingStore)
+        // The backend merged the guest and ended their session, but its answer never arrived.
+        api.failure = IOException("timeout")
+        service.signIn(google)
+        api.failure = null
+        // The guest's next request is refused, and so is the refresh.
+        api.refreshAnswer = { Response.error(401, "".toResponseBody(null)) }
+        tokens.accessToken()
+
+        service.signIn(google)
+
+        assertEquals("refresh_${GUEST_ID.value}", api.ssoRequests.last().guestRefreshToken)
+        assertEquals(listOf(GUEST_ID to MEMBER_ID), moves)
+        assertEquals(0, clears)
+        assertEquals(MEMBER_ID, store.dataOwner)
+        assertNull(store.endedGuest)
+    }
+
+    @Test
+    fun `an ended guest the backend did not merge is cleared by the next sign-in`() = test {
+        store.session = storedSession(GUEST_ID, isGuest = true, expiresAt = 0)
+        store.dataOwner = GUEST_ID
+        api.refreshAnswer = { Response.error(401, "".toResponseBody(null)) }
+        api.mergesGuest = false
+        val service = service(movingStore)
+        tokens.accessToken()
+
+        service.signIn(google)
+
+        assertEquals(emptyList<Pair<UserId, UserId>>(), moves)
+        assertEquals(1, clears)
+        assertEquals(MEMBER_ID, store.dataOwner)
+    }
+
+    @Test
     fun `a member signing in again sends no guest token`() = test {
         store.session = storedSession(MEMBER_ID, isGuest = false)
         val service = service()

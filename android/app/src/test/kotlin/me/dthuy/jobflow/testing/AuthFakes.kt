@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import me.dthuy.jobflow.core.common.Either
 import me.dthuy.jobflow.core.network.NetworkMonitor
 import me.dthuy.jobflow.data.auth.AuthApi
+import me.dthuy.jobflow.data.auth.GuestProof
 import me.dthuy.jobflow.data.auth.GuestResponseDto
 import me.dthuy.jobflow.data.auth.IdentityProvider
 import me.dthuy.jobflow.data.auth.LogoutRequest
@@ -55,6 +56,7 @@ class FakeSessionStore(var session: StoredSession? = null) : SessionStore {
     var canRead = true
     var guestUsed = false
     var dataOwner: UserId? = null
+    var endedGuest: GuestProof? = null
 
     override suspend fun read() = session.takeIf { canRead }
 
@@ -66,6 +68,7 @@ class FakeSessionStore(var session: StoredSession? = null) : SessionStore {
     override suspend fun save(session: StoredSession) {
         if (!canWrite) throw IOException("disk full")
         this.session = session
+        endedGuest = null
     }
 
     override suspend fun updateAccessToken(refreshToken: String, accessToken: String, expiresAt: Long) {
@@ -76,9 +79,14 @@ class FakeSessionStore(var session: StoredSession? = null) : SessionStore {
 
     override suspend fun clear(onlyIf: String?): Boolean {
         if (!canWrite) return false
-        if (onlyIf == null || session?.refreshToken == onlyIf) session = null
+        if (onlyIf == null || session?.refreshToken == onlyIf) {
+            session?.takeIf { it.isGuest }?.let { endedGuest = GuestProof(it.userId, it.refreshToken) }
+            session = null
+        }
         return true
     }
+
+    override suspend fun endedGuest() = endedGuest
 
     override suspend fun dataOwner() = dataOwner
 

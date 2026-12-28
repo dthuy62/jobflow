@@ -59,7 +59,7 @@ class AuthenticationServiceImpl @Inject constructor(
         val result = when (method) {
             SignInMethod.Guest -> startGuest()
             is SignInMethod.Google -> current()
-                .flatMap { googleSession(method.idToken, guest = it?.takeIf(StoredSession::isGuest)) }
+                .flatMap { googleSession(method.idToken, guest = guestToMerge(it)) }
                 .flatMap { keep(it) }
         }
         publish()
@@ -94,8 +94,18 @@ class AuthenticationServiceImpl @Inject constructor(
         answer.tokens.toStoredSession(answer.account, clock)
     }.mapLeft(DataSourceError::toAuthError)
 
+    /**
+     * The guest this device is, or was until the backend ended them. An ended guest is named too, because the sign-in
+     * that merged them is what ended them when its answer was lost: repeating it then still moves their local data.
+     */
+    private suspend fun guestToMerge(current: StoredSession?): GuestProof? = when {
+        current == null -> store.endedGuest()
+        current.isGuest -> GuestProof(current.userId, current.refreshToken)
+        else -> null
+    }
+
     /** With [guest], the backend moves that guest's data to this account. It is safe to repeat after a lost answer. */
-    private suspend fun googleSession(idToken: IdToken, guest: StoredSession?): Either<AuthError, StoredSession> =
+    private suspend fun googleSession(idToken: IdToken, guest: GuestProof?): Either<AuthError, StoredSession> =
         identity.signInWithGoogle(idToken).flatMap { proof ->
             Either.catch(onError = ApiErrorMapper::map) {
                 val answer = api.sso(SsoRequest(proof.value, guest?.refreshToken))
@@ -171,6 +181,9 @@ class AuthenticationServiceImpl @Inject constructor(
         val owner = store.dataOwner()
         val userId = stored?.userId
         if (owner == userId) return
+        // A guest the backend ended may have been merged by a sign-in whose answer was lost. Their data waits for the
+        // next sign-in, which names them to the backend: it is then moved to that account, or cleared.
+        if (stored == null && owner != null && owner == store.endedGuest()?.userId) return
         val guest = owner?.takeIf { it == stored?.mergedFrom }
         val settled = if (guest != null && userId != null) {
             everyStore { it.moveUserData(guest, userId) }

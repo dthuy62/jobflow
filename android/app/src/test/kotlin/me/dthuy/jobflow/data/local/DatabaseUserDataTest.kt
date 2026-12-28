@@ -74,6 +74,32 @@ class DatabaseUserDataTest {
     }
 
     @Test
+    fun `a move tried again keeps what the account wrote since the first try`() = runTest {
+        // What a move that failed leaves once the member has used the app: the guest's rows, and newer ones.
+        val tracker = database.trackerDao()
+        tracker.mark("guest", null, "job_1", "saved", Instant.EPOCH)
+        tracker.mark("guest", null, "job_2", "saved", Instant.EPOCH)
+        tracker.mark("member", null, "job_1", "applied", Instant.EPOCH.plusSeconds(60))
+        database.cvDraftDao().upsert(CvDraftEntity("guest", "# Old"))
+        database.cvDraftDao().upsert(CvDraftEntity("member", "# New"))
+        val scheduler = object : TrackerSyncScheduler {
+            override suspend fun schedule() = error("not used")
+            override suspend fun cancel() = Unit
+        }
+
+        DatabaseUserData(database, scheduler).moveUserData(UserId("guest"), UserId("member"))
+
+        assertEquals("# New", database.cvDraftDao().observe("member").first())
+        assertEquals(
+            mapOf("job_1" to "applied", "job_2" to "saved"),
+            tracker.dirty("member").associate { it.jobId to it.status },
+        )
+        // Nothing of the guest's is left behind under an id nobody reads.
+        assertEquals(null, database.cvDraftDao().observe("guest").first())
+        assertTrue(tracker.dirty("guest").isEmpty())
+    }
+
+    @Test
     fun `a cancel that fails still moves the rows and reports the failure`() = runTest {
         database.cvDraftDao().upsert(CvDraftEntity("guest", "# Draft"))
         val scheduler = object : TrackerSyncScheduler {

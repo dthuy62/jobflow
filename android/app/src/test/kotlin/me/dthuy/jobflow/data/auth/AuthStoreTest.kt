@@ -90,6 +90,25 @@ class AuthStoreTest {
     }
 
     @Test
+    fun `a guest whose session is cleared is remembered until a session is saved`() = runTest {
+        val guest = storedSession(GUEST_ID, isGuest = true)
+        DataStoreSessionStore(store()).run {
+            save(guest)
+            clear(onlyIf = guest.refreshToken)
+        }
+        closeStores()
+        val sessions = DataStoreSessionStore(store())
+
+        assertNull(sessions.read())
+        assertEquals(GuestProof(GUEST_ID, guest.refreshToken), sessions.endedGuest())
+        assertFalse(sessions.endedGuest().toString().contains(guest.refreshToken))
+
+        sessions.save(member)
+
+        assertNull(sessions.endedGuest())
+    }
+
+    @Test
     fun `clearing removes every part of the session`() = runTest {
         val store = store()
         val sessions = DataStoreSessionStore(store)

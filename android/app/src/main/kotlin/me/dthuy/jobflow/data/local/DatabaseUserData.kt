@@ -38,14 +38,20 @@ class DatabaseUserData @Inject constructor(
             // One transaction, so a crash leaves the guest's rows or the account's, never some of each.
             database.withWriteTransaction {
                 ownedTables().forEach { table ->
-                    usePrepared("UPDATE OR REPLACE `$table` SET $OWNER = ? WHERE $OWNER = ?") {
-                        it.bindText(1, to.value)
-                        it.bindText(2, from.value)
-                        it.step()
-                    }
+                    // A row the account already has wins, and the guest's row for it goes. There is one only after
+                    // a move that failed: the member wrote it since, or a sync read it from the server.
+                    // shortcut: in that second case a guest's unsent mark for the same job is dropped; compare
+                    // `dirty` and `updatedAt` per table if a failed move is ever seen in the field.
+                    change("UPDATE OR IGNORE `$table` SET $OWNER = ? WHERE $OWNER = ?", to.value, from.value)
+                    change("DELETE FROM `$table` WHERE $OWNER = ?", from.value)
                 }
             }
         }
+    }
+
+    private suspend fun PooledConnection.change(sql: String, vararg values: String) = usePrepared(sql) {
+        values.forEachIndexed { index, value -> it.bindText(index + 1, value) }
+        it.step()
     }
 
     private suspend fun PooledConnection.ownedTables(): List<String> =
