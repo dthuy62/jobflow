@@ -203,8 +203,9 @@ never contain CV text, prompts or AI output.
 - **Profile.** A personal-data-free summary (skills, years, titles, domains)
   and its embedding are derived after import and on every edit, for
   matching.
-- **The app keeps a local copy** (Room/app-private storage) for offline
-  viewing.
+- **The app keeps no copy of the saved CV** (owner, 2026-12-28; it first kept one
+  for offline viewing). Only text not saved yet stays on the device, in Room, until
+  it is saved or discarded. See `2026-12-24-cv-import-design.md`, decision 4.
 
 ## AI providers
 

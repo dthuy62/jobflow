@@ -23,9 +23,10 @@ who gets the database.
   backup or a log shows no CV text.
 - A hostile file can cost one failed request and nothing else: no secrets, no other
   user's data, no network, no long outage.
-- The app keeps a copy for offline reading, and an edit is not lost when a save
-  fails or the app is killed.
+- An edit is not lost when a save fails or the app is killed. The saved CV is
+  read from the server each time: the app keeps no copy of it (decision 4).
 - A guest's CV follows them when they sign in, and goes when the guest is removed.
+  An unsaved draft does not follow yet (decision 5).
 
 ## Non-goals
 
@@ -71,6 +72,19 @@ who gets the database.
    the container restarts. Both need a PDF that can run code in `pdftotext`
    first. The exception is the safer of the two for users' files. A host that
    refuses a root container brings the question back to the owner.
+
+4. **The app keeps no copy of the saved CV** (owner, 2026-12-28). This changes the
+   hosted design, which said the app keeps a local copy for offline viewing. The
+   device then holds CV text only while there is an unsaved draft. The cost: with
+   no network the card shows an error with Retry, and the saved text cannot be
+   opened. Review found the gap between the goal and the code; the owner chose
+   the code.
+5. **A guest's unsaved draft moves to the account when they sign in, in a change
+   of its own** (owner, 2026-12-28). Until that lands, signing in from a guest
+   session clears `cv_drafts` with the rest of the local data, and the server
+   never had that text, so the guest's unsaved edits are lost and the PDF has to
+   be imported again. Review reproduced it. The change touches the sign-in code
+   that clears a user's data, so it gets its own security review.
 
 ### Builder's
 
@@ -311,7 +325,8 @@ The API logs an extractor failure by its type and code, not its message.
 - shortcut: nothing retries a save in the background. Upgrade to the
   `TrackerSyncWorker` pattern if users report saves that never arrive.
 - The table is cleared with the user's other data on sign-out and user switch
-  (`clearAllTables`).
+  (`clearAllTables`). Open: a guest signing in is a user switch too, so their
+  unsaved draft goes (decision 5).
 
 ### Protecting the local copy
 
