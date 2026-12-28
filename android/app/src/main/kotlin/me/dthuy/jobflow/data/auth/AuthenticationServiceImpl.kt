@@ -108,6 +108,8 @@ class AuthenticationServiceImpl @Inject constructor(
     private suspend fun googleSession(idToken: IdToken, guest: GuestProof?): Either<AuthError, StoredSession> =
         identity.signInWithGoogle(idToken).flatMap { proof ->
             Either.catch(onError = ApiErrorMapper::map) {
+                // From here the backend may merge the guest whether or not its answer arrives.
+                if (guest != null) store.markGuestNamed()
                 val answer = api.sso(SsoRequest(proof.value, guest?.refreshToken))
                 if (guest != null && !answer.guestMerged) Timber.w("The guest's data did not move to the account")
                 // Only what the backend says it moved: the device then hands the guest's local data over too.
@@ -181,8 +183,8 @@ class AuthenticationServiceImpl @Inject constructor(
         val owner = store.dataOwner()
         val userId = stored?.userId
         if (owner == userId) return
-        // A guest the backend ended may have been merged by a sign-in whose answer was lost. Their data waits for the
-        // next sign-in, which names them to the backend: it is then moved to that account, or cleared.
+        // A guest the backend ended after a sign-in named them may have been merged by it, its answer lost. Their data
+        // waits for the next sign-in, which names them again: it is then moved to that account, or cleared.
         if (stored == null && owner != null && owner == store.endedGuest()?.userId) return
         val guest = owner?.takeIf { it == stored?.mergedFrom }
         val settled = if (guest != null && userId != null) {

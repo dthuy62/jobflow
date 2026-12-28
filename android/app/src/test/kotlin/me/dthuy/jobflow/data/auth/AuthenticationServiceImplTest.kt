@@ -345,11 +345,13 @@ class AuthenticationServiceImplTest {
     }
 
     @Test
-    fun `a guest the backend ends keeps their data for the next sign-in, also across a launch`() = test {
+    fun `a guest ended after a sign-in named them keeps their data for the next one, also across a launch`() = test {
         store.session = storedSession(GUEST_ID, isGuest = true, expiresAt = 0)
         store.dataOwner = GUEST_ID
-        api.refreshAnswer = { Response.error(401, "".toResponseBody(null)) }
         val service = service(movingStore)
+        api.failure = IOException("timeout")
+        service.signIn(google)
+        api.refreshAnswer = { Response.error(401, "".toResponseBody(null)) }
 
         tokens.accessToken()
 
@@ -358,6 +360,21 @@ class AuthenticationServiceImplTest {
         service(movingStore)
         assertEquals(0, clears)
         assertEquals(GUEST_ID, store.dataOwner)
+    }
+
+    @Test
+    fun `a guest ended with no sign-in sent cannot have been merged, and their data is cleared`() = test {
+        store.session = storedSession(GUEST_ID, isGuest = true, expiresAt = 0)
+        store.dataOwner = GUEST_ID
+        api.refreshAnswer = { Response.error(401, "".toResponseBody(null)) }
+        val service = service(movingStore)
+
+        tokens.accessToken()
+
+        assertEquals(Session.SignedOut(canStartGuest = false, expired = true), service.session.value)
+        assertEquals(1, clears)
+        assertNull(store.dataOwner)
+        assertNull(store.endedGuest)
     }
 
     @Test
@@ -386,9 +403,13 @@ class AuthenticationServiceImplTest {
     fun `an ended guest the backend did not merge is cleared by the next sign-in`() = test {
         store.session = storedSession(GUEST_ID, isGuest = true, expiresAt = 0)
         store.dataOwner = GUEST_ID
+        val service = service(movingStore)
+        // A sign-in that never reached the backend, then a guest the backend ended for its own reasons.
+        api.failure = IOException("offline")
+        service.signIn(google)
+        api.failure = null
         api.refreshAnswer = { Response.error(401, "".toResponseBody(null)) }
         api.mergesGuest = false
-        val service = service(movingStore)
         tokens.accessToken()
 
         service.signIn(google)

@@ -90,10 +90,38 @@ class AuthStoreTest {
     }
 
     @Test
-    fun `a guest whose session is cleared is remembered until a session is saved`() = runTest {
+    fun `a guest no sign-in named leaves nothing behind when cleared`() = runTest {
+        val store = store()
+        val sessions = DataStoreSessionStore(store)
+        val guest = storedSession(GUEST_ID, isGuest = true)
+        sessions.save(guest)
+
+        sessions.clear(onlyIf = guest.refreshToken)
+
+        assertNull(sessions.endedGuest())
+        assertEquals(emptyPreferences(), store.data.first())
+    }
+
+    @Test
+    fun `naming a guest is forgotten with their session, and a member is never named`() = runTest {
+        val store = store()
+        val sessions = DataStoreSessionStore(store)
+        sessions.save(storedSession(GUEST_ID, isGuest = true))
+        sessions.markGuestNamed()
+        sessions.save(member)
+        sessions.markGuestNamed()
+
+        sessions.clear()
+
+        assertEquals(emptyPreferences(), store.data.first())
+    }
+
+    @Test
+    fun `a guest a sign-in named is remembered once cleared, until a session is saved`() = runTest {
         val guest = storedSession(GUEST_ID, isGuest = true)
         DataStoreSessionStore(store()).run {
             save(guest)
+            markGuestNamed()
             clear(onlyIf = guest.refreshToken)
         }
         closeStores()

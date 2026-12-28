@@ -57,6 +57,7 @@ class FakeSessionStore(var session: StoredSession? = null) : SessionStore {
     var guestUsed = false
     var dataOwner: UserId? = null
     var endedGuest: GuestProof? = null
+    private var guestNamed = false
 
     override suspend fun read() = session.takeIf { canRead }
 
@@ -69,6 +70,7 @@ class FakeSessionStore(var session: StoredSession? = null) : SessionStore {
         if (!canWrite) throw IOException("disk full")
         this.session = session
         endedGuest = null
+        guestNamed = false
     }
 
     override suspend fun updateAccessToken(refreshToken: String, accessToken: String, expiresAt: Long) {
@@ -80,10 +82,15 @@ class FakeSessionStore(var session: StoredSession? = null) : SessionStore {
     override suspend fun clear(onlyIf: String?): Boolean {
         if (!canWrite) return false
         if (onlyIf == null || session?.refreshToken == onlyIf) {
-            session?.takeIf { it.isGuest }?.let { endedGuest = GuestProof(it.userId, it.refreshToken) }
+            session?.takeIf { guestNamed }?.let { endedGuest = GuestProof(it.userId, it.refreshToken) }
             session = null
+            guestNamed = false
         }
         return true
+    }
+
+    override suspend fun markGuestNamed() {
+        if (session?.isGuest == true) guestNamed = true
     }
 
     override suspend fun endedGuest() = endedGuest

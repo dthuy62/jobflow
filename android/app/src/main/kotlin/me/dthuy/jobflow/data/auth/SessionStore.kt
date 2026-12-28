@@ -69,15 +69,21 @@ interface SessionStore {
     suspend fun updateAccessToken(refreshToken: String, accessToken: String, expiresAt: Long)
 
     /**
-     * With [onlyIf], only while that refresh token is still the stored one. False if it could not be written. A guest's
-     * session leaves [endedGuest] behind.
+     * With [onlyIf], only while that refresh token is still the stored one. False if it could not be written. A guest
+     * that a sign-in named leaves [endedGuest] behind.
      */
     suspend fun clear(onlyIf: String? = null): Boolean
 
     /**
-     * The guest whose session was cleared, until a session is saved. Only the backend ends a guest, and it may have
-     * done so by merging them in a sign-in whose answer never arrived: the next sign-in sends this and learns which.
-     * Null if there is none, or it cannot be read.
+     * Records that a sign-in is about to name the stored guest to the backend, which may then merge them even if its
+     * answer never arrives. Does nothing for a member. Best effort: a sign-in does not wait on it.
+     */
+    suspend fun markGuestNamed()
+
+    /**
+     * The guest whose session was cleared after a sign-in named them, until a session is saved. Only the backend ends
+     * a guest, and it may have done so by merging them in that sign-in, whose answer never arrived: the next sign-in
+     * sends this and learns which. Null if there is none, or it cannot be read.
      */
     suspend fun endedGuest(): GuestProof?
 
@@ -124,6 +130,7 @@ class DataStoreSessionStore @Inject constructor(@AuthStore private val store: Da
             it[REFRESH_TOKEN] = session.refreshToken
             it[EXPIRES_AT] = session.expiresAt
             if (session.mergedFrom == null) it.remove(MERGED_FROM) else it[MERGED_FROM] = session.mergedFrom.value
+            it.remove(GUEST_NAMED)
             it.remove(ENDED_GUEST_ID)
             it.remove(ENDED_GUEST_TOKEN)
         }
@@ -142,12 +149,16 @@ class DataStoreSessionStore @Inject constructor(@AuthStore private val store: Da
         if (onlyIf == null || it[REFRESH_TOKEN] == onlyIf) {
             val userId = it[USER_ID]
             val refreshToken = it[REFRESH_TOKEN]
-            if (it[IS_GUEST] == true && userId != null && refreshToken != null) {
+            if (it[GUEST_NAMED] == true && userId != null && refreshToken != null) {
                 it[ENDED_GUEST_ID] = userId
                 it[ENDED_GUEST_TOKEN] = refreshToken
             }
             it.removeSession()
         }
+    }
+
+    override suspend fun markGuestNamed() {
+        store.tryEdit { if (it[IS_GUEST] == true) it[GUEST_NAMED] = true }
     }
 
     override suspend fun endedGuest(): GuestProof? {
@@ -175,6 +186,7 @@ class DataStoreSessionStore @Inject constructor(@AuthStore private val store: Da
         remove(REFRESH_TOKEN)
         remove(EXPIRES_AT)
         remove(MERGED_FROM)
+        remove(GUEST_NAMED)
     }
 
     private companion object {
@@ -184,6 +196,7 @@ class DataStoreSessionStore @Inject constructor(@AuthStore private val store: Da
         val REFRESH_TOKEN = stringPreferencesKey("refresh_token")
         val EXPIRES_AT = longPreferencesKey("expires_at")
         val MERGED_FROM = stringPreferencesKey("merged_from")
+        val GUEST_NAMED = booleanPreferencesKey("guest_named")
 
         // Kept apart from the session's keys too: they are what is left of a guest's session once it is cleared.
         val ENDED_GUEST_ID = stringPreferencesKey("ended_guest_id")

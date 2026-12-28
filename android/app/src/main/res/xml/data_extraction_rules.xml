@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Nothing here should move to another device: the database is a per-user cache the API can rebuild, preferences hold
-     SDK state, and DataStore holds the backend's session, including a guest's refresh token. allowBackup="false" stops cloud
-     backup, but some manufacturers' device-to-device transfer ignores it. -->
+<!-- Nothing here should move to another device: the database is a per-user cache the API can rebuild, plus what the
+     user has not sent yet; preferences hold SDK state; DataStore holds the backend's session, including a guest's
+     refresh token. allowBackup="false" stops cloud backup, but some manufacturers' device-to-device transfer ignores
+     it. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="database" path="." />
