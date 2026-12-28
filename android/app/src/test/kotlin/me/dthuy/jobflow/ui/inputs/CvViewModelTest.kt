@@ -116,6 +116,22 @@ class CvViewModelTest {
     }
 
     @Test
+    fun `a pick that failed cannot be sent again over a draft made since`() = runTest {
+        val repository = FakeCvRepository().apply { imported = DataSourceError.NetworkUnavailable.left() }
+        val vm = CvViewModel(repository, FakeAuthenticationService())
+        vm.onPdfPicked("content://docs/1")
+
+        // The saved CV, edited on the review screen: text only this device has.
+        repository.draft.value = "Edited on this device only"
+        repository.imported = "One two three".right()
+        vm.onRetryPick()
+
+        assertEquals(CvUiState(CvContent.Draft(words = 5)), vm.uiState.value)
+        assertEquals("Edited on this device only", repository.draft.value)
+        assertEquals(listOf("content://docs/1"), repository.picked)
+    }
+
+    @Test
     fun `another user cannot send the last one's file again`() = runTest {
         val repository = FakeCvRepository().apply { imported = DataSourceError.NetworkUnavailable.left() }
         val authentication = FakeAuthenticationService()

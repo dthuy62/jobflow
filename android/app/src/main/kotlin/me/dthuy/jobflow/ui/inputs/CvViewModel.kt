@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -88,9 +87,18 @@ class CvViewModel @Inject constructor(
                 load()
             }
         }
-        // A draft that goes was saved from the review screen, so what the server holds has changed.
+        // A draft that goes was saved or discarded on the review screen, so the server's copy is what shows again.
+        // A draft that appears is text only this device has: the last pick's error and file are forgotten, so no
+        // "Try again" left on the card can read that file over it.
         viewModelScope.launch {
-            repository.draft.map { it == null }.distinctUntilChanged().drop(1).filter { it }.collect { load() }
+            repository.draft.map { it == null }.distinctUntilChanged().drop(1).collect { gone ->
+                if (gone) {
+                    load()
+                } else {
+                    lastPicked = null
+                    pick.update { it.copy(error = null) }
+                }
+            }
         }
     }
 
