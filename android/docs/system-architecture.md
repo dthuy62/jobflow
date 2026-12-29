@@ -80,7 +80,7 @@ displays whether the user is a guest, it never authorizes with it. The reasons a
 | `ui/auth/AuthViewModel.kt` | MVI. One per screen, holding only that screen's error and sign-in in progress | Knows Firebase or the API |
 | `ui/auth/GoogleCredentials.kt` | Shows Google's sheet, which needs an Activity, and returns an ID token | Holds session logic |
 | `domain/auth/AuthenticationService.kt` | `AuthenticationService`, `Session`, `SignInMethod`, `AuthError`, `UserDataStore` | Knows Firebase or Android |
-| `data/auth/AuthenticationServiceImpl.kt` | The one source of the session and `isBusy`; runs commands one at a time on the app's scope; gets a session from the backend for each method, then keeps it in one write; clears the previous user's data before it publishes a session of someone else (ADR 20); the best-effort logout call. Also `IdentityProvider` and `InstallationIdSource`, the boundary with the identity vendor: Google's token in, the vendor's ID token out | Calls an SDK or mentions Firebase |
+| `data/auth/AuthenticationServiceImpl.kt` | The one source of the session and `isBusy`; runs commands one at a time on the app's scope; gets a session from the backend for each method, then keeps it in one write; clears the previous user's data before it publishes a session of someone else (ADR 20), or moves it to the account when that user is the guest the backend merged into it (ADR 23); the best-effort logout call. Also `IdentityProvider` and `InstallationIdSource`, the boundary with the identity vendor: Google's token in, the vendor's ID token out | Calls an SDK or mentions Firebase |
 | `data/auth/SessionStore.kt` | The backend's token pair, user id and expiry, and whether this install had its guest, in the auth DataStore | |
 | `data/auth/SessionTokens.kt` | Refreshes the access token before it ends and after a 401, one refresh at a time; a 401 from refresh ends the session. `BearerTokenInterceptor` adds the access token, and `TokenAuthenticator` retries a 401 once with a refreshed one | Signs out for a network failure or a 5xx |
 | `data/auth/firebase/` | The only code that imports Firebase; it signs out of Firebase right after every sign-in | Holds product rules or a session |
@@ -117,7 +117,8 @@ sequenceDiagram
 - A guest has no sign-out, because it would lose their data. Before a guest signs in with Google, the screen says their data
   moves to the account they pick.
 - **A sign-in is all or nothing.** A new session replaces the old one in one write, only after the backend answered. If
-  anything fails, nothing is written. `/auth/sso` is safe to repeat, also after a merge whose answer was lost.
+  anything fails, nothing is written. `/auth/sso` is safe to repeat, also after a merge whose answer was lost: a guest
+  the backend ended is remembered until the next sign-in, which names them again (ADR 23).
 - The access token is refreshed before a request when less than 60 seconds are left, counted from when it arrived, and once
   after a 401. Only a 401 from `/auth/refresh` ends a session. A network failure or a 5xx keeps it.
 - The user pressing sign out calls `/auth/logout` as best effort, then forgets the session on the device. It works offline.

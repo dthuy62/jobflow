@@ -2,6 +2,9 @@
 
 Status: Accepted (2026-12-15)
 
+Amended by [ADR 23](0023-a-merged-guests-local-data-changes-owner.md): a guest the backend merged into the account
+keeps their local data, which changes owner.
+
 Replaces `SessionObserver` from [ADR 13](0013-keep-auth-self-contained-with-one-session-source.md) with
 `UserDataStore`. Taken from ADR 11 of android-agentic-starter, without its session encryption (rejected in
 [ADR 15](0015-sign-in-through-the-backend-and-keep-only-its-session.md)).

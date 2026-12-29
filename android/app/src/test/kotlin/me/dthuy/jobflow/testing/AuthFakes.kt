@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import me.dthuy.jobflow.core.common.Either
 import me.dthuy.jobflow.core.network.NetworkMonitor
 import me.dthuy.jobflow.data.auth.AuthApi
+import me.dthuy.jobflow.data.auth.GuestProof
 import me.dthuy.jobflow.data.auth.GuestResponseDto
 import me.dthuy.jobflow.data.auth.IdentityProvider
 import me.dthuy.jobflow.data.auth.LogoutRequest
@@ -36,12 +37,18 @@ val GUEST_ID = UserId("user_guest")
 val MEMBER_ID = UserId("user_member")
 val FIXED_CLOCK: Clock = Clock.fixed(Instant.parse("2026-11-06T00:00:00Z"), ZoneOffset.UTC)
 
-fun storedSession(userId: UserId = GUEST_ID, isGuest: Boolean = true, expiresAt: Long = Long.MAX_VALUE) = StoredSession(
+fun storedSession(
+    userId: UserId = GUEST_ID,
+    isGuest: Boolean = true,
+    expiresAt: Long = Long.MAX_VALUE,
+    mergedFrom: UserId? = null,
+) = StoredSession(
     userId = userId,
     isGuest = isGuest,
     accessToken = "access_${userId.value}",
     refreshToken = "refresh_${userId.value}",
     expiresAt = expiresAt,
+    mergedFrom = mergedFrom,
 )
 
 class FakeSessionStore(var session: StoredSession? = null) : SessionStore {
@@ -49,6 +56,8 @@ class FakeSessionStore(var session: StoredSession? = null) : SessionStore {
     var canRead = true
     var guestUsed = false
     var dataOwner: UserId? = null
+    var endedGuest: GuestProof? = null
+    private var guestNamed = false
 
     override suspend fun read() = session.takeIf { canRead }
 
@@ -60,6 +69,8 @@ class FakeSessionStore(var session: StoredSession? = null) : SessionStore {
     override suspend fun save(session: StoredSession) {
         if (!canWrite) throw IOException("disk full")
         this.session = session
+        endedGuest = null
+        guestNamed = false
     }
 
     override suspend fun updateAccessToken(refreshToken: String, accessToken: String, expiresAt: Long) {
@@ -70,9 +81,19 @@ class FakeSessionStore(var session: StoredSession? = null) : SessionStore {
 
     override suspend fun clear(onlyIf: String?): Boolean {
         if (!canWrite) return false
-        if (onlyIf == null || session?.refreshToken == onlyIf) session = null
+        if (onlyIf == null || session?.refreshToken == onlyIf) {
+            session?.takeIf { guestNamed }?.let { endedGuest = GuestProof(it.userId, it.refreshToken) }
+            session = null
+            guestNamed = false
+        }
         return true
     }
+
+    override suspend fun markGuestNamed() {
+        if (session?.isGuest == true) guestNamed = true
+    }
+
+    override suspend fun endedGuest() = endedGuest
 
     override suspend fun dataOwner() = dataOwner
 
@@ -115,6 +136,9 @@ class FakeAuthApi : AuthApi {
     var refreshAnswer: () -> Response<SessionTokensDto> = { Response.success(tokens(MEMBER_ID, "fresh")) }
     var memberId = MEMBER_ID
 
+    /** False: the backend signs the member in but moves no guest's data, as for a guest it no longer knows. */
+    var mergesGuest = true
+
     override suspend fun guest(): GuestResponseDto {
         guestCalls++
         gate?.await()
@@ -126,7 +150,8 @@ class FakeAuthApi : AuthApi {
         ssoRequests += request
         gate?.await()
         failure?.let { throw it }
-        return SsoResponseDto(tokens(memberId), me(memberId, isAnonymous = false), request.guestRefreshToken != null)
+        val guestMerged = mergesGuest && request.guestRefreshToken != null
+        return SsoResponseDto(tokens(memberId), me(memberId, isAnonymous = false), guestMerged)
     }
 
     override fun refresh(request: RefreshRequest): Call<SessionTokensDto> {

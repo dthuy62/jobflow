@@ -36,7 +36,8 @@ Firebase ID token, then sign out. Firebase stays in `data/auth/firebase` behind 
   `POST /auth/sso` sends it with the guest's refresh token. The new pair replaces the guest's in one write.
 - If anything fails, nothing is written: the app is still the guest it was, and the user tries again. `/auth/sso` is
   safe to retry, also after a merge whose answer was lost. `PendingLogin`, the kept guest token and its target, and the
-  start-up rollback go away.
+  start-up rollback go away. ([ADR 23](0023-a-merged-guests-local-data-changes-owner.md) later keeps an ended
+  guest's refresh token until the next sign-in, so that retry also moves the data only the device holds.)
 
 **Refresh.** Before a request, if the access token has less than 60 seconds left, the app refreshes first; 60 seconds
 covers the request's flight and some clock difference. The deadline is the receipt time plus `expiresIn`, never `exp`

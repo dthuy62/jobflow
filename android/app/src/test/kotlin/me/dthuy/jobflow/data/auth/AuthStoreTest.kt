@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import me.dthuy.jobflow.testing.GUEST_ID
 import me.dthuy.jobflow.testing.MEMBER_ID
 import me.dthuy.jobflow.testing.storedSession
 import org.junit.After
@@ -76,10 +77,70 @@ class AuthStoreTest {
     }
 
     @Test
+    fun `the guest a session was merged from is kept with it, and replaced with it`() = runTest {
+        DataStoreSessionStore(store()).save(member.copy(mergedFrom = GUEST_ID))
+        closeStores()
+        val sessions = DataStoreSessionStore(store())
+
+        assertEquals(GUEST_ID, sessions.read()?.mergedFrom)
+
+        sessions.save(member)
+
+        assertNull(sessions.read()?.mergedFrom)
+    }
+
+    @Test
+    fun `a guest no sign-in named leaves nothing behind when cleared`() = runTest {
+        val store = store()
+        val sessions = DataStoreSessionStore(store)
+        val guest = storedSession(GUEST_ID, isGuest = true)
+        sessions.save(guest)
+
+        sessions.clear(onlyIf = guest.refreshToken)
+
+        assertNull(sessions.endedGuest())
+        assertEquals(emptyPreferences(), store.data.first())
+    }
+
+    @Test
+    fun `naming a guest is forgotten with their session, and a member is never named`() = runTest {
+        val store = store()
+        val sessions = DataStoreSessionStore(store)
+        sessions.save(storedSession(GUEST_ID, isGuest = true))
+        sessions.markGuestNamed()
+        sessions.save(member)
+        sessions.markGuestNamed()
+
+        sessions.clear()
+
+        assertEquals(emptyPreferences(), store.data.first())
+    }
+
+    @Test
+    fun `a guest a sign-in named is remembered once cleared, until a session is saved`() = runTest {
+        val guest = storedSession(GUEST_ID, isGuest = true)
+        DataStoreSessionStore(store()).run {
+            save(guest)
+            markGuestNamed()
+            clear(onlyIf = guest.refreshToken)
+        }
+        closeStores()
+        val sessions = DataStoreSessionStore(store())
+
+        assertNull(sessions.read())
+        assertEquals(GuestProof(GUEST_ID, guest.refreshToken), sessions.endedGuest())
+        assertFalse(sessions.endedGuest().toString().contains(guest.refreshToken))
+
+        sessions.save(member)
+
+        assertNull(sessions.endedGuest())
+    }
+
+    @Test
     fun `clearing removes every part of the session`() = runTest {
         val store = store()
         val sessions = DataStoreSessionStore(store)
-        sessions.save(member)
+        sessions.save(member.copy(mergedFrom = GUEST_ID))
 
         sessions.clear()
 
